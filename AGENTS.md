@@ -16,11 +16,22 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
+# GoalPilot AI
+
+GoalPilot AI is a learning coach for independent learners. The roadmap shows milestones through the target date and detailed challenges for the current week only. Track practice frequency separately from performance on comparable attempts. The learner approves changes to the schedule.
+
+## Product work
+
+- **Scope and status** — Start with the [MVP index](.scratch/README.md#goalpilot-mvp-roadmap), then read the selected stage spec and the relevant section of the [product requirements](.scratch/goalpilot/PRD/prd.md). Check the implementation before describing a capability as shipped. A draft records open questions.
+- **Refinement** — Work on one stage at a time. For `$grill-me` or `/grill-with-docs`, record decisions in that stage’s spec. Wait for the user to confirm scope before turning it into tickets.
+- **Costs and billing** — Consult the [measurement plan](.scratch/goalpilot/PRD/custos.md) before proposing credit weights or quotas. Derive them from measured usage.
+- **Project identity** — Use GoalPilot AI in product copy and documentation. Treat inherited examples as technical references. Preserve existing infrastructure identifiers such as `notebookai` unless the task includes their migration.
+
 ## Agent skills
 
 ### Issue tracker
 
-Issues and specs are tracked as local markdown files under `.scratch/`. See `docs/agents/issue-tracker.md`.
+For GoalPilot stages, use `.scratch/goalpilot/<feature-slug>/spec.md` and sibling `issues/<NN>-<slug>.md` files. Use the stage directory name as the branch and worktree slug. For these stages, resolve the generic `.scratch/<feature-slug>/` paths in [tracker conventions](docs/agents/issue-tracker.md) and workflow instructions under `.scratch/goalpilot/`.
 
 ### Domain docs
 
@@ -34,7 +45,7 @@ Vertical features under `src/features/<feature>/` (Next.js 16 App Router, RSC + 
 
 Follow `docs/agents/workflow.md` on **every** multi-file feature — both via `/grill-with-docs` → `/to-spec` → `/to-tickets` → `/implement`/`/implement-spec` **and** on planning or direct free-form feature requests:
 
-- **Plan & align in `.scratch/`**: dispatch `codebase-researcher` first, then run `/grill-with-docs` → `/to-spec` → `/to-tickets` under `.scratch/<feature-slug>/` (never `docs/plans/`, `docs/specs/`, or `docs/tickets/`). Use `ask_question` for every interview and ticket-review round so choices render in Antigravity's interactive UI; fall back to plain text only if `ask_question` fails.
+- **Plan & align in `.scratch/`**: dispatch `codebase-researcher` first, then run `/grill-with-docs` → `/to-spec` → `/to-tickets` under the feature directory defined above (never `docs/plans/`, `docs/specs/`, or `docs/tickets/`). Use `ask_question` for every interview and ticket-review round so choices render in Antigravity's interactive UI; fall back to plain text only if `ask_question` fails.
 - **Mandatory subagents & per-ticket commits**: delegate implementation to `backend-builder`, `frontend-builder`, and `test-verifier` inside `.worktrees/<slug>`, passing `.scratch/` and required `.agents/skills/<name>/SKILL.md` paths, and commit each completed ticket separately on `feat/<slug>` once verified.
 
 ### Verification & code review

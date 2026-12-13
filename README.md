@@ -1,10 +1,23 @@
 # GoalPilot AI
 
-SaaS de planejamento e acompanhamento de metas com IA. [PRD exploratório](.scratch/goalpilot-ai/spec.md).
+O GoalPilot AI é um coach de aprendizagem para quem estuda por conta própria. A proposta é ajudar a pessoa a decidir o que praticar hoje, perceber se está melhorando e ajustar a próxima semana ao tempo disponível.
 
-## Base técnica — NotebookAi (0fcfb0b)
+[Visão do produto](.scratch/goalpilot/PRD/prd.md) · [Etapas do MVP](.scratch/README.md#goalpilot-mvp-roadmap) · [Glossário](GLOSSARY.md) · [Configuração local](#quick-start)
 
-Production-ready Next.js 16 SaaS boilerplate with localized App Router (`en` / `pt-BR`), Better Auth, Drizzle ORM + PostgreSQL, Stripe subscriptions, S3-compatible object storage, Resend transactional emails, and Inngest background & AI workflows.
+## Como o coach funciona no MVP
+
+1. **Definir a meta.** A pessoa conversa com o coach sobre o resultado desejado, o ponto de partida e a rotina. Juntos, definem como reconhecer o progresso.
+2. **Planejar a prática.** O roadmap mostra os marcos até a meta. Só a semana atual recebe desafios detalhados.
+3. **Acompanhar o desempenho.** A pessoa relata como foi a prática e confirma o resumo da IA. Pode repetir um desafio de referência quando quiser. O painel separa frequência de prática e evolução na habilidade.
+4. **Ajustar a semana.** O coach explica o que sugere mudar com base nos resultados e na disponibilidade. A pessoa decide se aceita, edita ou recusa a proposta.
+
+Por exemplo, Ana quer fazer entrevistas em inglês. Ela praticou três vezes, mas ainda precisa de ajuda para responder a duas de três perguntas. O coach pode sugerir treinar respostas improvisadas na próxima sessão e explicar por que escolheu esse desafio.
+
+## Estado do projeto
+
+**O MVP está em planejamento.** As nove etapas estão em rascunho. A primeira começa com [meta e diagnóstico](.scratch/goalpilot/goalpilot-01-diagnostico/spec.md). A etapa 05 fecha o primeiro ciclo de acompanhamento. As demais cobrem múltiplas metas, feedback sobre amostras, custos e o piloto pago.
+
+O repositório já inclui autenticação, painel, perfil, internacionalização, pagamentos, armazenamento, tarefas de IA em segundo plano e observabilidade. Essas integrações dão suporte ao desenvolvimento do coach. Para contribuir, consulte o [guia de trabalho](AGENTS.md) e a spec da etapa no [índice do MVP](.scratch/README.md#goalpilot-mvp-roadmap).
 
 ## Tech Stack
 
@@ -96,6 +109,8 @@ Boundary rules:
 
 ## Docker Compose Services
 
+Alguns identificadores locais ainda usam `notebookai`, incluindo o banco de dados, o bucket S3 e o serviço de telemetria. Os exemplos abaixo preservam os valores de configuração existentes.
+
 `docker-compose.yml` provisions three local services:
 
 | Service                                  | Image                              | Host Ports                                                              | Notes                                                                                 |
@@ -136,7 +151,7 @@ pnpm obs:down
 | `STRIPE_PRO_ANNUAL_PRICE_ID`            | Billing      | Stripe Price ID for the Pro annual plan                                                                             |
 | `STRIPE_TRIAL_DAYS`                     | Optional     | Trial period in days (defaults to configured plan catalog behavior when unset/invalid)                              |
 | `RESEND_API_KEY`                        | Email        | Resend API key (`re_...`); in non-production without a key, emails log cleanly                                      |
-| `RESEND_FROM_EMAIL`                     | Optional     | Sender address (e.g. `NotebookAi <onboarding@resend.dev>`)                                                          |
+| `RESEND_FROM_EMAIL`                     | Optional     | Sender address (e.g. `GoalPilot AI <onboarding@resend.dev>`)                                                          |
 | `INNGEST_EVENT_KEY`                     | Prod Jobs    | Inngest event key for production                                                                                    |
 | `INNGEST_SIGNING_KEY`                   | Prod Jobs    | Inngest signing key for production                                                                                  |
 | `INNGEST_DEV`                           | Optional     | Set `1` to force Inngest dev mode                                                                                   |
@@ -199,7 +214,7 @@ Inngest functions are served at `/api/inngest` and can be triggered from authent
 
 ## Structured Observability
 
-`NotebookAi` provides a dual-provider observability layer (`none | otel | sentry`) configured via `OBSERVABILITY_PROVIDER` and `NEXT_PUBLIC_OBSERVABILITY_PROVIDER`. `@vercel/otel` (`otel`) and `@sentry/nextjs` (`sentry`) are strictly mutually exclusive at runtime so Sentry's internal OpenTelemetry instrumentation never collides with a second OTel SDK.
+GoalPilot AI uses an observability layer (`none | otel | sentry`) configured via `OBSERVABILITY_PROVIDER` and `NEXT_PUBLIC_OBSERVABILITY_PROVIDER`. `@vercel/otel` (`otel`) and `@sentry/nextjs` (`sentry`) are strictly mutually exclusive at runtime so Sentry's internal OpenTelemetry instrumentation never collides with a second OTel SDK.
 
 ### Provider Modes
 
