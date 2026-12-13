@@ -1,12 +1,12 @@
 apiVersion: 1
 
 providers:
-  - name: "NotebookAi"
+  - name: "GoalPilot AI"
     orgId: 1
-    folder: "NotebookAi"
+    folder: "GoalPilot AI"
     type: file
     disableDeletion: false
     editable: true
     options:
-      path: /otel-lgtm/grafana/dashboards/notebookai
+      path: /otel-lgtm/grafana/dashboards/goalpilot-ai
       foldersFromFilesStructure: false

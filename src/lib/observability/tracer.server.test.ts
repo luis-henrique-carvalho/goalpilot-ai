@@ -67,7 +67,7 @@ describe("tracer.server", () => {
       );
 
       expect(output).toBe("ok");
-      expect(tracerSpy).toHaveBeenCalledWith("notebookai");
+      expect(tracerSpy).toHaveBeenCalledWith("goalpilot-ai");
       expect(startActiveSpan).toHaveBeenCalledWith(
         "billing.checkout",
         { attributes: { "user.id": "usr_1", "trial.days": 14 } },

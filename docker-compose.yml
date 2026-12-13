@@ -1,23 +1,23 @@
-name: notebookai
+name: goalpilot-ai
 
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: notebookai-postgres
+    container_name: goalpilot-ai-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-notebookai}
+      POSTGRES_DB: ${POSTGRES_DB:-goalpilot_ai}
     ports:
       - "${POSTGRES_PORT:-5436}:5432"
     volumes:
-      - notebookai_pgdata:/var/lib/postgresql/data
+      - goalpilot_ai_pgdata:/var/lib/postgresql/data
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-notebookai}",
+          "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-goalpilot_ai}",
         ]
       interval: 5s
       timeout: 5s
@@ -25,7 +25,7 @@ services:
 
   s3:
     image: ghcr.io/versity/versitygw:v1.8.0
-    container_name: notebookai-s3
+    container_name: goalpilot-ai-s3
     restart: unless-stopped
     ports:
       - "${S3_API_PORT:-9012}:9000"
@@ -41,13 +41,13 @@ services:
       VGW_HEALTH: /health
       VGW_REGION: ${S3_REGION:-us-east-1}
       VGW_CORS_ALLOW_ORIGIN: "*"
-      S3_BUCKET: ${S3_BUCKET:-notebookai}
+      S3_BUCKET: ${S3_BUCKET:-goalpilot-ai}
     entrypoint:
       - sh
       - -c
-      - mkdir -p "/data/s3/${S3_BUCKET:-notebookai}" && exec /usr/local/bin/docker-entrypoint.sh
+      - mkdir -p "/data/s3/${S3_BUCKET:-goalpilot-ai}" && exec /usr/local/bin/docker-entrypoint.sh
     volumes:
-      - notebookai_s3:/data/s3
+      - goalpilot_ai_s3:/data/s3
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9000/health"]
       interval: 5s
@@ -56,7 +56,7 @@ services:
 
   inngest:
     image: inngest/inngest:latest
-    container_name: notebookai-inngest
+    container_name: goalpilot-ai-inngest
     restart: unless-stopped
     command: "inngest dev -u http://host.docker.internal:${APP_PORT:-3000}/api/inngest --host 0.0.0.0"
     extra_hosts:
@@ -67,7 +67,7 @@ services:
 
   otel-lgtm:
     image: grafana/otel-lgtm:latest
-    container_name: notebookai-otel-lgtm
+    container_name: goalpilot-ai-otel-lgtm
     profiles: ["observability"]
     restart: unless-stopped
     ports:
@@ -75,14 +75,14 @@ services:
       - "${OTEL_GRPC_PORT:-4317}:4317"
       - "${OTEL_HTTP_PORT:-4318}:4318"
     volumes:
-      - notebookai_otel_lgtm:/data
-      - ./docker/observability/grafana/provisioning/notebookai.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/notebookai.yaml:ro
-      - ./docker/observability/grafana/dashboards:/otel-lgtm/grafana/dashboards/notebookai:ro
+      - goalpilot_ai_otel_lgtm:/data
+      - ./docker/observability/grafana/provisioning/goalpilot-ai.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/goalpilot-ai.yaml:ro
+      - ./docker/observability/grafana/dashboards:/otel-lgtm/grafana/dashboards/goalpilot-ai:ro
 
 volumes:
-  notebookai_pgdata:
-    name: notebookai_pgdata
-  notebookai_s3:
-    name: notebookai_s3
-  notebookai_otel_lgtm:
-    name: notebookai_otel_lgtm
+  goalpilot_ai_pgdata:
+    name: goalpilot_ai_pgdata
+  goalpilot_ai_s3:
+    name: goalpilot_ai_s3
+  goalpilot_ai_otel_lgtm:
+    name: goalpilot_ai_otel_lgtm
