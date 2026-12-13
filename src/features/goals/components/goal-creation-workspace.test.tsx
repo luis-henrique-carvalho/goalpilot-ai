@@ -103,6 +103,30 @@ describe("GoalCreationWorkspace", () => {
     vi.clearAllMocks();
   });
 
+  it("pre-fills Monday–Sunday minutes, timezone, and shared schedule indicator when initialStudySchedule is provided", () => {
+    renderWithIntl(
+      <GoalCreationWorkspace initialStudySchedule={existingSchedule} />,
+    );
+
+    expect(screen.getByText("Shared schedule loaded")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Pre-filled from your existing Study Schedule. Updates here apply across all your Learning Goals.",
+      ),
+    ).toBeTruthy();
+
+    expect((screen.getByLabelText("Mon") as HTMLInputElement).value).toBe("30");
+    expect((screen.getByLabelText("Tue") as HTMLInputElement).value).toBe("30");
+    expect((screen.getByLabelText("Wed") as HTMLInputElement).value).toBe("30");
+    expect((screen.getByLabelText("Thu") as HTMLInputElement).value).toBe("30");
+    expect((screen.getByLabelText("Fri") as HTMLInputElement).value).toBe("30");
+    expect((screen.getByLabelText("Sat") as HTMLInputElement).value).toBe("0");
+    expect((screen.getByLabelText("Sun") as HTMLInputElement).value).toBe("0");
+    expect(
+      (screen.getByLabelText("Timezone (IANA)") as HTMLInputElement).value,
+    ).toBe("America/Sao_Paulo");
+  });
+
   it("shows feasibility warning on a tight deadline and supports extending the target date", () => {
     renderWithIntl(
       <GoalCreationWorkspace initialStudySchedule={existingSchedule} />,
@@ -146,6 +170,7 @@ describe("GoalCreationWorkspace", () => {
 
     renderWithIntl(<GoalCreationWorkspace initialStudySchedule={null} />);
 
+    expect(screen.queryByText("Shared schedule loaded")).toBeNull();
     expect(screen.getByText("Pending")).toBeTruthy();
     const timezoneInput = screen.getByLabelText(
       "Timezone (IANA)",

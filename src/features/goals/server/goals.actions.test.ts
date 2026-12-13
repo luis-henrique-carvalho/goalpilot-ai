@@ -20,6 +20,8 @@ vi.mock("next/cache", () => ({
 }));
 
 const mockCreateLearningGoalForUser = vi.fn();
+const mockUpdateLearningGoalForUser = vi.fn();
+const mockDeleteLearningGoalForUser = vi.fn();
 vi.mock("@/features/goals/server/goals.server", async () => {
   const actual =
     await vi.importActual<typeof GoalsServerModule>("./goals.server");
@@ -27,19 +29,29 @@ vi.mock("@/features/goals/server/goals.server", async () => {
     ...actual,
     createLearningGoalForUser: (...args: unknown[]) =>
       mockCreateLearningGoalForUser(...args),
+    updateLearningGoalForUser: (...args: unknown[]) =>
+      mockUpdateLearningGoalForUser(...args),
+    deleteLearningGoalForUser: (...args: unknown[]) =>
+      mockDeleteLearningGoalForUser(...args),
   };
 });
 
 import type {
   CreateLearningGoalInput,
   LearningGoalDTO,
+  StudyScheduleDTO,
+  UpdateLearningGoalInput,
 } from "@/features/goals/goals.schemas";
 import {
   getCorrelationContext,
   type CorrelationContext,
 } from "@/lib/observability/context.server";
 import { logger } from "@/lib/observability/logger.server";
-import { createLearningGoalAction } from "./goals.actions";
+import {
+  createLearningGoalAction,
+  deleteLearningGoalAction,
+  updateLearningGoalAction,
+} from "./goals.actions";
 import { GoalsError } from "./goals.server";
 
 const validInput: CreateLearningGoalInput = {
@@ -73,6 +85,28 @@ const sampleGoal: LearningGoalDTO = {
   firstChallenge: validInput.firstChallenge,
   createdAt: "2026-12-13T12:00:00.000Z",
   updatedAt: "2026-12-13T12:00:00.000Z",
+};
+
+const validUpdateInput: UpdateLearningGoalInput = {
+  goalId: "goal_1",
+  targetDate: "2099-10-15",
+  studySchedule: validInput.studySchedule,
+};
+
+const sampleStudySchedule: StudyScheduleDTO = {
+  id: "sched_1",
+  userId: "usr_1",
+  timezone: validInput.studySchedule.timezone,
+  mondayMinutes: validInput.studySchedule.mondayMinutes,
+  tuesdayMinutes: validInput.studySchedule.tuesdayMinutes,
+  wednesdayMinutes: validInput.studySchedule.wednesdayMinutes,
+  thursdayMinutes: validInput.studySchedule.thursdayMinutes,
+  fridayMinutes: validInput.studySchedule.fridayMinutes,
+  saturdayMinutes: validInput.studySchedule.saturdayMinutes,
+  sundayMinutes: validInput.studySchedule.sundayMinutes,
+  weeklyMinutes: 180,
+  createdAt: "2026-12-13T12:00:00.000Z",
+  updatedAt: "2026-12-13T12:05:00.000Z",
 };
 
 describe("goals.actions", () => {
@@ -210,5 +244,281 @@ describe("goals.actions", () => {
     );
     expect(mockRevalidatePath).not.toHaveBeenCalled();
     errorSpy.mockRestore();
+  });
+
+  describe("updateLearningGoalAction", () => {
+    it("rejects unauthenticated callers with UNAUTHORIZED", async () => {
+      mockGetCurrentSession.mockResolvedValueOnce(null);
+
+      await expect(updateLearningGoalAction(validUpdateInput)).resolves.toEqual(
+        {
+          ok: false,
+          errorCode: "UNAUTHORIZED",
+        },
+      );
+      expect(mockHasActiveProSubscription).not.toHaveBeenCalled();
+      expect(mockUpdateLearningGoalForUser).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+    });
+
+    it("rejects non-pro subscribers with FORBIDDEN", async () => {
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(false);
+
+      await expect(updateLearningGoalAction(validUpdateInput)).resolves.toEqual(
+        {
+          ok: false,
+          errorCode: "FORBIDDEN",
+        },
+      );
+      expect(mockUpdateLearningGoalForUser).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+    });
+
+    it("rejects invalid update payloads with INVALID_INPUT", async () => {
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(true);
+
+      await expect(
+        updateLearningGoalAction({
+          ...validUpdateInput,
+          goalId: "   ",
+        }),
+      ).resolves.toEqual({
+        ok: false,
+        errorCode: "INVALID_INPUT",
+      });
+      expect(mockUpdateLearningGoalForUser).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+    });
+
+    it("updates goal inside correlation context, revalidates dashboard and goals/new, and returns updated goal and studySchedule", async () => {
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(true);
+
+      const updatedGoal: LearningGoalDTO = {
+        ...sampleGoal,
+        targetDate: validUpdateInput.targetDate,
+      };
+      let observedContext: CorrelationContext | undefined;
+      mockUpdateLearningGoalForUser.mockImplementationOnce(async () => {
+        observedContext = getCorrelationContext();
+        return { goal: updatedGoal, studySchedule: sampleStudySchedule };
+      });
+
+      await expect(updateLearningGoalAction(validUpdateInput)).resolves.toEqual(
+        {
+          ok: true,
+          goal: updatedGoal,
+          studySchedule: sampleStudySchedule,
+        },
+      );
+
+      expect(observedContext?.requestId).toBeTruthy();
+      expect(observedContext).toMatchObject({
+        userId: "usr_1",
+        source: "goals.updateLearningGoal",
+      });
+      expect(mockUpdateLearningGoalForUser).toHaveBeenCalledWith({
+        userId: "usr_1",
+        input: validUpdateInput,
+      });
+      expect(mockRevalidatePath).toHaveBeenCalledWith(
+        "/[locale]/dashboard",
+        "page",
+      );
+      expect(mockRevalidatePath).toHaveBeenCalledWith(
+        "/[locale]/goals/new",
+        "page",
+      );
+    });
+
+    it("maps GoalsError(NOT_FOUND) without logging unexpected error", async () => {
+      const errorSpy = vi.spyOn(logger, "error");
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(true);
+      mockUpdateLearningGoalForUser.mockRejectedValueOnce(
+        new GoalsError("NOT_FOUND", "Learning goal not found"),
+      );
+
+      await expect(updateLearningGoalAction(validUpdateInput)).resolves.toEqual(
+        {
+          ok: false,
+          errorCode: "NOT_FOUND",
+        },
+      );
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+
+    it("reports unexpected errors and returns GENERIC", async () => {
+      const errorSpy = vi.spyOn(logger, "error");
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(true);
+      const boom = new Error("DB error");
+      mockUpdateLearningGoalForUser.mockRejectedValueOnce(boom);
+
+      await expect(updateLearningGoalAction(validUpdateInput)).resolves.toEqual(
+        {
+          ok: false,
+          errorCode: "GENERIC",
+        },
+      );
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          err: boom,
+          userId: "usr_1",
+          tags: expect.objectContaining({
+            action: "updateLearningGoalAction",
+          }),
+        }),
+        "Server error captured",
+      );
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+  });
+
+  describe("deleteLearningGoalAction", () => {
+    it("rejects unauthenticated callers with UNAUTHORIZED", async () => {
+      mockGetCurrentSession.mockResolvedValueOnce(null);
+
+      await expect(
+        deleteLearningGoalAction({ goalId: "goal_1" }),
+      ).resolves.toEqual({
+        ok: false,
+        errorCode: "UNAUTHORIZED",
+      });
+      expect(mockHasActiveProSubscription).not.toHaveBeenCalled();
+      expect(mockDeleteLearningGoalForUser).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+    });
+
+    it("rejects non-pro subscribers with FORBIDDEN", async () => {
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(false);
+
+      await expect(
+        deleteLearningGoalAction({ goalId: "goal_1" }),
+      ).resolves.toEqual({
+        ok: false,
+        errorCode: "FORBIDDEN",
+      });
+      expect(mockDeleteLearningGoalForUser).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+    });
+
+    it("rejects invalid payloads with INVALID_INPUT", async () => {
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(true);
+
+      await expect(deleteLearningGoalAction({ goalId: "  " })).resolves.toEqual(
+        {
+          ok: false,
+          errorCode: "INVALID_INPUT",
+        },
+      );
+      expect(mockDeleteLearningGoalForUser).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+    });
+
+    it("deletes goal inside correlation context, revalidates dashboard, and returns deletedGoalId", async () => {
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(true);
+
+      let observedContext: CorrelationContext | undefined;
+      mockDeleteLearningGoalForUser.mockImplementationOnce(async () => {
+        observedContext = getCorrelationContext();
+        return { deletedGoalId: "goal_1" };
+      });
+
+      await expect(
+        deleteLearningGoalAction({ goalId: "goal_1" }),
+      ).resolves.toEqual({
+        ok: true,
+        deletedGoalId: "goal_1",
+      });
+
+      expect(observedContext?.requestId).toBeTruthy();
+      expect(observedContext).toMatchObject({
+        userId: "usr_1",
+        source: "goals.deleteLearningGoal",
+      });
+      expect(mockDeleteLearningGoalForUser).toHaveBeenCalledWith({
+        userId: "usr_1",
+        goalId: "goal_1",
+      });
+      expect(mockRevalidatePath).toHaveBeenCalledWith(
+        "/[locale]/dashboard",
+        "page",
+      );
+    });
+
+    it("maps GoalsError(NOT_FOUND) without logging unexpected error", async () => {
+      const errorSpy = vi.spyOn(logger, "error");
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(true);
+      mockDeleteLearningGoalForUser.mockRejectedValueOnce(
+        new GoalsError("NOT_FOUND", "Learning goal not found"),
+      );
+
+      await expect(
+        deleteLearningGoalAction({ goalId: "goal_1" }),
+      ).resolves.toEqual({
+        ok: false,
+        errorCode: "NOT_FOUND",
+      });
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+
+    it("reports unexpected errors and returns GENERIC", async () => {
+      const errorSpy = vi.spyOn(logger, "error");
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(true);
+      const boom = new Error("DB error");
+      mockDeleteLearningGoalForUser.mockRejectedValueOnce(boom);
+
+      await expect(
+        deleteLearningGoalAction({ goalId: "goal_1" }),
+      ).resolves.toEqual({
+        ok: false,
+        errorCode: "GENERIC",
+      });
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          err: boom,
+          userId: "usr_1",
+          tags: expect.objectContaining({
+            action: "deleteLearningGoalAction",
+          }),
+        }),
+        "Server error captured",
+      );
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
   });
 });

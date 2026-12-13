@@ -82,7 +82,9 @@
       "saturday": "Sat",
       "sunday": "Sun"
     },
-    "minutesUnit": "min"
+    "minutesUnit": "min",
+    "prefilledBadge": "Shared schedule loaded",
+    "prefilledHint": "Pre-filled from your existing Study Schedule. Updates here apply across all your Learning Goals."
   },
   "feasibility": {
     "zeroMinutesTitle": "Add weekly study time",
@@ -117,7 +119,29 @@
     "scheduleEmptyTitle": "No Study Schedule configured",
     "scheduleEmptyDescription": "Set your weekly availability and timezone when creating a Learning Goal.",
     "timezoneLabel": "Timezone",
-    "weeklyTotalLabel": "Weekly total"
+    "weeklyTotalLabel": "Weekly total",
+    "cardReadOnlyLabel": "Read-only mode",
+    "cardUpgradeCta": "Upgrade to edit"
+  },
+  "editDialog": {
+    "triggerButton": "Edit",
+    "triggerAriaLabel": "Edit {outcome}",
+    "title": "Edit Learning Goal",
+    "description": "Update the target date for \"{outcome}\" or adjust your shared Study Schedule.",
+    "targetDateLabel": "Target date",
+    "targetDateHint": "Choose a future calendar date.",
+    "saveButton": "Save changes",
+    "savingButton": "Saving...",
+    "cancelButton": "Cancel"
+  },
+  "deleteDialog": {
+    "triggerButton": "Delete",
+    "triggerAriaLabel": "Delete {outcome}",
+    "title": "Delete Learning Goal?",
+    "description": "This permanently removes \"{outcome}\". Your shared Study Schedule will be preserved for reuse across your other Learning Goals.",
+    "confirmButton": "Delete goal",
+    "deletingButton": "Deleting...",
+    "cancelButton": "Cancel"
   },
   "errors": {
     "outcomeRequired": "Enter your desired outcome.",
@@ -129,12 +153,16 @@
     "weeklyMinutesPositive": "Add at least 1 minute to your weekly Study Schedule.",
     "UNAUTHORIZED": "Sign in to save your Learning Goal.",
     "FORBIDDEN": "An active Pro Subscription is required to create Learning Goals.",
+    "FORBIDDEN_MUTATION": "An active Pro Subscription is required to update or delete Learning Goals.",
+    "NOT_FOUND": "This Learning Goal could not be found.",
     "INVALID_INPUT": "Check the highlighted fields and try again.",
     "INVALID_TARGET_DATE": "Choose a valid future target date.",
     "ZERO_WEEKLY_MINUTES": "Add weekly study minutes before saving.",
     "GENERIC": "Could not save your Learning Goal. Try again."
   },
   "toast": {
-    "created": "Learning Goal saved."
+    "created": "Learning Goal saved.",
+    "updated": "Learning Goal updated.",
+    "deleted": "Learning Goal deleted."
   }
 }

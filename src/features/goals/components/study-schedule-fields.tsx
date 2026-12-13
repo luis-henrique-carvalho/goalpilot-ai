@@ -38,6 +38,8 @@ interface StudyScheduleFieldsProps {
     weeklyMinutes?: string;
   };
   onChange: (next: StudyScheduleInput) => void;
+  idPrefix?: string;
+  isPrefilled?: boolean;
 }
 
 /**
@@ -47,6 +49,8 @@ export function StudyScheduleFields({
   schedule,
   errors,
   onChange,
+  idPrefix,
+  isPrefilled = false,
 }: StudyScheduleFieldsProps) {
   const t = useTranslations("Goals.schedule");
 
@@ -57,6 +61,10 @@ export function StudyScheduleFields({
   )
     ? schedule.timezone
     : "";
+  const timezoneInputId = idPrefix ? `${idPrefix}-timezone` : "goal-timezone";
+  const timezonePresetId = idPrefix
+    ? `${idPrefix}-timezone-preset`
+    : "goal-timezone-preset";
 
   function handleDayChange(field: keyof DailyMinutesFields, rawValue: string) {
     const parsed = rawValue === "" ? 0 : Number.parseInt(rawValue, 10);
@@ -73,17 +81,25 @@ export function StudyScheduleFields({
     <FieldSet>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <FieldLegend>{t("legend")}</FieldLegend>
-        <Badge variant={weeklyMinutes > 0 ? "secondary" : "outline"}>
-          {t("weeklyTotal", { hours: weeklyHours, minutes: weeklyMinutes })}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {isPrefilled ? (
+            <Badge variant="outline">{t("prefilledBadge")}</Badge>
+          ) : null}
+          <Badge variant={weeklyMinutes > 0 ? "secondary" : "outline"}>
+            {t("weeklyTotal", { hours: weeklyHours, minutes: weeklyMinutes })}
+          </Badge>
+        </div>
       </div>
       <FieldDescription>{t("description")}</FieldDescription>
+      {isPrefilled ? (
+        <FieldDescription>{t("prefilledHint")}</FieldDescription>
+      ) : null}
 
       <FieldGroup>
         <Field data-invalid={Boolean(errors.weeklyMinutes)}>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-7">
             {STUDY_SCHEDULE_DAYS.map(({ field, dayKey }) => {
-              const inputId = `study-schedule-${dayKey}`;
+              const inputId = `${idPrefix ?? "study-schedule"}-${dayKey}`;
               return (
                 <div key={field} className="flex flex-col gap-1.5">
                   <FieldLabel htmlFor={inputId}>
@@ -114,11 +130,11 @@ export function StudyScheduleFields({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field data-invalid={Boolean(errors.timezone)}>
-            <FieldLabel htmlFor="goal-timezone">
+            <FieldLabel htmlFor={timezoneInputId}>
               {t("timezoneLabel")}
             </FieldLabel>
             <Input
-              id="goal-timezone"
+              id={timezoneInputId}
               name="timezone"
               type="text"
               value={schedule.timezone}
@@ -135,7 +151,7 @@ export function StudyScheduleFields({
           </Field>
 
           <Field>
-            <FieldLabel htmlFor="goal-timezone-preset">
+            <FieldLabel htmlFor={timezonePresetId}>
               {t("timezonePresetLabel")}
             </FieldLabel>
             <Select
@@ -146,7 +162,7 @@ export function StudyScheduleFields({
                 }
               }}
             >
-              <SelectTrigger id="goal-timezone-preset" className="w-full">
+              <SelectTrigger id={timezonePresetId} className="w-full">
                 <SelectValue placeholder={t("timezonePresetPlaceholder")} />
               </SelectTrigger>
               <SelectContent>

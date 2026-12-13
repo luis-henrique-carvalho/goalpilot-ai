@@ -137,13 +137,30 @@ function normalizeOptionalText(
   return trimmed.length > 0 ? trimmed : null;
 }
 
+const targetDateSchema = z
+  .string()
+  .trim()
+  .refine(isValidIsoCalendarDate, "Target date must be a valid YYYY-MM-DD");
+
+function validateTargetDateInTimezone(
+  targetDate: string,
+  timezone: string,
+  ctx: z.RefinementCtx,
+): void {
+  const today = getLocalIsoDate(timezone);
+  if (isValidIsoCalendarDate(targetDate) && targetDate <= today) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["targetDate"],
+      message: "Target date must be in the future",
+    });
+  }
+}
+
 export const createLearningGoalInputSchema = z
   .object({
     outcome: z.string().trim().min(1, "Outcome is required").max(500),
-    targetDate: z
-      .string()
-      .trim()
-      .refine(isValidIsoCalendarDate, "Target date must be a valid YYYY-MM-DD"),
+    targetDate: targetDateSchema,
     currentLevel: z.string().trim().max(300).optional().nullable(),
     successCriterion: z
       .string()
@@ -161,14 +178,11 @@ export const createLearningGoalInputSchema = z
     studySchedule: studyScheduleInputSchema,
   })
   .superRefine((data, ctx) => {
-    const today = getLocalIsoDate(data.studySchedule.timezone);
-    if (isValidIsoCalendarDate(data.targetDate) && data.targetDate <= today) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["targetDate"],
-        message: "Target date must be in the future",
-      });
-    }
+    validateTargetDateInTimezone(
+      data.targetDate,
+      data.studySchedule.timezone,
+      ctx,
+    );
 
     const normalizedBaseline = normalizeOptionalText(data.baselineValue);
     if (data.baselineStatus === "recorded" && !normalizedBaseline) {
@@ -204,6 +218,35 @@ export type CreateLearningGoalInput = z.input<
 >;
 export type ParsedLearningGoalInput = z.output<
   typeof createLearningGoalInputSchema
+>;
+
+export const updateLearningGoalInputSchema = z
+  .object({
+    goalId: z.string().trim().min(1, "Goal ID is required"),
+    targetDate: targetDateSchema,
+    studySchedule: studyScheduleInputSchema,
+  })
+  .superRefine((data, ctx) => {
+    validateTargetDateInTimezone(
+      data.targetDate,
+      data.studySchedule.timezone,
+      ctx,
+    );
+  });
+
+export type UpdateLearningGoalInput = z.input<
+  typeof updateLearningGoalInputSchema
+>;
+export type ParsedUpdateLearningGoalInput = z.output<
+  typeof updateLearningGoalInputSchema
+>;
+
+export const deleteLearningGoalInputSchema = z.object({
+  goalId: z.string().trim().min(1, "Goal ID is required"),
+});
+
+export type DeleteLearningGoalInput = z.input<
+  typeof deleteLearningGoalInputSchema
 >;
 
 export interface StudyScheduleDTO {

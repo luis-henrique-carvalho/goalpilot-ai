@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   createLearningGoalInputSchema,
+  deleteLearningGoalInputSchema,
   diagnosticCoachModelOutputSchema,
   diagnosticTurnRequestSchema,
   diagnosticTurnResponseSchema,
   evaluateGoalFeasibility,
+  getLocalIsoDate,
   studyScheduleInputSchema,
+  updateLearningGoalInputSchema,
 } from "./goals.schemas";
 
 const validSchedule = {
@@ -365,6 +368,88 @@ describe("goals.schemas", () => {
       });
 
       expect(parsed.success).toBe(true);
+    });
+  });
+
+  describe("updateLearningGoalInputSchema", () => {
+    it("accepts a non-empty goalId, future targetDate, and valid studySchedule", () => {
+      const parsed = updateLearningGoalInputSchema.safeParse({
+        goalId: "  goal_123  ",
+        targetDate: "2099-09-01",
+        studySchedule: validSchedule,
+      });
+
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.goalId).toBe("goal_123");
+        expect(parsed.data.targetDate).toBe("2099-09-01");
+      }
+    });
+
+    it("rejects empty goalId, invalid dates, today/past dates in schedule timezone, and zero-minute schedules", () => {
+      expect(
+        updateLearningGoalInputSchema.safeParse({
+          goalId: "   ",
+          targetDate: "2099-09-01",
+          studySchedule: validSchedule,
+        }).success,
+      ).toBe(false);
+
+      expect(
+        updateLearningGoalInputSchema.safeParse({
+          goalId: "goal_123",
+          targetDate: "2099-02-30",
+          studySchedule: validSchedule,
+        }).success,
+      ).toBe(false);
+
+      const todayInScheduleTz = getLocalIsoDate(validSchedule.timezone);
+      expect(
+        updateLearningGoalInputSchema.safeParse({
+          goalId: "goal_123",
+          targetDate: todayInScheduleTz,
+          studySchedule: validSchedule,
+        }).success,
+      ).toBe(false);
+
+      expect(
+        updateLearningGoalInputSchema.safeParse({
+          goalId: "goal_123",
+          targetDate: "2099-09-01",
+          studySchedule: {
+            timezone: "UTC",
+            mondayMinutes: 0,
+            tuesdayMinutes: 0,
+            wednesdayMinutes: 0,
+            thursdayMinutes: 0,
+            fridayMinutes: 0,
+            saturdayMinutes: 0,
+            sundayMinutes: 0,
+          },
+        }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe("deleteLearningGoalInputSchema", () => {
+    it("accepts a non-empty goalId and trims whitespace", () => {
+      const parsed = deleteLearningGoalInputSchema.safeParse({
+        goalId: "  goal_123  ",
+      });
+
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.goalId).toBe("goal_123");
+      }
+    });
+
+    it("rejects empty or blank goalId", () => {
+      expect(
+        deleteLearningGoalInputSchema.safeParse({ goalId: "" }).success,
+      ).toBe(false);
+      expect(
+        deleteLearningGoalInputSchema.safeParse({ goalId: "   " }).success,
+      ).toBe(false);
     });
   });
 });

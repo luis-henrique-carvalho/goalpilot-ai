@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import enGoals from "../../../../messages/en/goals.json";
 import ptBrGoals from "../../../../messages/pt-BR/goals.json";
 import type { EntitlementDTO } from "@/features/billing/billing.schemas";
@@ -9,6 +9,25 @@ import type {
   LearningGoalDTO,
   StudyScheduleDTO,
 } from "@/features/goals/goals.schemas";
+
+const mockPush = vi.fn();
+const mockRefresh = vi.fn();
+const mockToastAdd = vi.fn();
+const mockUpdateLearningGoalAction = vi.fn();
+const mockDeleteLearningGoalAction = vi.fn();
+
+vi.mock("@/features/goals/server/goals.actions", () => ({
+  updateLearningGoalAction: (...args: unknown[]) =>
+    mockUpdateLearningGoalAction(...args),
+  deleteLearningGoalAction: (...args: unknown[]) =>
+    mockDeleteLearningGoalAction(...args),
+}));
+
+vi.mock("@/components/ui/toast", () => ({
+  toast: {
+    add: (...args: unknown[]) => mockToastAdd(...args),
+  },
+}));
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({
@@ -23,6 +42,10 @@ vi.mock("@/i18n/navigation", () => ({
       {children}
     </a>
   ),
+  useRouter: () => ({
+    push: mockPush,
+    refresh: mockRefresh,
+  }),
 }));
 
 import { LearningGoalsDashboard } from "./learning-goals-dashboard";
@@ -87,6 +110,10 @@ const sampleSchedule: StudyScheduleDTO = {
 };
 
 describe("LearningGoalsDashboard", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("renders saved goal with Pending baseline badge, first challenge, target date, and Study Schedule for Pro users", () => {
     render(
       <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
@@ -129,16 +156,181 @@ describe("LearningGoalsDashboard", () => {
     );
 
     expect(screen.getByText("Read-only")).toBeTruthy();
+    expect(screen.getByText("Read-only mode")).toBeTruthy();
     expect(
       screen.getByText("Build a 10-portrait natural light portfolio"),
     ).toBeTruthy();
     expect(screen.getByText("Pending")).toBeTruthy();
     expect(screen.queryByText("New Goal")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Edit/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Delete/i })).toBeNull();
 
     const billingLinks = screen.getAllByText("View plans in Billing");
     expect(billingLinks[0]?.closest("a")?.getAttribute("href")).toBe(
       "/billing",
     );
+    expect(
+      screen.getByText("Upgrade to edit").closest("a")?.getAttribute("href"),
+    ).toBe("/billing");
+  });
+
+  it("allows active Pro subscribers to edit targetDate and shared Study Schedule with feasibility warning", async () => {
+    const nextTargetDate = "2027-09-01";
+    mockUpdateLearningGoalAction.mockResolvedValueOnce({
+      ok: true,
+      goal: { ...sampleGoalPending, targetDate: nextTargetDate },
+      studySchedule: {
+        ...sampleSchedule,
+        mondayMinutes: 90,
+        weeklyMinutes: 330,
+      },
+    });
+
+    render(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <LearningGoalsDashboard
+          goals={[sampleGoalPending]}
+          studySchedule={sampleSchedule}
+          entitlement={proEntitlement}
+          locale="en"
+        />
+      </NextIntlClientProvider>,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Edit Build a 10-portrait natural light portfolio",
+      }),
+    );
+
+    expect(await screen.findByText("Edit Learning Goal")).toBeTruthy();
+
+    const targetDateInput = screen.getByLabelText(
+      "Target date",
+    ) as HTMLInputElement;
+    expect(targetDateInput.value).toBe("2027-06-15");
+
+    const mondayInput = screen.getByLabelText("Mon") as HTMLInputElement;
+    expect(mondayInput.value).toBe("45");
+
+    const tightDate = new Date(Date.now() + 7 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    fireEvent.change(targetDateInput, { target: { value: tightDate } });
+    expect(screen.getByText("Timeline may be too tight")).toBeTruthy();
+
+    fireEvent.change(targetDateInput, { target: { value: nextTargetDate } });
+    fireEvent.change(mondayInput, { target: { value: "90" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(mockUpdateLearningGoalAction).toHaveBeenCalledWith({
+        goalId: "goal_1",
+        targetDate: nextTargetDate,
+        studySchedule: {
+          timezone: "America/Sao_Paulo",
+          mondayMinutes: 90,
+          tuesdayMinutes: 45,
+          wednesdayMinutes: 45,
+          thursdayMinutes: 45,
+          fridayMinutes: 45,
+          saturdayMinutes: 60,
+          sundayMinutes: 0,
+        },
+      });
+    });
+
+    expect(mockToastAdd).toHaveBeenCalledWith({
+      type: "success",
+      title: "Learning Goal updated.",
+    });
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.queryByText("Edit Learning Goal")).toBeNull();
+    });
+  });
+
+  it("allows active Pro subscribers to confirm and delete a goal while noting shared Study Schedule preservation", async () => {
+    mockDeleteLearningGoalAction.mockResolvedValueOnce({
+      ok: true,
+      deletedGoalId: "goal_1",
+    });
+
+    render(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <LearningGoalsDashboard
+          goals={[sampleGoalPending]}
+          studySchedule={sampleSchedule}
+          entitlement={proEntitlement}
+          locale="en"
+        />
+      </NextIntlClientProvider>,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Delete Build a 10-portrait natural light portfolio",
+      }),
+    );
+
+    expect(await screen.findByText("Delete Learning Goal?")).toBeTruthy();
+    expect(
+      screen.getByText(/shared Study Schedule will be preserved/i),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete goal" }));
+
+    await waitFor(() => {
+      expect(mockDeleteLearningGoalAction).toHaveBeenCalledWith({
+        goalId: "goal_1",
+      });
+    });
+
+    expect(mockToastAdd).toHaveBeenCalledWith({
+      type: "success",
+      title: "Learning Goal deleted.",
+    });
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.queryByText("Delete Learning Goal?")).toBeNull();
+    });
+  });
+
+  it("surfaces FORBIDDEN error inside Delete dialog with /billing CTA", async () => {
+    mockDeleteLearningGoalAction.mockResolvedValueOnce({
+      ok: false,
+      errorCode: "FORBIDDEN",
+    });
+
+    render(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <LearningGoalsDashboard
+          goals={[sampleGoalPending]}
+          studySchedule={sampleSchedule}
+          entitlement={proEntitlement}
+          locale="en"
+        />
+      </NextIntlClientProvider>,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Delete Build a 10-portrait natural light portfolio",
+      }),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Delete goal" }));
+
+    expect(
+      await screen.findByText(
+        "An active Pro Subscription is required to update or delete Learning Goals.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Upgrade in Billing").closest("a")?.getAttribute("href"),
+    ).toBe("/billing");
+    expect(mockRefresh).not.toHaveBeenCalled();
   });
 
   it("renders empty state for Pro user with 0 goals and links to /goals/new", () => {

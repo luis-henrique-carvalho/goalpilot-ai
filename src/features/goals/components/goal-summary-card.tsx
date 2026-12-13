@@ -37,6 +37,7 @@ interface GoalSummaryCardProps {
   isSubmitting: boolean;
   hasCoachSynced: boolean;
   isSummaryReady: boolean;
+  hasPrefilledSchedule?: boolean;
   onFieldChange: <K extends keyof Omit<GoalDraftValues, "studySchedule">>(
     field: K,
     value: GoalDraftValues[K],
@@ -61,6 +62,7 @@ export function GoalSummaryCard({
   isSubmitting,
   hasCoachSynced,
   isSummaryReady,
+  hasPrefilledSchedule = false,
   onFieldChange,
   onScheduleChange,
   onExtendDeadline,
@@ -107,6 +109,7 @@ export function GoalSummaryCard({
 
           <StudyScheduleFields
             schedule={effectiveSchedule}
+            isPrefilled={hasPrefilledSchedule}
             errors={{
               timezone: fieldErrors.timezone,
               weeklyMinutes: fieldErrors.weeklyMinutes,

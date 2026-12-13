@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: Learning Goal & Study Schedule Creation + Dashboard Persistence
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Active subscribers can edit a saved **Learning Goal**'s target date and shared **Study Schedule** (Monday–Sunday minutes and timezone) from the dashboard with feasibility warnings preserved
-- [ ] Active subscribers can delete a saved **Learning Goal** from the dashboard with confirmation, updating the dashboard list without removing their shared **Study Schedule** when other goals remain (or keeping the schedule reusable)
-- [ ] Opening the goal-creation **Diagnostic** route when a **User** already has a **Study Schedule** pre-populates their weekly minutes and timezone automatically
-- [ ] Server Actions and DAL queries enforce ownership by authenticated user ID (preventing IDOR reads/updates/deletes across accounts) and require `hasActiveProSubscription` (`403` for non-subscribers)
-- [ ] Non-subscribers viewing previously created **Learning Goals** on the dashboard see read-only cards with edit/delete mutations disabled or gated to billing
-- [ ] Postgres integration tests verify goal update, goal deletion, shared **Study Schedule** prefill/upsert, subscription gating, and cross-user isolation, and UI tests cover edit/delete flows and read-only rendering
+- [x] Active subscribers can edit a saved **Learning Goal**'s target date and shared **Study Schedule** (Monday–Sunday minutes and timezone) from the dashboard with feasibility warnings preserved
+- [x] Active subscribers can delete a saved **Learning Goal** from the dashboard with confirmation, updating the dashboard list without removing their shared **Study Schedule** when other goals remain (or keeping the schedule reusable)
+- [x] Opening the goal-creation **Diagnostic** route when a **User** already has a **Study Schedule** pre-populates their weekly minutes and timezone automatically
+- [x] Server Actions and DAL queries enforce ownership by authenticated user ID (preventing IDOR reads/updates/deletes across accounts) and require `hasActiveProSubscription` (`403` for non-subscribers)
+- [x] Non-subscribers viewing previously created **Learning Goals** on the dashboard see read-only cards with edit/delete mutations disabled or gated to billing
+- [x] Postgres integration tests verify goal update, goal deletion, shared **Study Schedule** prefill/upsert, subscription gating, and cross-user isolation, and UI tests cover edit/delete flows and read-only rendering

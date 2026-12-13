@@ -2,9 +2,12 @@ import {
   createLearningGoalInputSchema,
   getLocalIsoDate,
   isValidIsoCalendarDate,
+  updateLearningGoalInputSchema,
   type CreateLearningGoalInput,
   type DailyMinutesFields,
+  type StudyScheduleDTO,
   type StudyScheduleInput,
+  type UpdateLearningGoalInput,
 } from "@/features/goals/goals.schemas";
 
 export const COMMON_TIMEZONES = [
@@ -133,6 +136,56 @@ export function buildCreateGoalPayload(
   };
 }
 
+export interface EditGoalFormErrors {
+  targetDate?: string;
+  timezone?: string;
+  weeklyMinutes?: string;
+}
+
+/**
+ * Converts a persisted `StudyScheduleDTO` (or null) into an editable `StudyScheduleInput`.
+ */
+export function toStudyScheduleInput(
+  schedule: StudyScheduleDTO | null,
+  fallbackTimezone = "",
+): StudyScheduleInput {
+  if (!schedule) {
+    return {
+      timezone: fallbackTimezone,
+      mondayMinutes: 0,
+      tuesdayMinutes: 0,
+      wednesdayMinutes: 0,
+      thursdayMinutes: 0,
+      fridayMinutes: 0,
+      saturdayMinutes: 0,
+      sundayMinutes: 0,
+    };
+  }
+
+  return {
+    timezone: schedule.timezone,
+    mondayMinutes: schedule.mondayMinutes,
+    tuesdayMinutes: schedule.tuesdayMinutes,
+    wednesdayMinutes: schedule.wednesdayMinutes,
+    thursdayMinutes: schedule.thursdayMinutes,
+    fridayMinutes: schedule.fridayMinutes,
+    saturdayMinutes: schedule.saturdayMinutes,
+    sundayMinutes: schedule.sundayMinutes,
+  };
+}
+
+function applyScheduleValidationIssue(
+  errors: Pick<GoalFormErrors, "timezone" | "weeklyMinutes">,
+  nestedPath: PropertyKey | undefined,
+  tError: (key: keyof GoalErrorMessages) => string,
+): void {
+  if (nestedPath === "timezone" && !errors.timezone) {
+    errors.timezone = tError("timezoneRequired");
+  } else if (nestedPath !== "timezone" && !errors.weeklyMinutes) {
+    errors.weeklyMinutes = tError("weeklyMinutesPositive");
+  }
+}
+
 /**
  * Validates a goal creation payload against `createLearningGoalInputSchema` and maps issues to localized strings.
  */
@@ -159,14 +212,70 @@ export function validateGoalPayload(
     } else if (root === "firstChallenge" && !errors.firstChallenge) {
       errors.firstChallenge = tError("firstChallengeRequired");
     } else if (root === "studySchedule") {
-      if (nested === "timezone" && !errors.timezone) {
-        errors.timezone = tError("timezoneRequired");
-      } else if (!errors.weeklyMinutes) {
-        errors.weeklyMinutes = tError("weeklyMinutesPositive");
-      }
+      applyScheduleValidationIssue(errors, nested, tError);
     }
   }
   return errors;
+}
+
+/**
+ * Validates a goal edit payload against `updateLearningGoalInputSchema` and maps issues to localized strings.
+ */
+export function validateUpdateGoalPayload(
+  payload: UpdateLearningGoalInput,
+  tError: (key: keyof GoalErrorMessages) => string,
+): EditGoalFormErrors | null {
+  const parsed = updateLearningGoalInputSchema.safeParse(payload);
+  if (parsed.success) {
+    return null;
+  }
+
+  const errors: EditGoalFormErrors = {};
+  for (const issue of parsed.error.issues) {
+    const [root, nested] = issue.path;
+    if (root === "targetDate" && !errors.targetDate) {
+      errors.targetDate = isValidIsoCalendarDate(payload.targetDate)
+        ? tError("targetDateFuture")
+        : tError("targetDateInvalid");
+    } else if (root === "studySchedule") {
+      applyScheduleValidationIssue(errors, nested, tError);
+    }
+  }
+  return errors;
+}
+
+/**
+ * Maps a Server Action mutation error code into a localized banner message and upgrade flag.
+ */
+export function mapGoalMutationServerError<TCode extends string>(
+  errorCode: TCode,
+  tError: (key: TCode | "FORBIDDEN_MUTATION") => string,
+): { message: string; isForbidden: boolean } {
+  const isForbidden = errorCode === "FORBIDDEN";
+  return {
+    message: isForbidden ? tError("FORBIDDEN_MUTATION") : tError(errorCode),
+    isForbidden,
+  };
+}
+
+/**
+ * Focuses the first invalid control inside the Edit Learning Goal dialog in DOM order.
+ */
+export function focusFirstInvalidEditGoalField(
+  errors: EditGoalFormErrors,
+  domIds: { targetDate: string; weeklyMinutes: string; timezone: string },
+): void {
+  const orderedKeys: Array<keyof EditGoalFormErrors> = [
+    "targetDate",
+    "weeklyMinutes",
+    "timezone",
+  ];
+  for (const key of orderedKeys) {
+    if (errors[key]) {
+      document.getElementById(domIds[key])?.focus();
+      break;
+    }
+  }
 }
 
 const FIELD_DOM_IDS: Record<keyof GoalFormErrors, string> = {

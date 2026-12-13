@@ -82,7 +82,9 @@
       "saturday": "Sáb",
       "sunday": "Dom"
     },
-    "minutesUnit": "min"
+    "minutesUnit": "min",
+    "prefilledBadge": "Agenda compartilhada carregada",
+    "prefilledHint": "Preenchida com sua Agenda de estudos atual. Alterações aqui valem para todas as suas Metas de aprendizagem."
   },
   "feasibility": {
     "zeroMinutesTitle": "Adicione tempo semanal de estudo",
@@ -117,7 +119,29 @@
     "scheduleEmptyTitle": "Nenhuma Agenda de estudos configurada",
     "scheduleEmptyDescription": "Defina sua disponibilidade semanal e fuso horário ao criar uma Meta de aprendizagem.",
     "timezoneLabel": "Fuso horário",
-    "weeklyTotalLabel": "Total semanal"
+    "weeklyTotalLabel": "Total semanal",
+    "cardReadOnlyLabel": "Modo somente leitura",
+    "cardUpgradeCta": "Fazer upgrade para editar"
+  },
+  "editDialog": {
+    "triggerButton": "Editar",
+    "triggerAriaLabel": "Editar {outcome}",
+    "title": "Editar Meta de aprendizagem",
+    "description": "Atualize a data-alvo de \"{outcome}\" ou ajuste sua Agenda de estudos compartilhada.",
+    "targetDateLabel": "Data-alvo",
+    "targetDateHint": "Escolha uma data futura no calendário.",
+    "saveButton": "Salvar alterações",
+    "savingButton": "Salvando...",
+    "cancelButton": "Cancelar"
+  },
+  "deleteDialog": {
+    "triggerButton": "Excluir",
+    "triggerAriaLabel": "Excluir {outcome}",
+    "title": "Excluir Meta de aprendizagem?",
+    "description": "Isso remove permanentemente \"{outcome}\". Sua Agenda de estudos compartilhada será preservada para reutilização em outras Metas de aprendizagem.",
+    "confirmButton": "Excluir meta",
+    "deletingButton": "Excluindo...",
+    "cancelButton": "Cancelar"
   },
   "errors": {
     "outcomeRequired": "Informe o resultado desejado.",
@@ -129,12 +153,16 @@
     "weeklyMinutesPositive": "Adicione pelo menos 1 minuto à sua Agenda de estudos semanal.",
     "UNAUTHORIZED": "Faça login para salvar sua Meta de aprendizagem.",
     "FORBIDDEN": "Uma Assinatura Pro ativa é necessária para criar Metas de aprendizagem.",
+    "FORBIDDEN_MUTATION": "Uma Assinatura Pro ativa é necessária para atualizar ou excluir Metas de aprendizagem.",
+    "NOT_FOUND": "Esta Meta de aprendizagem não foi encontrada.",
     "INVALID_INPUT": "Verifique os campos destacados e tente novamente.",
     "INVALID_TARGET_DATE": "Escolha uma data-alvo válida no futuro.",
     "ZERO_WEEKLY_MINUTES": "Adicione minutos semanais de estudo antes de salvar.",
     "GENERIC": "Não foi possível salvar sua Meta de aprendizagem. Tente novamente."
   },
   "toast": {
-    "created": "Meta de aprendizagem salva."
+    "created": "Meta de aprendizagem salva.",
+    "updated": "Meta de aprendizagem atualizada.",
+    "deleted": "Meta de aprendizagem excluída."
   }
 }

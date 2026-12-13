@@ -24,6 +24,7 @@ import {
   applyBalancedWeekdaySchedule,
   buildCreateGoalPayload,
   focusFirstInvalidGoalField,
+  toStudyScheduleInput,
   type GoalDraftValues,
   type GoalFormErrors,
   validateGoalPayload,
@@ -62,27 +63,7 @@ function buildInitialDraft(
     targetValue: "",
     baselineValue: "",
     firstChallenge: "",
-    studySchedule: initialSchedule
-      ? {
-          timezone: initialSchedule.timezone,
-          mondayMinutes: initialSchedule.mondayMinutes,
-          tuesdayMinutes: initialSchedule.tuesdayMinutes,
-          wednesdayMinutes: initialSchedule.wednesdayMinutes,
-          thursdayMinutes: initialSchedule.thursdayMinutes,
-          fridayMinutes: initialSchedule.fridayMinutes,
-          saturdayMinutes: initialSchedule.saturdayMinutes,
-          sundayMinutes: initialSchedule.sundayMinutes,
-        }
-      : {
-          timezone: "",
-          mondayMinutes: 0,
-          tuesdayMinutes: 0,
-          wednesdayMinutes: 0,
-          thursdayMinutes: 0,
-          fridayMinutes: 0,
-          saturdayMinutes: 0,
-          sundayMinutes: 0,
-        },
+    studySchedule: toStudyScheduleInput(initialSchedule),
   };
 }
 
@@ -127,6 +108,7 @@ export function GoalCreationWorkspace({
     string | null
   >(null);
 
+  const hasPrefilledSchedule = Boolean(initialStudySchedule);
   const resolvedTimezone = timezoneEdited
     ? draft.studySchedule.timezone
     : draft.studySchedule.timezone || browserTimezone;
@@ -292,6 +274,7 @@ export function GoalCreationWorkspace({
         isSubmitting={isSubmitting}
         hasCoachSynced={hasCoachSynced}
         isSummaryReady={isSummaryReady}
+        hasPrefilledSchedule={hasPrefilledSchedule}
         onFieldChange={handleFieldChange}
         onScheduleChange={handleScheduleChange}
         onExtendDeadline={handleExtendDeadline}

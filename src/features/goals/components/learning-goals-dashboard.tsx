@@ -131,7 +131,13 @@ export function LearningGoalsDashboard({
           ) : (
             <div className="grid grid-cols-1 gap-4">
               {goals.map((goal) => (
-                <LearningGoalCard key={goal.id} goal={goal} locale={locale} />
+                <LearningGoalCard
+                  key={goal.id}
+                  goal={goal}
+                  locale={locale}
+                  isPro={entitlement.isPro}
+                  studySchedule={studySchedule}
+                />
               ))}
             </div>
           )}

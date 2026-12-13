@@ -1,6 +1,6 @@
 import "server-only";
 
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db as defaultDb } from "@/db";
 import {
@@ -14,20 +14,25 @@ import {
   BASELINE_STATUSES,
   calculateWeeklyMinutes,
   createLearningGoalInputSchema,
+  deleteLearningGoalInputSchema,
   evaluateGoalFeasibility,
   getLocalIsoDate,
+  updateLearningGoalInputSchema,
   type BaselineStatus,
   type CreateLearningGoalInput,
   type LearningAnalyticsEventType,
   type LearningGoalDTO,
   type ParsedLearningGoalInput,
+  type ParsedUpdateLearningGoalInput,
   type StudyScheduleDTO,
+  type StudyScheduleInput,
+  type UpdateLearningGoalInput,
 } from "@/features/goals/goals.schemas";
 import { logger } from "@/lib/observability/logger.server";
 import { withSpan } from "@/lib/observability/tracer.server";
 
 export type GoalsErrorCode =
-  "INVALID_INPUT" | "INVALID_TARGET_DATE" | "ZERO_WEEKLY_MINUTES";
+  "INVALID_INPUT" | "INVALID_TARGET_DATE" | "ZERO_WEEKLY_MINUTES" | "NOT_FOUND";
 
 export class GoalsError extends Error {
   constructor(
@@ -48,6 +53,19 @@ export interface CreateLearningGoalParams extends GoalsDeps {
   input: CreateLearningGoalInput;
   today?: string;
 }
+
+export interface UpdateLearningGoalParams extends GoalsDeps {
+  userId: string;
+  input: UpdateLearningGoalInput;
+  today?: string;
+}
+
+export interface DeleteLearningGoalParams extends GoalsDeps {
+  userId: string;
+  goalId: string;
+}
+
+type DbTransaction = Parameters<Parameters<typeof defaultDb.transaction>[0]>[0];
 
 function normalizeBaselineStatus(status: string): BaselineStatus {
   if ((BASELINE_STATUSES as readonly string[]).includes(status)) {
@@ -91,11 +109,24 @@ function mapLearningGoalToDTO(row: LearningGoal): LearningGoalDTO {
   };
 }
 
-function parseAndValidateGoalInput(
-  input: CreateLearningGoalInput,
+interface GoalMutationSchema<T> {
+  safeParse(input: unknown):
+    | { success: true; data: T }
+    | {
+        success: false;
+        error: { issues: readonly { path: readonly PropertyKey[] }[] };
+      };
+}
+
+function parseGoalMutationInput<
+  T extends { targetDate: string; studySchedule: StudyScheduleInput },
+>(
+  schema: GoalMutationSchema<T>,
+  input: unknown,
+  invalidInputMessage: string,
   today?: string,
-): ParsedLearningGoalInput {
-  const parsed = createLearningGoalInputSchema.safeParse(input);
+): T {
+  const parsed = schema.safeParse(input);
   if (!parsed.success) {
     const firstPath = parsed.error.issues[0]?.path[0];
     if (firstPath === "targetDate") {
@@ -104,7 +135,7 @@ function parseAndValidateGoalInput(
         "Target date must be a valid future YYYY-MM-DD date",
       );
     }
-    throw new GoalsError("INVALID_INPUT", "Invalid learning goal input");
+    throw new GoalsError("INVALID_INPUT", invalidInputMessage);
   }
 
   const resolvedToday =
@@ -119,6 +150,44 @@ function parseAndValidateGoalInput(
   return parsed.data;
 }
 
+async function upsertStudyScheduleInTx(
+  tx: DbTransaction,
+  userId: string,
+  schedule: StudyScheduleInput,
+): Promise<StudySchedule> {
+  const [upserted] = await tx
+    .insert(studySchedule)
+    .values({
+      id: randomUUID(),
+      userId,
+      timezone: schedule.timezone,
+      mondayMinutes: schedule.mondayMinutes,
+      tuesdayMinutes: schedule.tuesdayMinutes,
+      wednesdayMinutes: schedule.wednesdayMinutes,
+      thursdayMinutes: schedule.thursdayMinutes,
+      fridayMinutes: schedule.fridayMinutes,
+      saturdayMinutes: schedule.saturdayMinutes,
+      sundayMinutes: schedule.sundayMinutes,
+    })
+    .onConflictDoUpdate({
+      target: studySchedule.userId,
+      set: {
+        timezone: schedule.timezone,
+        mondayMinutes: schedule.mondayMinutes,
+        tuesdayMinutes: schedule.tuesdayMinutes,
+        wednesdayMinutes: schedule.wednesdayMinutes,
+        thursdayMinutes: schedule.thursdayMinutes,
+        fridayMinutes: schedule.fridayMinutes,
+        saturdayMinutes: schedule.saturdayMinutes,
+        sundayMinutes: schedule.sundayMinutes,
+        updatedAt: new Date(),
+      },
+    })
+    .returning();
+
+  return upserted;
+}
+
 async function persistLearningGoalTransaction(
   database: typeof defaultDb,
   userId: string,
@@ -131,34 +200,7 @@ async function persistLearningGoalTransaction(
   },
 ): Promise<LearningGoal> {
   return database.transaction(async (tx) => {
-    await tx
-      .insert(studySchedule)
-      .values({
-        id: randomUUID(),
-        userId,
-        timezone: data.studySchedule.timezone,
-        mondayMinutes: data.studySchedule.mondayMinutes,
-        tuesdayMinutes: data.studySchedule.tuesdayMinutes,
-        wednesdayMinutes: data.studySchedule.wednesdayMinutes,
-        thursdayMinutes: data.studySchedule.thursdayMinutes,
-        fridayMinutes: data.studySchedule.fridayMinutes,
-        saturdayMinutes: data.studySchedule.saturdayMinutes,
-        sundayMinutes: data.studySchedule.sundayMinutes,
-      })
-      .onConflictDoUpdate({
-        target: studySchedule.userId,
-        set: {
-          timezone: data.studySchedule.timezone,
-          mondayMinutes: data.studySchedule.mondayMinutes,
-          tuesdayMinutes: data.studySchedule.tuesdayMinutes,
-          wednesdayMinutes: data.studySchedule.wednesdayMinutes,
-          thursdayMinutes: data.studySchedule.thursdayMinutes,
-          fridayMinutes: data.studySchedule.fridayMinutes,
-          saturdayMinutes: data.studySchedule.saturdayMinutes,
-          sundayMinutes: data.studySchedule.sundayMinutes,
-          updatedAt: new Date(),
-        },
-      });
+    await upsertStudyScheduleInTx(tx, userId, data.studySchedule);
 
     const [insertedGoal] = await tx
       .insert(learningGoal)
@@ -188,6 +230,37 @@ async function persistLearningGoalTransaction(
   });
 }
 
+async function persistLearningGoalUpdateTransaction(
+  database: typeof defaultDb,
+  userId: string,
+  data: ParsedUpdateLearningGoalInput,
+): Promise<{ updatedGoal: LearningGoal; upsertedSchedule: StudySchedule }> {
+  return database.transaction(async (tx) => {
+    const [updatedGoal] = await tx
+      .update(learningGoal)
+      .set({
+        targetDate: data.targetDate,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(eq(learningGoal.id, data.goalId), eq(learningGoal.userId, userId)),
+      )
+      .returning();
+
+    if (!updatedGoal) {
+      throw new GoalsError("NOT_FOUND", "Learning goal not found");
+    }
+
+    const upsertedSchedule = await upsertStudyScheduleInTx(
+      tx,
+      userId,
+      data.studySchedule,
+    );
+
+    return { updatedGoal, upsertedSchedule };
+  });
+}
+
 /**
  * Validates feasibility and atomically upserts the User's Study Schedule, inserts
  * a Learning Goal, and appends a free-text-free `diagnostic_completed` analytics event.
@@ -198,7 +271,12 @@ export async function createLearningGoalForUser({
   db = defaultDb,
   today,
 }: CreateLearningGoalParams): Promise<LearningGoalDTO> {
-  const data = parseAndValidateGoalInput(input, today);
+  const data = parseGoalMutationInput(
+    createLearningGoalInputSchema,
+    input,
+    "Invalid learning goal input",
+    today,
+  );
   const weeklyMinutes = calculateWeeklyMinutes(data.studySchedule);
   const resolvedToday = today ?? getLocalIsoDate(data.studySchedule.timezone);
   const feasibility = evaluateGoalFeasibility({
@@ -250,6 +328,118 @@ export async function createLearningGoalForUser({
       );
 
       return mapLearningGoalToDTO(insertedGoal);
+    },
+  );
+}
+
+/**
+ * Validates target date and Study Schedule, verifies ownership inside a transaction,
+ * updates the Learning Goal targetDate, and upserts the User's shared Study Schedule.
+ */
+export async function updateLearningGoalForUser({
+  userId,
+  input,
+  db = defaultDb,
+  today,
+}: UpdateLearningGoalParams): Promise<{
+  goal: LearningGoalDTO;
+  studySchedule: StudyScheduleDTO;
+}> {
+  const data = parseGoalMutationInput(
+    updateLearningGoalInputSchema,
+    input,
+    "Invalid learning goal update input",
+    today,
+  );
+  const weeklyMinutes = calculateWeeklyMinutes(data.studySchedule);
+  const resolvedToday = today ?? getLocalIsoDate(data.studySchedule.timezone);
+  const feasibility = evaluateGoalFeasibility({
+    targetDate: data.targetDate,
+    weeklyMinutes,
+    today: resolvedToday,
+  });
+
+  if (feasibility.reasonCode === "ZERO_WEEKLY_MINUTES") {
+    throw new GoalsError(
+      "ZERO_WEEKLY_MINUTES",
+      "Weekly study minutes must be greater than 0",
+    );
+  }
+
+  return withSpan(
+    "goals.updateLearningGoal",
+    {
+      userId,
+      "goals.goal_id": data.goalId,
+      "goals.weekly_minutes": weeklyMinutes,
+      "goals.feasibility": feasibility.reasonCode,
+    },
+    async () => {
+      const { updatedGoal, upsertedSchedule } =
+        await persistLearningGoalUpdateTransaction(db, userId, data);
+
+      logger.info(
+        {
+          userId,
+          goalId: updatedGoal.id,
+          targetDate: updatedGoal.targetDate,
+          weeklyMinutes,
+          feasibilityReasonCode: feasibility.reasonCode,
+        },
+        "Learning goal updated",
+      );
+
+      return {
+        goal: mapLearningGoalToDTO(updatedGoal),
+        studySchedule: mapStudyScheduleToDTO(upsertedSchedule),
+      };
+    },
+  );
+}
+
+/**
+ * Deletes an owned Learning Goal while leaving the User's shared Study Schedule intact.
+ */
+export async function deleteLearningGoalForUser({
+  userId,
+  goalId,
+  db = defaultDb,
+}: DeleteLearningGoalParams): Promise<{ deletedGoalId: string }> {
+  const parsed = deleteLearningGoalInputSchema.safeParse({ goalId });
+  if (!parsed.success) {
+    throw new GoalsError("INVALID_INPUT", "Invalid learning goal ID");
+  }
+
+  return withSpan(
+    "goals.deleteLearningGoal",
+    {
+      userId,
+      "goals.goal_id": parsed.data.goalId,
+    },
+    async () => {
+      const [deleted] = await db
+        .delete(learningGoal)
+        .where(
+          and(
+            eq(learningGoal.id, parsed.data.goalId),
+            eq(learningGoal.userId, userId),
+          ),
+        )
+        .returning({ id: learningGoal.id });
+
+      if (!deleted) {
+        throw new GoalsError("NOT_FOUND", "Learning goal not found");
+      }
+
+      logger.info(
+        {
+          userId,
+          goalId: deleted.id,
+        },
+        "Learning goal deleted",
+      );
+
+      return { deletedGoalId: deleted.id };
     },
   );
 }

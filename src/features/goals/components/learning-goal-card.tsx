@@ -1,31 +1,52 @@
 "use client";
 
-import { CalendarIcon, FlagIcon, TargetIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  CalendarIcon,
+  FlagIcon,
+  LockIcon,
+  TargetIcon,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardAction,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Typography } from "@/components/ui/typography";
+import { DeleteLearningGoalDialog } from "@/features/goals/components/delete-learning-goal-dialog";
+import { EditLearningGoalDialog } from "@/features/goals/components/edit-learning-goal-dialog";
 import { formatCalendarDate } from "@/features/goals/goal-date-utils";
-import type { LearningGoalDTO } from "@/features/goals/goals.schemas";
+import type {
+  LearningGoalDTO,
+  StudyScheduleDTO,
+} from "@/features/goals/goals.schemas";
+import { Link } from "@/i18n/navigation";
 
 interface LearningGoalCardProps {
   goal: LearningGoalDTO;
   locale: string;
+  isPro: boolean;
+  studySchedule: StudyScheduleDTO | null;
 }
 
 /**
  * Displays a single persisted Learning Goal with its target date, success criterion,
- * Baseline (or explicit Pending badge), and agreed first Challenge.
+ * Baseline (or explicit Pending badge), agreed first Challenge, and subscriber-gated controls.
  */
-export function LearningGoalCard({ goal, locale }: LearningGoalCardProps) {
+export function LearningGoalCard({
+  goal,
+  locale,
+  isPro,
+  studySchedule,
+}: LearningGoalCardProps) {
   const t = useTranslations("Goals.dashboard");
   const formattedTargetDate = formatCalendarDate(goal.targetDate, locale);
   const isBaselinePending =
@@ -105,6 +126,31 @@ export function LearningGoalCard({ goal, locale }: LearningGoalCardProps) {
           </Typography>
         </div>
       </CardContent>
+
+      <CardFooter className="flex flex-wrap items-center justify-between gap-2">
+        {isPro ? (
+          <div className="flex w-full flex-wrap items-center justify-end gap-2">
+            <EditLearningGoalDialog goal={goal} studySchedule={studySchedule} />
+            <DeleteLearningGoalDialog goal={goal} />
+          </div>
+        ) : (
+          <>
+            <Badge variant="secondary">
+              <LockIcon data-icon="inline-start" aria-hidden="true" />
+              <span>{t("cardReadOnlyLabel")}</span>
+            </Badge>
+            <Button
+              size="sm"
+              variant="outline"
+              render={<Link href="/billing" />}
+              nativeButton={false}
+            >
+              <span>{t("cardUpgradeCta")}</span>
+              <ArrowRightIcon data-icon="inline-end" aria-hidden="true" />
+            </Button>
+          </>
+        )}
+      </CardFooter>
     </Card>
   );
 }
