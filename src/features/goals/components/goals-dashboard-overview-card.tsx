@@ -42,7 +42,7 @@ export function GoalsDashboardOverviewCard({
 
   return (
     <Card>
-      <CardHeader className="has-data-[slot=card-action]:grid-cols-1 sm:has-data-[slot=card-action]:grid-cols-[1fr_auto]">
+      <CardHeader>
         <div className="flex min-w-0 items-center gap-2">
           <TargetIcon
             className="size-4 shrink-0 text-primary"
@@ -50,7 +50,7 @@ export function GoalsDashboardOverviewCard({
           />
           <CardTitle className="min-w-0 break-words">{t("title")}</CardTitle>
         </div>
-        <CardAction className="order-last col-start-1 row-auto justify-self-start pt-1 sm:order-none sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end sm:pt-0">
+        <CardAction>
           <Badge variant="secondary">
             {t("goalsCount", { count: goalsCount })}
           </Badge>

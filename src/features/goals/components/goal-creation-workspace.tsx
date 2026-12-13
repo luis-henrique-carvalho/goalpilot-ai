@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import {
   DiagnosticCoachPanel,
@@ -398,31 +398,47 @@ export function GoalCreationWorkspace({
   const showSummaryUpdatedBadge = hasCoachSynced || isSummaryReady;
 
   return (
-    <Tabs
-      value={mobileTab}
-      onValueChange={(nextValue) => {
-        if (nextValue === "coach" || nextValue === "summary") {
-          setMobileTab(nextValue);
-        }
-      }}
-      className="w-full gap-4 lg:gap-0"
-    >
-      <TabsList className="grid h-11 w-full grid-cols-2 lg:hidden">
-        <TabsTrigger value="coach" className="min-w-0 gap-1.5 px-2">
+    <div className="flex w-full flex-col gap-4 lg:gap-0">
+      <div
+        role="group"
+        aria-label={`${tWorkspace("coachTab")} / ${tWorkspace("summaryTab")}`}
+        className="grid w-full grid-cols-2 gap-1 rounded-lg bg-muted p-1 lg:hidden"
+      >
+        <Button
+          type="button"
+          size="lg"
+          variant={mobileTab === "coach" ? "secondary" : "ghost"}
+          aria-pressed={mobileTab === "coach"}
+          onClick={() => setMobileTab("coach")}
+          className="h-10 min-w-0 gap-1.5 px-2"
+        >
           <span className="truncate">{tWorkspace("coachTab")}</span>
-        </TabsTrigger>
-        <TabsTrigger value="summary" className="min-w-0 gap-1.5 px-2">
+        </Button>
+        <Button
+          type="button"
+          size="lg"
+          variant={mobileTab === "summary" ? "secondary" : "ghost"}
+          aria-pressed={mobileTab === "summary"}
+          onClick={() => setMobileTab("summary")}
+          className="h-10 min-w-0 gap-1.5 px-2"
+        >
           <span className="truncate">{tWorkspace("summaryTab")}</span>
           {showSummaryUpdatedBadge ? (
             <Badge
-              variant={isSummaryReady ? "default" : "secondary"}
+              variant={
+                isSummaryReady
+                  ? "default"
+                  : mobileTab === "summary"
+                    ? "outline"
+                    : "secondary"
+              }
               className="shrink-0"
             >
               {tWorkspace("updatedBadge")}
             </Badge>
           ) : null}
-        </TabsTrigger>
-      </TabsList>
+        </Button>
+      </div>
 
       <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         <div
@@ -465,6 +481,6 @@ export function GoalCreationWorkspace({
           onSubmit={handleSubmit}
         />
       </div>
-    </Tabs>
+    </div>
   );
 }

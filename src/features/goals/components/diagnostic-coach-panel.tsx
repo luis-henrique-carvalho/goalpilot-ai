@@ -170,7 +170,7 @@ export function DiagnosticCoachPanel({
 
   return (
     <Card className={cn("flex flex-col", className)}>
-      <CardHeader className="has-data-[slot=card-action]:grid-cols-1 sm:has-data-[slot=card-action]:grid-cols-[1fr_auto]">
+      <CardHeader>
         <div className="flex min-w-0 items-center gap-2">
           <SparklesIcon
             className="size-4 shrink-0 text-primary"
@@ -179,7 +179,7 @@ export function DiagnosticCoachPanel({
           <CardTitle className="min-w-0 break-words">{t("title")}</CardTitle>
         </div>
         {readyToConfirm ? (
-          <CardAction className="order-last col-start-1 row-auto justify-self-start pt-1 sm:order-none sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end sm:pt-0">
+          <CardAction>
             <Badge
               variant="secondary"
               className="h-auto max-w-full whitespace-normal text-left"

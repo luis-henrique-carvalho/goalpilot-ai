@@ -854,15 +854,15 @@ describe("GoalCreationWorkspace", () => {
       "en",
     );
 
-    const coachTab = screen.getByRole("tab", {
+    const coachButton = screen.getByRole("button", {
       name: new RegExp(`^${enGoals.workspace.coachTab}$`),
     });
-    const summaryTab = screen.getByRole("tab", {
+    const summaryButton = screen.getByRole("button", {
       name: new RegExp(enGoals.workspace.summaryTab),
     });
 
-    expect(coachTab.getAttribute("aria-selected")).toBe("true");
-    expect(summaryTab.getAttribute("aria-selected")).toBe("false");
+    expect(coachButton.getAttribute("aria-pressed")).toBe("true");
+    expect(summaryButton.getAttribute("aria-pressed")).toBe("false");
     expect(screen.queryByText(enGoals.workspace.updatedBadge)).toBeNull();
 
     fireEvent.change(screen.getByLabelText(enGoals.coach.inputLabel), {
@@ -879,9 +879,9 @@ describe("GoalCreationWorkspace", () => {
     ).toBeTruthy();
     expect(screen.getByText(enGoals.workspace.updatedBadge)).toBeTruthy();
 
-    fireEvent.click(summaryTab);
-    expect(summaryTab.getAttribute("aria-selected")).toBe("true");
-    expect(coachTab.getAttribute("aria-selected")).toBe("false");
+    fireEvent.click(summaryButton);
+    expect(summaryButton.getAttribute("aria-pressed")).toBe("true");
+    expect(coachButton.getAttribute("aria-pressed")).toBe("false");
     expect(
       (
         screen.getByLabelText(
@@ -890,8 +890,9 @@ describe("GoalCreationWorkspace", () => {
       ).value,
     ).toBe("Build a 10-portrait natural light portfolio");
 
-    fireEvent.click(coachTab);
-    expect(coachTab.getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(coachButton);
+    expect(coachButton.getAttribute("aria-pressed")).toBe("true");
+    expect(summaryButton.getAttribute("aria-pressed")).toBe("false");
     expect(
       screen.getByText("I want to learn portrait photography"),
     ).toBeTruthy();

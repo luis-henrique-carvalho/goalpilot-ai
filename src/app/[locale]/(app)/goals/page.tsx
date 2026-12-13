@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowRightIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -71,16 +71,7 @@ export default async function GoalsPage({
               <PlusIcon data-icon="inline-start" aria-hidden="true" />
               <span>{t("newGoalCta")}</span>
             </Button>
-          ) : (
-            <Button
-              variant="outline"
-              render={<Link href="/billing" />}
-              nativeButton={false}
-            >
-              <span>{t("upgradeBannerCta")}</span>
-              <ArrowRightIcon data-icon="inline-end" aria-hidden="true" />
-            </Button>
-          )
+          ) : undefined
         }
       />
 

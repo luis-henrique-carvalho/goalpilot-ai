@@ -96,7 +96,7 @@ export function DeleteLearningGoalDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{tDelete("title")}</AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogDescription className="break-words">
             {tDelete("description", { outcome: goal.outcome })}
           </AlertDialogDescription>
         </AlertDialogHeader>

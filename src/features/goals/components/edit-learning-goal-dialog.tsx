@@ -203,7 +203,7 @@ export function EditLearningGoalDialog({
           </Button>
         }
       />
-      <DialogContent className="w-[calc(100%-1.5rem)] max-h-[88dvh] overflow-y-auto overscroll-contain p-4 sm:max-w-2xl sm:p-6">
+      <DialogContent className="max-h-[88dvh] overflow-y-auto overscroll-contain p-4 sm:max-w-2xl sm:p-6">
         <DialogHeader className="pr-8">
           <DialogTitle className="leading-snug">{tEdit("title")}</DialogTitle>
           <DialogDescription className="break-words">

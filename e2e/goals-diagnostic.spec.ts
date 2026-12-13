@@ -859,7 +859,7 @@ async function runFullSubscriberJourney(
   ).toBeVisible();
   await expect(page.getByText(copy.dashboard.upgradeBannerTitle)).toBeVisible();
   await expect(
-    page.getByRole("button", { name: copy.dashboard.upgradeBannerCta }).first(),
+    page.getByRole("button", { name: copy.dashboard.upgradeBannerCta }),
   ).toHaveAttribute("href", `/${locale}/billing`);
   await expect(
     page.getByRole("button", { name: copy.dashboard.cardUpgradeCta }),
@@ -1144,15 +1144,16 @@ test.describe("Stage 01 Learning Goal Diagnostic & Dashboard E2E", () => {
       await page.goto("/en/goals/new");
       await expect(page).toHaveURL(/\/en\/goals\/new$/);
 
-      const coachTab = page.getByRole("tab", {
-        name: copy.workspace.coachTab,
+      const coachButton = page.getByRole("button", {
+        name: new RegExp(`^${copy.workspace.coachTab}$`),
       });
-      const summaryTab = page.getByRole("tab", {
+      const summaryButton = page.getByRole("button", {
         name: new RegExp(`^${copy.workspace.summaryTab}`),
       });
-      await expect(coachTab).toBeVisible();
-      await expect(summaryTab).toBeVisible();
-      await expect(coachTab).toHaveAttribute("aria-selected", "true");
+      await expect(coachButton).toBeVisible();
+      await expect(summaryButton).toBeVisible();
+      await expect(coachButton).toHaveAttribute("aria-pressed", "true");
+      await expect(summaryButton).toHaveAttribute("aria-pressed", "false");
       await expect(page.locator("#goal-outcome")).toBeHidden();
 
       // Send stubbed Coach turn on mobile
@@ -1162,7 +1163,7 @@ test.describe("Stage 01 Learning Goal Diagnostic & Dashboard E2E", () => {
       await expect(page.getByText(copy.coach.userPrompt)).toBeVisible();
       await expect(page.getByText(copy.coach.coachReply)).toBeVisible();
       await expect(
-        summaryTab.getByText(copy.workspace.updatedBadge),
+        summaryButton.getByText(copy.workspace.updatedBadge),
       ).toBeVisible();
 
       const coachCard = page
@@ -1171,9 +1172,10 @@ test.describe("Stage 01 Learning Goal Diagnostic & Dashboard E2E", () => {
       await assertNoHorizontalOverflow(page);
       await assertElementNoHorizontalOverflow(coachCard, 390);
 
-      // Switch to Summary tab -> verify Coach updates reflected in form
-      await summaryTab.click();
-      await expect(summaryTab).toHaveAttribute("aria-selected", "true");
+      // Switch to Summary view -> verify Coach updates reflected in form
+      await summaryButton.click();
+      await expect(summaryButton).toHaveAttribute("aria-pressed", "true");
+      await expect(coachButton).toHaveAttribute("aria-pressed", "false");
       await expect(page.getByLabel(copy.summary.outcomeLabel)).toHaveValue(
         copy.goals.firstOutcome,
       );
@@ -1195,15 +1197,16 @@ test.describe("Stage 01 Learning Goal Diagnostic & Dashboard E2E", () => {
       await assertNoHorizontalOverflow(page);
       await assertElementNoHorizontalOverflow(summaryCard, 390);
 
-      // Switch back to Coach tab -> verify chat transcript is preserved
-      await coachTab.click();
-      await expect(coachTab).toHaveAttribute("aria-selected", "true");
+      // Switch back to Coach view -> verify chat transcript is preserved
+      await coachButton.click();
+      await expect(coachButton).toHaveAttribute("aria-pressed", "true");
+      await expect(summaryButton).toHaveAttribute("aria-pressed", "false");
       await expect(page.getByText(copy.coach.userPrompt)).toBeVisible();
       await expect(page.getByText(copy.coach.coachReply)).toBeVisible();
       await assertNoHorizontalOverflow(page);
 
-      // Switch back to Summary tab, add long baseline + 120min + long timezone, and save
-      await summaryTab.click();
+      // Switch back to Summary view, add long baseline + 120min + long timezone, and save
+      await summaryButton.click();
       await page
         .getByLabel(copy.summary.baselineValueLabel)
         .fill(copy.goals.secondLongBaseline);
