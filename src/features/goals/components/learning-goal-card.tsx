@@ -1,0 +1,110 @@
+"use client";
+
+import { CalendarIcon, FlagIcon, TargetIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Typography } from "@/components/ui/typography";
+import { formatCalendarDate } from "@/features/goals/goal-date-utils";
+import type { LearningGoalDTO } from "@/features/goals/goals.schemas";
+
+interface LearningGoalCardProps {
+  goal: LearningGoalDTO;
+  locale: string;
+}
+
+/**
+ * Displays a single persisted Learning Goal with its target date, success criterion,
+ * Baseline (or explicit Pending badge), and agreed first Challenge.
+ */
+export function LearningGoalCard({ goal, locale }: LearningGoalCardProps) {
+  const t = useTranslations("Goals.dashboard");
+  const formattedTargetDate = formatCalendarDate(goal.targetDate, locale);
+  const isBaselinePending =
+    goal.baselineStatus === "pending" || !goal.baselineValue;
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-start gap-2">
+          <TargetIcon
+            className="mt-0.5 size-4 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          <CardTitle>{goal.outcome}</CardTitle>
+        </div>
+        <CardAction>
+          <Badge variant="outline">
+            <CalendarIcon data-icon="inline-start" aria-hidden="true" />
+            <span>{formattedTargetDate}</span>
+          </Badge>
+        </CardAction>
+        {goal.currentLevel ? (
+          <CardDescription>
+            {t("currentLevelLabel")}: {goal.currentLevel}
+          </CardDescription>
+        ) : null}
+      </CardHeader>
+      <Separator />
+      <CardContent className="flex flex-col gap-3 text-sm">
+        <div className="flex flex-col gap-1">
+          <Typography variant="muted" className="text-xs font-medium">
+            {t("successCriterionLabel")}
+          </Typography>
+          <Typography variant="small" as="div" className="leading-snug">
+            {goal.successCriterion}
+          </Typography>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {goal.targetValue ? (
+            <div className="flex flex-col gap-1">
+              <Typography variant="muted" className="text-xs font-medium">
+                {t("targetValueLabel")}
+              </Typography>
+              <Typography variant="small" as="div">
+                {goal.targetValue}
+              </Typography>
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-1">
+            <Typography variant="muted" className="text-xs font-medium">
+              {t("baselineLabel")}
+            </Typography>
+            <div>
+              {isBaselinePending ? (
+                <Badge variant="secondary">{t("baselinePending")}</Badge>
+              ) : (
+                <Badge variant="outline">{goal.baselineValue}</Badge>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-1.5">
+            <FlagIcon
+              className="size-3.5 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Typography variant="muted" className="text-xs font-medium">
+              {t("firstChallengeLabel")}
+            </Typography>
+          </div>
+          <Typography variant="small" as="div" className="leading-snug">
+            {goal.firstChallenge}
+          </Typography>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

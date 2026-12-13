@@ -10,10 +10,15 @@ import { Typography } from "@/components/ui/typography";
 import { SignOutButton } from "@/features/dashboard/components/sign-out-button";
 import { usePathname } from "@/i18n/navigation";
 
-const ROUTE_NAV_KEYS: Record<string, "dashboard" | "home" | "profile"> = {
+const ROUTE_NAV_KEYS: Record<
+  string,
+  "dashboard" | "home" | "profile" | "billing" | "goalsNew"
+> = {
   "/": "home",
   "/dashboard": "dashboard",
   "/profile": "profile",
+  "/billing": "billing",
+  "/goals/new": "goalsNew",
 };
 
 function formatRouteSegment(pathname: string): string {

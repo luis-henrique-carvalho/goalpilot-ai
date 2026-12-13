@@ -73,24 +73,24 @@ test.describe("Dashboard Portuguese localization & layout", () => {
 
     await expect(page).toHaveURL(/\/pt-BR\/dashboard$/);
 
-    await expect(page.getByText("Receita total")).toBeVisible();
-    await expect(page.getByText("Novos clientes")).toBeVisible();
-    await expect(page.getByText("Contas ativas")).toBeVisible();
-    await expect(page.getByText("Taxa de crescimento")).toBeVisible();
-    await expect(page.getByText("Total de visitantes")).toBeVisible();
-    await expect(page.getByText("Total dos últimos 3 meses")).toBeVisible();
-    await expect(page.getByText("Colunas")).toBeVisible();
-    await expect(page.getByText("Adicionar seção")).toBeVisible();
-    await expect(page.getByText("Tipo de seção")).toBeVisible();
-    await expect(page.getByText(/Página 1 de \d+/)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Metas de aprendizagem" }),
+    ).toBeVisible();
+    await expect(page.getByText("Agenda de estudos").first()).toBeVisible();
+    await expect(
+      page.getByText("Nenhuma Meta de aprendizagem ainda"),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Assinatura Pro necessária para criar ou editar metas"),
+    ).toBeVisible();
+    await expect(page.getByText("Detalhes da sessão")).toBeVisible();
+    await expect(page.getByText("Plano atual")).toBeVisible();
 
-    await expect(page.getByText("Total Revenue")).toHaveCount(0);
-    await expect(page.getByText("Visitors for the last 6 months")).toHaveCount(
-      0,
-    );
-    await expect(page.getByText("Total Visitors")).toHaveCount(0);
-    await expect(page.getByText("Section Type")).toHaveCount(0);
-    await expect(page.getByText("Rows per page")).toHaveCount(0);
+    await expect(page.getByText("Learning Goals")).toHaveCount(0);
+    await expect(page.getByText("Study Schedule")).toHaveCount(0);
+    await expect(page.getByText("No Learning Goals yet")).toHaveCount(0);
+    await expect(page.getByText("Session details")).toHaveCount(0);
+    await expect(page.getByText("Current plan")).toHaveCount(0);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await assertNoHorizontalOverflow(page);

@@ -1,0 +1,116 @@
+{
+  "metadata": {
+    "title": "Nova Meta de Aprendizagem — GoalPilot AI",
+    "description": "Defina sua Meta de aprendizagem, Agenda de estudos compartilhada, critério de sucesso e primeiro Desafio."
+  },
+  "newPage": {
+    "title": "Criar meta de aprendizagem",
+    "description": "Transforme sua intenção de aprendizado em uma meta concreta apoiada pela sua Agenda de estudos semanal."
+  },
+  "subscriptionGate": {
+    "badge": "Requer Pro",
+    "title": "Assinatura Pro necessária",
+    "description": "Criar novas Metas de aprendizagem e usar o Coach de Diagnóstico exigem uma Assinatura Pro ativa. Suas metas salvas continuam visíveis no painel.",
+    "upgradeCta": "Fazer upgrade em Assinatura",
+    "backToDashboard": "Voltar para o painel"
+  },
+  "summary": {
+    "title": "Resumo da meta",
+    "description": "Revise e ajuste cada detalhe antes de salvar sua Meta de aprendizagem e Agenda de estudos.",
+    "outcomeLabel": "Resultado desejado",
+    "outcomePlaceholder": "Ex.: Montar um portfólio com 10 retratos em luz natural",
+    "outcomeHint": "Descreva o resultado concreto que você quer alcançar.",
+    "targetDateLabel": "Data-alvo",
+    "targetDateHint": "Escolha uma data futura no calendário.",
+    "currentLevelLabel": "Nível atual (opcional)",
+    "currentLevelPlaceholder": "Ex.: Confortável no modo automático, iniciante em exposição manual",
+    "successCriterionLabel": "Critério de sucesso",
+    "successCriterionPlaceholder": "Ex.: 10 retratos avaliados com rubrica de iluminação e composição",
+    "successCriterionHint": "Como você vai observar ou medir o progresso?",
+    "targetValueLabel": "Valor-alvo (opcional)",
+    "targetValuePlaceholder": "Ex.: 10 retratos concluídos",
+    "baselineValueLabel": "Linha de base (opcional)",
+    "baselineValuePlaceholder": "Deixe vazio se ainda não fez uma medição inicial",
+    "baselineValueHint": "Se ficar vazio, sua Linha de base permanece marcada como Pendente até o primeiro Desafio.",
+    "baselinePendingBadge": "Pendente",
+    "baselineRecordedBadge": "Registrada",
+    "firstChallengeLabel": "Primeiro Desafio combinado",
+    "firstChallengePlaceholder": "Ex.: Fotografar 1 retrato ao ar livre com luz suave da manhã ou sombra",
+    "firstChallengeHint": "Um primeiro passo concreto que você pode concluir nesta semana.",
+    "submitButton": "Salvar meta de aprendizagem",
+    "submittingButton": "Salvando meta..."
+  },
+  "schedule": {
+    "legend": "Agenda de estudos compartilhada",
+    "description": "Defina seus minutos disponíveis por dia (segunda a domingo). Esta agenda é compartilhada entre suas Metas de aprendizagem.",
+    "weeklyTotal": "{hours}h / semana ({minutes} min)",
+    "timezoneLabel": "Fuso horário (IANA)",
+    "timezonePlaceholder": "Ex.: America/Sao_Paulo",
+    "timezonePresetLabel": "Selecionar fuso comum",
+    "timezonePresetPlaceholder": "Escolha um fuso horário",
+    "timezoneHint": "Detectado automaticamente pelo navegador. Você pode escolher um fuso comum ou digitar qualquer fuso IANA válido.",
+    "days": {
+      "monday": "Seg",
+      "tuesday": "Ter",
+      "wednesday": "Qua",
+      "thursday": "Qui",
+      "friday": "Sex",
+      "saturday": "Sáb",
+      "sunday": "Dom"
+    },
+    "minutesUnit": "min"
+  },
+  "feasibility": {
+    "zeroMinutesTitle": "Adicione tempo semanal de estudo",
+    "zeroMinutesDescription": "Sua Agenda de estudos está com 0 minutos por semana. Adicione minutos de estudo em pelo menos um dia para continuar.",
+    "applyStarterSchedule": "Usar 30 min Seg–Sex",
+    "deadlineTooShortTitle": "O prazo pode estar apertado",
+    "deadlineTooShortDescription": "Com {weeklyMinutes} min/semana ao longo de {weeksRemaining} semanas, você terá cerca de {availableHours}h disponíveis — abaixo do mínimo recomendado de {recommendedHours}h. Considere estender a data-alvo, aumentar sua agenda semanal ou reduzir o escopo.",
+    "extendFourWeeks": "Estender data-alvo em +4 semanas",
+    "boostWeeklySchedule": "Definir 60 min Seg–Sex"
+  },
+  "dashboard": {
+    "sectionTitle": "Metas de aprendizagem",
+    "sectionDescription": "Suas Metas de aprendizagem ativas, primeiros Desafios combinados e status da Linha de base.",
+    "newGoalCta": "Nova meta",
+    "readOnlyBadge": "Somente leitura",
+    "upgradeBannerTitle": "Assinatura Pro necessária para criar ou editar metas",
+    "upgradeBannerDescription": "Suas Metas de aprendizagem salvas continuam disponíveis abaixo. Faça upgrade para o Pro para criar novas metas ou atualizar sua Agenda de estudos.",
+    "upgradeBannerCta": "Ver planos em Assinatura",
+    "emptyTitle": "Nenhuma Meta de aprendizagem ainda",
+    "emptyDescription": "Crie sua primeira Meta de aprendizagem com uma Agenda de estudos realista e um primeiro Desafio concreto.",
+    "emptyProCta": "Criar primeira meta",
+    "emptyFreeCta": "Fazer upgrade para criar uma meta",
+    "targetDateLabel": "Data-alvo",
+    "currentLevelLabel": "Nível atual",
+    "successCriterionLabel": "Critério de sucesso",
+    "targetValueLabel": "Meta numérica",
+    "baselineLabel": "Linha de base",
+    "baselinePending": "Pendente",
+    "firstChallengeLabel": "Primeiro Desafio",
+    "scheduleCardTitle": "Agenda de estudos",
+    "scheduleCardDescription": "Disponibilidade semanal compartilhada entre suas Metas de aprendizagem.",
+    "scheduleEmptyTitle": "Nenhuma Agenda de estudos configurada",
+    "scheduleEmptyDescription": "Defina sua disponibilidade semanal e fuso horário ao criar uma Meta de aprendizagem.",
+    "timezoneLabel": "Fuso horário",
+    "weeklyTotalLabel": "Total semanal"
+  },
+  "errors": {
+    "outcomeRequired": "Informe o resultado desejado.",
+    "targetDateInvalid": "Informe uma data-alvo válida no formato AAAA-MM-DD.",
+    "targetDateFuture": "A data-alvo deve estar no futuro.",
+    "successCriterionRequired": "Informe um critério de sucesso observável.",
+    "firstChallengeRequired": "Informe o primeiro Desafio combinado.",
+    "timezoneRequired": "Informe um fuso horário IANA válido (por exemplo, America/Sao_Paulo ou UTC).",
+    "weeklyMinutesPositive": "Adicione pelo menos 1 minuto à sua Agenda de estudos semanal.",
+    "UNAUTHORIZED": "Faça login para salvar sua Meta de aprendizagem.",
+    "FORBIDDEN": "Uma Assinatura Pro ativa é necessária para criar Metas de aprendizagem.",
+    "INVALID_INPUT": "Verifique os campos destacados e tente novamente.",
+    "INVALID_TARGET_DATE": "Escolha uma data-alvo válida no futuro.",
+    "ZERO_WEEKLY_MINUTES": "Adicione minutos semanais de estudo antes de salvar.",
+    "GENERIC": "Não foi possível salvar sua Meta de aprendizagem. Tente novamente."
+  },
+  "toast": {
+    "created": "Meta de aprendizagem salva."
+  }
+}

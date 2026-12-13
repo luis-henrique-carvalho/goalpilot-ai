@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] PostgreSQL schema defines user-owned **Study Schedule** (unique per **User**, Monday–Sunday minutes, IANA timezone), **Learning Goal**, and free-text-free **Learning Analytics Event** tables with cascading deletes and a Drizzle migration
-- [ ] Confirmation executes transactionally (upserts **Study Schedule**, inserts **Learning Goal**, inserts `diagnostic_completed` analytics event) and redirects to the dashboard
-- [ ] Server-side validation requires outcome, valid future target date, positive weekly **Study Schedule** minutes, and timezone, while allowing current level, numeric target, and **Baseline** to remain omitted/`"Pending"`
-- [ ] Workload feasibility check surfaces clear warnings and adjustment options (extend target date or narrow scope) before confirmation when the timeline conflicts with weekly availability
-- [ ] Active **Subscription** gate (`hasActiveProSubscription`) blocks goal creation with `403` on the server and displays a billing upgrade CTA on the goal-creation route and dashboard for non-subscribers, while keeping previously saved goals readable
-- [ ] Dedicated i18n namespace provides complete `pt-BR` and `en` translations, passing the repository's i18n parity checks
-- [ ] Unit tests cover schemas and feasibility calculations, Postgres integration tests verify transactional creation, `"Pending"` **Baseline** state, subscription gating, and cross-user isolation, and component tests verify the manual summary card and unsubscribed CTA state
+- [x] PostgreSQL schema defines user-owned **Study Schedule** (unique per **User**, Monday–Sunday minutes, IANA timezone), **Learning Goal**, and free-text-free **Learning Analytics Event** tables with cascading deletes and a Drizzle migration
+- [x] Confirmation executes transactionally (upserts **Study Schedule**, inserts **Learning Goal**, inserts `diagnostic_completed` analytics event) and redirects to the dashboard
+- [x] Server-side validation requires outcome, valid future target date, positive weekly **Study Schedule** minutes, and timezone, while allowing current level, numeric target, and **Baseline** to remain omitted/`"Pending"`
+- [x] Workload feasibility check surfaces clear warnings and adjustment options (extend target date or narrow scope) before confirmation when the timeline conflicts with weekly availability
+- [x] Active **Subscription** gate (`hasActiveProSubscription`) blocks goal creation with `403` on the server and displays a billing upgrade CTA on the goal-creation route and dashboard for non-subscribers, while keeping previously saved goals readable
+- [x] Dedicated i18n namespace provides complete `pt-BR` and `en` translations, passing the repository's i18n parity checks
+- [x] Unit tests cover schemas and feasibility calculations, Postgres integration tests verify transactional creation, `"Pending"` **Baseline** state, subscription gating, and cross-user isolation, and component tests verify the manual summary card and unsubscribed CTA state

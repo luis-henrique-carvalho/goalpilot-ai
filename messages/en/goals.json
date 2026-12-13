@@ -1,0 +1,116 @@
+{
+  "metadata": {
+    "title": "New Learning Goal — GoalPilot AI",
+    "description": "Define your Learning Goal, shared Study Schedule, success criterion, and first Challenge."
+  },
+  "newPage": {
+    "title": "Create a Learning Goal",
+    "description": "Turn your learning intention into a concrete goal grounded in your weekly Study Schedule."
+  },
+  "subscriptionGate": {
+    "badge": "Pro required",
+    "title": "Pro Subscription required",
+    "description": "Creating new Learning Goals and using the Diagnostic Coach require an active Pro Subscription. Your previously saved goals remain visible on the dashboard.",
+    "upgradeCta": "Upgrade in Billing",
+    "backToDashboard": "Back to dashboard"
+  },
+  "summary": {
+    "title": "Goal summary",
+    "description": "Review and refine every detail before saving your Learning Goal and Study Schedule.",
+    "outcomeLabel": "Desired outcome",
+    "outcomePlaceholder": "e.g., Build a 10-portrait natural light photography portfolio",
+    "outcomeHint": "Describe the concrete result you want to achieve.",
+    "targetDateLabel": "Target date",
+    "targetDateHint": "Choose a future calendar date.",
+    "currentLevelLabel": "Current level (optional)",
+    "currentLevelPlaceholder": "e.g., Comfortable with auto mode, new to manual exposure",
+    "successCriterionLabel": "Success criterion",
+    "successCriterionPlaceholder": "e.g., 10 portraits evaluated against lighting and composition rubric",
+    "successCriterionHint": "How will you observe or measure success?",
+    "targetValueLabel": "Target value (optional)",
+    "targetValuePlaceholder": "e.g., 10 completed portraits",
+    "baselineValueLabel": "Baseline (optional)",
+    "baselineValuePlaceholder": "Leave empty if you have not taken an initial measurement yet",
+    "baselineValueHint": "If left empty, your Baseline stays marked as Pending until your first Challenge.",
+    "baselinePendingBadge": "Pending",
+    "baselineRecordedBadge": "Recorded",
+    "firstChallengeLabel": "Agreed first Challenge",
+    "firstChallengePlaceholder": "e.g., Take 1 outdoor portrait in soft morning window or shade light",
+    "firstChallengeHint": "A concrete first step you can complete this week.",
+    "submitButton": "Save Learning Goal",
+    "submittingButton": "Saving Learning Goal..."
+  },
+  "schedule": {
+    "legend": "Shared Study Schedule",
+    "description": "Set your available study minutes per day (Monday through Sunday). This schedule is shared across your Learning Goals.",
+    "weeklyTotal": "{hours}h / week ({minutes} min)",
+    "timezoneLabel": "Timezone (IANA)",
+    "timezonePlaceholder": "e.g., America/Sao_Paulo",
+    "timezonePresetLabel": "Quick select timezone",
+    "timezonePresetPlaceholder": "Choose a common timezone",
+    "timezoneHint": "Auto-detected from your browser. You can pick a common zone or enter any valid IANA timezone.",
+    "days": {
+      "monday": "Mon",
+      "tuesday": "Tue",
+      "wednesday": "Wed",
+      "thursday": "Thu",
+      "friday": "Fri",
+      "saturday": "Sat",
+      "sunday": "Sun"
+    },
+    "minutesUnit": "min"
+  },
+  "feasibility": {
+    "zeroMinutesTitle": "Add weekly study time",
+    "zeroMinutesDescription": "Your Study Schedule currently has 0 minutes per week. Add study minutes on at least one day to continue.",
+    "applyStarterSchedule": "Use 30 min Mon–Fri",
+    "deadlineTooShortTitle": "Timeline may be too tight",
+    "deadlineTooShortDescription": "With {weeklyMinutes} min/week across {weeksRemaining} weeks, you have about {availableHours}h available — below the recommended {recommendedHours}h minimum. Consider extending your target date, increasing your weekly schedule, or narrowing your scope.",
+    "extendFourWeeks": "Extend target date +4 weeks",
+    "boostWeeklySchedule": "Set 60 min Mon–Fri"
+  },
+  "dashboard": {
+    "sectionTitle": "Learning Goals",
+    "sectionDescription": "Your active Learning Goals, agreed first Challenges, and Baseline status.",
+    "newGoalCta": "New Goal",
+    "readOnlyBadge": "Read-only",
+    "upgradeBannerTitle": "Pro Subscription required to create or edit goals",
+    "upgradeBannerDescription": "Your saved Learning Goals remain readable below. Upgrade to Pro to create new goals or update your Study Schedule.",
+    "upgradeBannerCta": "View plans in Billing",
+    "emptyTitle": "No Learning Goals yet",
+    "emptyDescription": "Create your first Learning Goal with a realistic Study Schedule and concrete first Challenge.",
+    "emptyProCta": "Create first Learning Goal",
+    "emptyFreeCta": "Upgrade to create a goal",
+    "targetDateLabel": "Target date",
+    "currentLevelLabel": "Current level",
+    "successCriterionLabel": "Success criterion",
+    "targetValueLabel": "Target",
+    "baselineLabel": "Baseline",
+    "baselinePending": "Pending",
+    "firstChallengeLabel": "First Challenge",
+    "scheduleCardTitle": "Study Schedule",
+    "scheduleCardDescription": "Shared weekly availability across your Learning Goals.",
+    "scheduleEmptyTitle": "No Study Schedule configured",
+    "scheduleEmptyDescription": "Set your weekly availability and timezone when creating a Learning Goal.",
+    "timezoneLabel": "Timezone",
+    "weeklyTotalLabel": "Weekly total"
+  },
+  "errors": {
+    "outcomeRequired": "Enter your desired outcome.",
+    "targetDateInvalid": "Enter a valid target date in YYYY-MM-DD format.",
+    "targetDateFuture": "Target date must be in the future.",
+    "successCriterionRequired": "Enter an observable success criterion.",
+    "firstChallengeRequired": "Enter an agreed first Challenge.",
+    "timezoneRequired": "Enter a valid IANA timezone (for example, America/Sao_Paulo or UTC).",
+    "weeklyMinutesPositive": "Add at least 1 minute to your weekly Study Schedule.",
+    "UNAUTHORIZED": "Sign in to save your Learning Goal.",
+    "FORBIDDEN": "An active Pro Subscription is required to create Learning Goals.",
+    "INVALID_INPUT": "Check the highlighted fields and try again.",
+    "INVALID_TARGET_DATE": "Choose a valid future target date.",
+    "ZERO_WEEKLY_MINUTES": "Add weekly study minutes before saving.",
+    "GENERIC": "Could not save your Learning Goal. Try again."
+  },
+  "toast": {
+    "created": "Learning Goal saved."
+  }
+}

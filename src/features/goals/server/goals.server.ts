@@ -1,0 +1,288 @@
+import "server-only";
+
+import { desc, eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { db as defaultDb } from "@/db";
+import {
+  learningAnalyticsEvent,
+  learningGoal,
+  studySchedule,
+  type LearningGoal,
+  type StudySchedule,
+} from "@/db/schema";
+import {
+  BASELINE_STATUSES,
+  calculateWeeklyMinutes,
+  createLearningGoalInputSchema,
+  evaluateGoalFeasibility,
+  getLocalIsoDate,
+  type BaselineStatus,
+  type CreateLearningGoalInput,
+  type LearningGoalDTO,
+  type ParsedLearningGoalInput,
+  type StudyScheduleDTO,
+} from "@/features/goals/goals.schemas";
+import { logger } from "@/lib/observability/logger.server";
+import { withSpan } from "@/lib/observability/tracer.server";
+
+export type GoalsErrorCode =
+  "INVALID_INPUT" | "INVALID_TARGET_DATE" | "ZERO_WEEKLY_MINUTES";
+
+export class GoalsError extends Error {
+  constructor(
+    public readonly code: GoalsErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "GoalsError";
+  }
+}
+
+export interface GoalsDeps {
+  db?: typeof defaultDb;
+}
+
+export interface CreateLearningGoalParams extends GoalsDeps {
+  userId: string;
+  input: CreateLearningGoalInput;
+  today?: string;
+}
+
+function normalizeBaselineStatus(status: string): BaselineStatus {
+  if ((BASELINE_STATUSES as readonly string[]).includes(status)) {
+    return status as BaselineStatus;
+  }
+  return "pending";
+}
+
+function mapStudyScheduleToDTO(row: StudySchedule): StudyScheduleDTO {
+  return {
+    id: row.id,
+    userId: row.userId,
+    timezone: row.timezone,
+    mondayMinutes: row.mondayMinutes,
+    tuesdayMinutes: row.tuesdayMinutes,
+    wednesdayMinutes: row.wednesdayMinutes,
+    thursdayMinutes: row.thursdayMinutes,
+    fridayMinutes: row.fridayMinutes,
+    saturdayMinutes: row.saturdayMinutes,
+    sundayMinutes: row.sundayMinutes,
+    weeklyMinutes: calculateWeeklyMinutes(row),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function mapLearningGoalToDTO(row: LearningGoal): LearningGoalDTO {
+  return {
+    id: row.id,
+    userId: row.userId,
+    outcome: row.outcome,
+    targetDate: row.targetDate,
+    currentLevel: row.currentLevel,
+    successCriterion: row.successCriterion,
+    targetValue: row.targetValue,
+    baselineValue: row.baselineValue,
+    baselineStatus: normalizeBaselineStatus(row.baselineStatus),
+    firstChallenge: row.firstChallenge,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function parseAndValidateGoalInput(
+  input: CreateLearningGoalInput,
+  today?: string,
+): ParsedLearningGoalInput {
+  const parsed = createLearningGoalInputSchema.safeParse(input);
+  if (!parsed.success) {
+    const firstPath = parsed.error.issues[0]?.path[0];
+    if (firstPath === "targetDate") {
+      throw new GoalsError(
+        "INVALID_TARGET_DATE",
+        "Target date must be a valid future YYYY-MM-DD date",
+      );
+    }
+    throw new GoalsError("INVALID_INPUT", "Invalid learning goal input");
+  }
+
+  const resolvedToday =
+    today ?? getLocalIsoDate(parsed.data.studySchedule.timezone);
+  if (parsed.data.targetDate <= resolvedToday) {
+    throw new GoalsError(
+      "INVALID_TARGET_DATE",
+      "Target date must be in the future",
+    );
+  }
+
+  return parsed.data;
+}
+
+async function persistLearningGoalTransaction(
+  database: typeof defaultDb,
+  userId: string,
+  data: ParsedLearningGoalInput,
+  metadata: {
+    baselinePending: boolean;
+    weeklyMinutes: number;
+    weeksRemaining: number;
+    isFeasible: boolean;
+  },
+): Promise<LearningGoal> {
+  return database.transaction(async (tx) => {
+    await tx
+      .insert(studySchedule)
+      .values({
+        id: randomUUID(),
+        userId,
+        timezone: data.studySchedule.timezone,
+        mondayMinutes: data.studySchedule.mondayMinutes,
+        tuesdayMinutes: data.studySchedule.tuesdayMinutes,
+        wednesdayMinutes: data.studySchedule.wednesdayMinutes,
+        thursdayMinutes: data.studySchedule.thursdayMinutes,
+        fridayMinutes: data.studySchedule.fridayMinutes,
+        saturdayMinutes: data.studySchedule.saturdayMinutes,
+        sundayMinutes: data.studySchedule.sundayMinutes,
+      })
+      .onConflictDoUpdate({
+        target: studySchedule.userId,
+        set: {
+          timezone: data.studySchedule.timezone,
+          mondayMinutes: data.studySchedule.mondayMinutes,
+          tuesdayMinutes: data.studySchedule.tuesdayMinutes,
+          wednesdayMinutes: data.studySchedule.wednesdayMinutes,
+          thursdayMinutes: data.studySchedule.thursdayMinutes,
+          fridayMinutes: data.studySchedule.fridayMinutes,
+          saturdayMinutes: data.studySchedule.saturdayMinutes,
+          sundayMinutes: data.studySchedule.sundayMinutes,
+          updatedAt: new Date(),
+        },
+      });
+
+    const [insertedGoal] = await tx
+      .insert(learningGoal)
+      .values({
+        id: randomUUID(),
+        userId,
+        outcome: data.outcome,
+        targetDate: data.targetDate,
+        currentLevel: data.currentLevel,
+        successCriterion: data.successCriterion,
+        targetValue: data.targetValue,
+        baselineValue: data.baselineValue,
+        baselineStatus: data.baselineStatus,
+        firstChallenge: data.firstChallenge,
+      })
+      .returning();
+
+    await tx.insert(learningAnalyticsEvent).values({
+      id: randomUUID(),
+      userId,
+      goalId: insertedGoal.id,
+      eventType: "diagnostic_completed",
+      metadataJson: JSON.stringify(metadata),
+    });
+
+    return insertedGoal;
+  });
+}
+
+/**
+ * Validates feasibility and atomically upserts the User's Study Schedule, inserts
+ * a Learning Goal, and appends a free-text-free `diagnostic_completed` analytics event.
+ */
+export async function createLearningGoalForUser({
+  userId,
+  input,
+  db = defaultDb,
+  today,
+}: CreateLearningGoalParams): Promise<LearningGoalDTO> {
+  const data = parseAndValidateGoalInput(input, today);
+  const weeklyMinutes = calculateWeeklyMinutes(data.studySchedule);
+  const resolvedToday = today ?? getLocalIsoDate(data.studySchedule.timezone);
+  const feasibility = evaluateGoalFeasibility({
+    targetDate: data.targetDate,
+    weeklyMinutes,
+    today: resolvedToday,
+  });
+
+  if (feasibility.reasonCode === "ZERO_WEEKLY_MINUTES") {
+    throw new GoalsError(
+      "ZERO_WEEKLY_MINUTES",
+      "Weekly study minutes must be greater than 0",
+    );
+  }
+
+  const baselinePending = data.baselineStatus === "pending";
+
+  return withSpan(
+    "goals.create_learning_goal",
+    {
+      userId,
+      "goals.weekly_minutes": weeklyMinutes,
+      "goals.baseline_pending": baselinePending,
+      "goals.feasibility": feasibility.reasonCode,
+    },
+    async (span) => {
+      const insertedGoal = await persistLearningGoalTransaction(
+        db,
+        userId,
+        data,
+        {
+          baselinePending,
+          weeklyMinutes,
+          weeksRemaining: feasibility.weeksRemaining,
+          isFeasible: feasibility.isFeasible,
+        },
+      );
+
+      span.setAttribute("goals.goal_id", insertedGoal.id);
+      logger.info(
+        {
+          userId,
+          goalId: insertedGoal.id,
+          weeklyMinutes,
+          baselinePending,
+          feasibilityReasonCode: feasibility.reasonCode,
+        },
+        "Learning goal created",
+      );
+
+      return mapLearningGoalToDTO(insertedGoal);
+    },
+  );
+}
+
+/**
+ * Loads the authenticated User's shared Study Schedule, or null if not yet configured.
+ */
+export async function getStudyScheduleForUser(
+  userId: string,
+  deps: GoalsDeps = {},
+): Promise<StudyScheduleDTO | null> {
+  const database = deps.db ?? defaultDb;
+  const [row] = await database
+    .select()
+    .from(studySchedule)
+    .where(eq(studySchedule.userId, userId))
+    .limit(1);
+
+  return row ? mapStudyScheduleToDTO(row) : null;
+}
+
+/**
+ * Lists all Learning Goals owned by the specified User, newest first.
+ */
+export async function listLearningGoalsForUser(
+  userId: string,
+  deps: GoalsDeps = {},
+): Promise<LearningGoalDTO[]> {
+  const database = deps.db ?? defaultDb;
+  const rows = await database
+    .select()
+    .from(learningGoal)
+    .where(eq(learningGoal.userId, userId))
+    .orderBy(desc(learningGoal.createdAt));
+
+  return rows.map(mapLearningGoalToDTO);
+}

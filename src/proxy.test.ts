@@ -50,6 +50,7 @@ describe("classifyLocalizedRoute", () => {
       "/dashboard",
       "/profile",
       "/billing",
+      "/goals",
     ]);
     expect(GUEST_ONLY_ROUTES).toEqual([
       "/sign-in",
@@ -73,6 +74,14 @@ describe("classifyLocalizedRoute", () => {
       kind: "protected",
     });
     expect(classifyLocalizedRoute("/pt-BR/billing")).toEqual({
+      locale: "pt-BR",
+      kind: "protected",
+    });
+    expect(classifyLocalizedRoute("/en/goals/new")).toEqual({
+      locale: "en",
+      kind: "protected",
+    });
+    expect(classifyLocalizedRoute("/pt-BR/goals/new")).toEqual({
       locale: "pt-BR",
       kind: "protected",
     });
