@@ -4,11 +4,11 @@
 
 **Blocked by:** 02: Guided AI Coach Diagnostic Conversation & Live Summary Sync, 03: Dashboard Goal Editing, Deletion & Shared Study Schedule Reuse
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Playwright E2E tests pass in both `pt-BR` and `en` covering desktop and mobile viewports
-- [ ] Active subscriber journey verifies AI-assisted **Diagnostic** completion, infeasible deadline warning/adjustment, `"Pending"` **Baseline** persistence, and dashboard display of target date and first **Challenge**
-- [ ] Manual fallback journey verifies completing and saving a **Learning Goal** when the **Diagnostic** AI endpoint fails
-- [ ] Dashboard management journey verifies editing target date/schedule, deleting a goal, and pre-filling the shared **Study Schedule** on a second goal
-- [ ] Access control journey verifies unauthenticated redirect, unsubscribed user seeing `/billing` CTA + read-only saved goals, and cross-user isolation
-- [ ] Full repository verification pipeline (`./.agents/scripts/verify.sh --e2e`) passes cleanly
+- [x] Playwright E2E tests pass in both `pt-BR` and `en` covering desktop and mobile viewports
+- [x] Active subscriber journey verifies AI-assisted **Diagnostic** completion, infeasible deadline warning/adjustment, `"Pending"` **Baseline** persistence, and dashboard display of target date and first **Challenge**
+- [x] Manual fallback journey verifies completing and saving a **Learning Goal** when the **Diagnostic** AI endpoint fails
+- [x] Dashboard management journey verifies editing target date/schedule, deleting a goal, and pre-filling the shared **Study Schedule** on a second goal
+- [x] Access control journey verifies unauthenticated redirect, unsubscribed user seeing `/billing` CTA + read-only saved goals, and cross-user isolation
+- [x] Full repository verification pipeline (`./.agents/scripts/verify.sh --e2e`) passes cleanly
