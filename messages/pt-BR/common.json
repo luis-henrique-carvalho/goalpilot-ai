@@ -1,0 +1,42 @@
+{
+  "brandName": "NotebookAi",
+  "languageLabel": "Idioma",
+  "theme": {
+    "toggleLabel": "Alternar tema",
+    "light": "Claro",
+    "dark": "Escuro",
+    "system": "Sistema"
+  },
+  "locales": {
+    "en": "English",
+    "pt-BR": "Português (Brasil)"
+  },
+  "nav": {
+    "features": "Recursos",
+    "workflow": "Fluxo",
+    "signIn": "Entrar",
+    "signUp": "Começar",
+    "dashboard": "Painel",
+    "profile": "Perfil",
+    "billing": "Assinatura",
+    "home": "Início"
+  },
+  "actions": {
+    "backHome": "Voltar para o início",
+    "learnMore": "Saiba mais",
+    "cancel": "Cancelar",
+    "continue": "Continuar",
+    "retry": "Tentar novamente"
+  },
+  "notFound": {
+    "code": "404",
+    "title": "Página não encontrada",
+    "description": "A página que você procura não existe ou foi movida.",
+    "cta": "Voltar para o início"
+  },
+  "legal": {
+    "navLabel": "Informações legais",
+    "terms": "Termos de Uso",
+    "privacy": "Política de Privacidade"
+  }
+}

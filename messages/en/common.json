@@ -1,0 +1,42 @@
+{
+  "brandName": "NotebookAi",
+  "languageLabel": "Language",
+  "theme": {
+    "toggleLabel": "Toggle theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "locales": {
+    "en": "English",
+    "pt-BR": "Português (Brasil)"
+  },
+  "nav": {
+    "features": "Features",
+    "workflow": "Workflow",
+    "signIn": "Sign in",
+    "signUp": "Get started",
+    "dashboard": "Dashboard",
+    "profile": "Profile",
+    "billing": "Billing",
+    "home": "Home"
+  },
+  "actions": {
+    "backHome": "Back to home",
+    "learnMore": "Learn more",
+    "cancel": "Cancel",
+    "continue": "Continue",
+    "retry": "Try again"
+  },
+  "notFound": {
+    "code": "404",
+    "title": "Page not found",
+    "description": "The page you are looking for does not exist or has moved.",
+    "cta": "Return home"
+  },
+  "legal": {
+    "navLabel": "Legal",
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy"
+  }
+}

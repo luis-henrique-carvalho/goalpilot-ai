@@ -1,0 +1,84 @@
+{
+  "metadata": {
+    "title": "NotebookAi — Espaço de Conhecimento para Times Focados",
+    "description": "Capture fontes, estruture descobertas e colabore em inglês e português com o NotebookAi."
+  },
+  "hero": {
+    "badge": "Espaço Multilíngue com IA",
+    "title": "Transforme pesquisas dispersas em ideias claras",
+    "subtitle": "Capture fontes, organize sínteses e mantenha seu time alinhado em um espaço calmo feito para trabalho focado.",
+    "primaryCta": "Criar conta gratuita",
+    "secondaryCta": "Entrar",
+    "previewTitle": "Síntese de Pesquisa · Q4",
+    "previewStatus": "Sincronizado",
+    "previewItems": {
+      "sources": {
+        "title": "Biblioteca de fontes verificadas",
+        "meta": "14 documentos indexados"
+      },
+      "synthesis": {
+        "title": "Resumo executivo bilíngue",
+        "meta": "Pronto em EN e PT-BR"
+      },
+      "privacy": {
+        "title": "Espaço protegido por sessão",
+        "meta": "E-mail e Google OAuth"
+      }
+    }
+  },
+  "capabilities": {
+    "heading": "Feito para dar clareza da primeira nota ao resumo final",
+    "subtitle": "Tudo o que você precisa para reunir fontes, validar acessos e compartilhar conhecimento estruturado sem ruído.",
+    "items": {
+      "auth": {
+        "title": "Acesso com conta verificada",
+        "description": "Entre com e-mail e senha ou Google OAuth, com verificação de e-mail obrigatória e revogação de sessões.",
+        "tag": "Better Auth"
+      },
+      "localization": {
+        "title": "Experiência nativa em EN e PT-BR",
+        "description": "Alterne o idioma a qualquer momento mantendo sua rota atual e e-mails transacionais localizados.",
+        "tag": "next-intl"
+      },
+      "workflows": {
+        "title": "Fluxos seguros de recuperação",
+        "description": "Redefinição de senha e reenvio de verificação em um clique mantêm cada colaborador desbloqueado.",
+        "tag": "Resend Pronto"
+      },
+      "persistence": {
+        "title": "Persistência tipada em PostgreSQL",
+        "description": "Usuários, contas, sessões ativas e tokens de verificação armazenados com segurança via Drizzle ORM.",
+        "tag": "Drizzle ORM"
+      }
+    }
+  },
+  "steps": {
+    "heading": "Comece em três passos simples",
+    "items": {
+      "step1": {
+        "number": "01",
+        "title": "Crie sua conta",
+        "description": "Cadastre-se com seu e-mail ou continue com o Google em segundos."
+      },
+      "step2": {
+        "number": "02",
+        "title": "Confirme seu endereço",
+        "description": "Abra o link de verificação enviado para sua caixa de entrada para ativar sua sessão."
+      },
+      "step3": {
+        "number": "03",
+        "title": "Acesse seu painel",
+        "description": "Entre no painel protegido em inglês ou português do Brasil."
+      }
+    }
+  },
+  "cta": {
+    "title": "Pronto para organizar as pesquisas do seu time?",
+    "description": "Crie sua conta no NotebookAi em segundos e alterne facilmente entre inglês e português.",
+    "button": "Começar agora"
+  },
+  "footer": {
+    "tagline": "Espaço focado para conhecimento.",
+    "copyright": "© {year} NotebookAi. Todos os direitos reservados."
+  }
+}

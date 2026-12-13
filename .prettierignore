@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+build/
+.worktrees/
+dist/
+coverage/
+test-results/
+playwright-report/
+drizzle/
+docs/
+.agents/
+.scratch/
+src/components/ui/
+next-env.d.ts
+pnpm-lock.yaml

@@ -1,0 +1,23 @@
+name: notebookai-test
+
+services:
+  postgres-test:
+    image: postgres:17-alpine
+    container_name: notebookai-postgres-test
+    environment:
+      POSTGRES_USER: ${POSTGRES_TEST_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_TEST_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_TEST_DB:-notebookai_test}
+    ports:
+      - "${POSTGRES_TEST_PORT:-5437}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_TEST_USER:-postgres} -d ${POSTGRES_TEST_DB:-notebookai_test}",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 10

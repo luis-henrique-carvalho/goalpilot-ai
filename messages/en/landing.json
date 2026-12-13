@@ -1,0 +1,84 @@
+{
+  "metadata": {
+    "title": "NotebookAi — Knowledge Workspace for Focused Teams",
+    "description": "Capture sources, structure insights, and collaborate across English and Portuguese with NotebookAi."
+  },
+  "hero": {
+    "badge": "Multilingual AI Workspace",
+    "title": "Turn scattered research into clear thinking",
+    "subtitle": "Capture sources, organize synthesis notes, and keep your team aligned inside a calm workspace built for deep work.",
+    "primaryCta": "Create free account",
+    "secondaryCta": "Sign in",
+    "previewTitle": "Research Brief · Q4 Synthesis",
+    "previewStatus": "Synced",
+    "previewItems": {
+      "sources": {
+        "title": "Verified source library",
+        "meta": "14 documents indexed"
+      },
+      "synthesis": {
+        "title": "Bilingual executive summary",
+        "meta": "EN and PT-BR ready"
+      },
+      "privacy": {
+        "title": "Session-protected workspace",
+        "meta": "Email and Google OAuth"
+      }
+    }
+  },
+  "capabilities": {
+    "heading": "Built for clarity from first note to final brief",
+    "subtitle": "Everything you need to collect sources, verify access, and share structured knowledge without noise.",
+    "items": {
+      "auth": {
+        "title": "Verified account access",
+        "description": "Sign in with email and password or Google OAuth, backed by email verification and session revocation.",
+        "tag": "Better Auth"
+      },
+      "localization": {
+        "title": "Native EN and PT-BR experience",
+        "description": "Switch languages at any step while keeping your active route and localized transactional emails.",
+        "tag": "next-intl"
+      },
+      "workflows": {
+        "title": "Structured recovery flows",
+        "description": "Self-service password resets and instant verification resend links keep contributors moving safely.",
+        "tag": "Resend Ready"
+      },
+      "persistence": {
+        "title": "Type-safe PostgreSQL storage",
+        "description": "Users, accounts, active sessions, and verification tokens persisted cleanly with Drizzle ORM.",
+        "tag": "Drizzle ORM"
+      }
+    }
+  },
+  "steps": {
+    "heading": "Start in three focused steps",
+    "items": {
+      "step1": {
+        "number": "01",
+        "title": "Create your account",
+        "description": "Register with your email or continue with Google in seconds."
+      },
+      "step2": {
+        "number": "02",
+        "title": "Confirm your address",
+        "description": "Open the verification link in your inbox to activate your session."
+      },
+      "step3": {
+        "number": "03",
+        "title": "Enter your workspace",
+        "description": "Access your protected dashboard in English or Brazilian Portuguese."
+      }
+    }
+  },
+  "cta": {
+    "title": "Ready to organize your team's research?",
+    "description": "Create your NotebookAi account in seconds and switch effortlessly between English and Portuguese.",
+    "button": "Get started now"
+  },
+  "footer": {
+    "tagline": "Focused knowledge workspace.",
+    "copyright": "© {year} NotebookAi. All rights reserved."
+  }
+}

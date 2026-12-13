@@ -1,0 +1,30 @@
+{
+  "secret-commit-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/pre-commit.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "protected-files-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file|write_to_file|replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./scripts/guard_protected_files.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
