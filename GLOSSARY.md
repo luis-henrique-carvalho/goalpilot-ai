@@ -1,8 +1,54 @@
-# NotebookAi Domain Glossary
+# GoalPilot AI Domain Glossary
 
-Canonical terms for authentication, session lifecycle, and localization across the codebase.
+Canonical terms for learning and the services that support it.
 
-## Language
+## Learning
+
+**Learning Goal** (meta de aprendizagem):
+The outcome a **User** aims to achieve by an agreed date through learning, such as building a photography portfolio.
+_Avoid_: Task, Topic
+
+**Learning Roadmap** (roteiro de aprendizagem):
+The sequence of milestones leading to a **Learning Goal**, with detailed **Challenges** for the current week.
+_Avoid_: Plan (reserved for billing)
+
+**Coach** (coach):
+The guide that proposes **Challenges**, reviews practice results and suggests adjustments to a **Learning Roadmap**.
+_Avoid_: Course generator
+
+**Study Schedule** (agenda de estudos):
+The single schedule that distributes a **User**’s available study time across all active **Learning Goals**.
+_Avoid_: Per-goal calendar
+
+**Challenge** (desafio):
+A concrete task that lets a **User** try or demonstrate a skill toward a **Learning Goal**, such as taking a portrait in natural light.
+_Avoid_: Learning Goal
+
+**Reference Challenge** (desafio de referência):
+A repeatable **Challenge** used to compare performance across attempts under similar conditions.
+_Avoid_: Practice frequency, Completion count
+
+**Practice Record** (registro de prática):
+A **User**-confirmed summary of their account of a practice attempt. A record can capture difficulty or effort without a performance score.
+_Avoid_: Test score, Raw chat message
+
+**Practice Sample** (amostra da prática):
+An optional example of a **User**’s work (text, code, image or speech recording) submitted for feedback on a **Learning Goal**.
+_Avoid_: Proof of completion
+
+**Learning Credit** (crédito de aprendizagem):
+A unit of monthly usage shared across creation of **Learning Roadmaps**, chat responses and reviews for all of a **User**’s **Learning Goals**.
+_Avoid_: Token, Payment credit
+
+**Roadmap Preview** (prévia do roteiro):
+An editable outline of a **Learning Roadmap** showing its milestones and estimated cost in **Learning Credits** before the **User** authorizes generation.
+_Avoid_: Completed roadmap
+
+**Assessment Allowance** (franquia de avaliações):
+The separate monthly allowance for feedback on **Practice Samples**.
+_Avoid_: Learning Credit
+
+## Platform
 
 **User**:
 A verified or pending person identity persisted in the auth database with a unique email address.
