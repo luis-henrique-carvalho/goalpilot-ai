@@ -2,7 +2,12 @@ import type { MetadataRoute } from "next";
 import { routing } from "@/i18n/routing";
 import { getAppUrl } from "@/lib/shared/app-url";
 
-const PRIVATE_LOCALE_SEGMENTS = ["/dashboard", "/profile", "/billing"] as const;
+const PRIVATE_LOCALE_SEGMENTS = [
+  "/dashboard",
+  "/profile",
+  "/billing",
+  "/goals",
+] as const;
 
 /**
  * Dynamic robots.txt allowing localized public pages and blocking API and private app routes.

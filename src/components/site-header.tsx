@@ -13,12 +13,13 @@ import { getAppConfig } from "@/lib/shared/app-config";
 
 const ROUTE_NAV_KEYS: Record<
   string,
-  "dashboard" | "home" | "profile" | "billing" | "goalsNew"
+  "dashboard" | "home" | "profile" | "billing" | "goals" | "goalsNew"
 > = {
   "/": "home",
   "/dashboard": "dashboard",
   "/profile": "profile",
   "/billing": "billing",
+  "/goals": "goals",
   "/goals/new": "goalsNew",
 };
 
@@ -58,20 +59,20 @@ export function SiteHeader({ title, actions }: SiteHeaderProps) {
 
   return (
     <header className="flex h-(--header-height) shrink-0 items-center gap-2 border-b transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-(--header-height)">
-      <div className="flex w-full items-center gap-1 px-4 lg:gap-2 lg:px-6">
-        <SidebarTrigger className="-ml-1" />
+      <div className="flex w-full min-w-0 items-center gap-1 px-4 lg:gap-2 lg:px-6">
+        <SidebarTrigger className="-ml-1 shrink-0" />
         <Separator
           orientation="vertical"
-          className="mx-2 h-4 data-vertical:self-auto"
+          className="mx-2 h-4 shrink-0 data-vertical:self-auto"
         />
         <Typography
           variant="small"
           as="span"
-          className="hidden truncate text-base sm:inline"
+          className="hidden min-w-0 truncate text-base sm:inline"
         >
           {resolvedTitle}
         </Typography>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
           {actions}
           <LocaleSwitcher />
           <ModeToggle />

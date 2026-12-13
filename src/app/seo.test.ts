@@ -27,9 +27,11 @@ describe("SEO robots() and sitemap()", () => {
         "/en/dashboard",
         "/en/profile",
         "/en/billing",
+        "/en/goals",
         "/pt-BR/dashboard",
         "/pt-BR/profile",
         "/pt-BR/billing",
+        "/pt-BR/goals",
       ],
     });
   });

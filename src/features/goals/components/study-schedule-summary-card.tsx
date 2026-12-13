@@ -36,11 +36,18 @@ export function StudyScheduleSummaryCard({
     return (
       <Card>
         <CardHeader>
-          <div className="flex items-center gap-2">
-            <ClockIcon className="size-4 text-primary" aria-hidden="true" />
-            <CardTitle>{tDash("scheduleCardTitle")}</CardTitle>
+          <div className="flex min-w-0 items-center gap-2">
+            <ClockIcon
+              className="size-4 shrink-0 text-primary"
+              aria-hidden="true"
+            />
+            <CardTitle className="min-w-0 break-words">
+              {tDash("scheduleCardTitle")}
+            </CardTitle>
           </div>
-          <CardDescription>{tDash("scheduleEmptyTitle")}</CardDescription>
+          <CardDescription className="min-w-0 break-words">
+            {tDash("scheduleEmptyTitle")}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <Typography variant="muted" className="text-sm">
@@ -56,37 +63,52 @@ export function StudyScheduleSummaryCard({
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center gap-2">
-          <ClockIcon className="size-4 text-primary" aria-hidden="true" />
-          <CardTitle>{tDash("scheduleCardTitle")}</CardTitle>
+        <div className="flex min-w-0 items-center gap-2">
+          <ClockIcon
+            className="size-4 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          <CardTitle className="min-w-0 break-words">
+            {tDash("scheduleCardTitle")}
+          </CardTitle>
         </div>
         <CardAction>
-          <Badge variant="secondary">
+          <Badge
+            variant="secondary"
+            className="h-auto max-w-full whitespace-normal text-left"
+          >
             {tSchedule("weeklyTotal", {
               hours: weeklyHours,
               minutes: studySchedule.weeklyMinutes,
             })}
           </Badge>
         </CardAction>
-        <CardDescription>{tDash("scheduleCardDescription")}</CardDescription>
+        <CardDescription className="min-w-0 break-words">
+          {tDash("scheduleCardDescription")}
+        </CardDescription>
       </CardHeader>
       <Separator />
       <CardContent className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-2 text-sm">
-          <span className="flex items-center gap-1.5 text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
             <GlobeIcon className="size-3.5" aria-hidden="true" />
             <span>{tDash("timezoneLabel")}</span>
           </span>
-          <Badge variant="outline">{studySchedule.timezone}</Badge>
+          <Badge variant="outline" className="max-w-full truncate">
+            {studySchedule.timezone}
+          </Badge>
         </div>
 
-        <dl className="grid grid-cols-7 gap-1.5 text-center">
+        <dl className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4 lg:grid-cols-7 lg:gap-1.5">
           {STUDY_SCHEDULE_DAYS.map(({ field, dayKey }) => (
-            <div key={field} className="flex flex-col gap-1">
+            <div
+              key={field}
+              className="flex min-w-0 flex-col gap-1 rounded-md bg-muted/40 px-1.5 py-1.5"
+            >
               <dt className="text-xs font-medium text-muted-foreground">
                 {tSchedule(`days.${dayKey}`)}
               </dt>
-              <dd className="text-xs font-semibold tabular-nums text-foreground">
+              <dd className="text-xs font-semibold tabular-nums break-words text-foreground">
                 {studySchedule[field]}
                 {tSchedule("minutesUnit")}
               </dd>

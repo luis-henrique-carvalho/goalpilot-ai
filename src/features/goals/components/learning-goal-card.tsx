@@ -55,12 +55,12 @@ export function LearningGoalCard({
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-start gap-2">
+        <div className="flex min-w-0 items-start gap-2">
           <TargetIcon
             className="mt-0.5 size-4 shrink-0 text-primary"
             aria-hidden="true"
           />
-          <CardTitle>{goal.outcome}</CardTitle>
+          <CardTitle className="min-w-0 break-words">{goal.outcome}</CardTitle>
         </div>
         <CardAction>
           <Badge variant="outline">
@@ -69,59 +69,76 @@ export function LearningGoalCard({
           </Badge>
         </CardAction>
         {goal.currentLevel ? (
-          <CardDescription>
+          <CardDescription className="min-w-0 break-words">
             {t("currentLevelLabel")}: {goal.currentLevel}
           </CardDescription>
         ) : null}
       </CardHeader>
       <Separator />
       <CardContent className="flex flex-col gap-3 text-sm">
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <Typography variant="muted" className="text-xs font-medium">
             {t("successCriterionLabel")}
           </Typography>
-          <Typography variant="small" as="div" className="leading-snug">
+          <Typography
+            variant="small"
+            as="div"
+            className="min-w-0 break-words leading-snug"
+          >
             {goal.successCriterion}
           </Typography>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {goal.targetValue ? (
-            <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-1">
               <Typography variant="muted" className="text-xs font-medium">
                 {t("targetValueLabel")}
               </Typography>
-              <Typography variant="small" as="div">
+              <Typography
+                variant="small"
+                as="div"
+                className="min-w-0 break-words"
+              >
                 {goal.targetValue}
               </Typography>
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-1">
             <Typography variant="muted" className="text-xs font-medium">
               {t("baselineLabel")}
             </Typography>
-            <div>
+            <div className="min-w-0">
               {isBaselinePending ? (
                 <Badge variant="secondary">{t("baselinePending")}</Badge>
               ) : (
-                <Badge variant="outline">{goal.baselineValue}</Badge>
+                <Badge
+                  variant="outline"
+                  className="h-auto max-w-full whitespace-normal break-words text-left"
+                >
+                  {goal.baselineValue}
+                </Badge>
               )}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-center gap-1.5">
             <FlagIcon
-              className="size-3.5 text-muted-foreground"
+              className="size-3.5 shrink-0 text-muted-foreground"
               aria-hidden="true"
             />
             <Typography variant="muted" className="text-xs font-medium">
               {t("firstChallengeLabel")}
             </Typography>
           </div>
-          <Typography variant="small" as="div" className="leading-snug">
+          <Typography
+            variant="small"
+            as="div"
+            className="min-w-0 break-words leading-snug"
+          >
             {goal.firstChallenge}
           </Typography>
         </div>

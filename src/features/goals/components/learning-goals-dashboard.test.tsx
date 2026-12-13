@@ -114,7 +114,7 @@ describe("LearningGoalsDashboard", () => {
     vi.clearAllMocks();
   });
 
-  it("renders saved goal with Pending baseline badge, first challenge, target date, and Study Schedule for Pro users", () => {
+  it("renders saved goal with Pending baseline badge, first challenge, target date, and Study Schedule prioritized first on mobile", () => {
     render(
       <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
         <LearningGoalsDashboard
@@ -139,8 +139,10 @@ describe("LearningGoalsDashboard", () => {
     expect(screen.getByText("Jun 15, 2027")).toBeTruthy();
     expect(screen.getByText("America/Sao_Paulo")).toBeTruthy();
 
-    const newGoalLink = screen.getByText("New Goal").closest("a");
-    expect(newGoalLink?.getAttribute("href")).toBe("/goals/new");
+    const scheduleWrapper = screen
+      .getByText("Study Schedule")
+      .closest(".order-first");
+    expect(scheduleWrapper?.className).toContain("lg:order-last");
   });
 
   it("renders saved goals in read-only mode with a /billing CTA when user lacks active Pro subscription", () => {
@@ -155,13 +157,11 @@ describe("LearningGoalsDashboard", () => {
       </NextIntlClientProvider>,
     );
 
-    expect(screen.getByText("Read-only")).toBeTruthy();
     expect(screen.getByText("Read-only mode")).toBeTruthy();
     expect(
       screen.getByText("Build a 10-portrait natural light portfolio"),
     ).toBeTruthy();
     expect(screen.getByText("Pending")).toBeTruthy();
-    expect(screen.queryByText("New Goal")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Edit/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Delete/i })).toBeNull();
 
@@ -172,6 +172,37 @@ describe("LearningGoalsDashboard", () => {
     expect(
       screen.getByText("Upgrade to edit").closest("a")?.getAttribute("href"),
     ).toBe("/billing");
+  });
+
+  it("renders wrappable recorded baseline badge and responsive schedule grid", () => {
+    const goalWithLongBaseline: LearningGoalDTO = {
+      ...sampleGoalPending,
+      baselineStatus: "recorded",
+      baselineValue:
+        "Currently shooting auto mode with inconsistent white balance outdoors",
+    };
+
+    render(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <LearningGoalsDashboard
+          goals={[goalWithLongBaseline]}
+          studySchedule={sampleSchedule}
+          entitlement={proEntitlement}
+          locale="en"
+        />
+      </NextIntlClientProvider>,
+    );
+
+    const baselineBadge = screen.getByText(
+      "Currently shooting auto mode with inconsistent white balance outdoors",
+    );
+    expect(baselineBadge.className).toContain("whitespace-normal");
+    expect(baselineBadge.className).toContain("break-words");
+
+    const scheduleList = screen.getByText("60min").closest("dl");
+    expect(scheduleList?.className).toContain("grid-cols-2");
+    expect(scheduleList?.className).toContain("sm:grid-cols-4");
+    expect(scheduleList?.className).toContain("lg:grid-cols-7");
   });
 
   it("allows active Pro subscribers to edit targetDate and shared Study Schedule with feasibility warning", async () => {
@@ -355,5 +386,26 @@ describe("LearningGoalsDashboard", () => {
     expect(
       screen.getByText("Nenhuma Agenda de estudos configurada"),
     ).toBeTruthy();
+  });
+
+  it("renders empty state for free user with a /billing CTA", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <LearningGoalsDashboard
+          goals={[]}
+          studySchedule={null}
+          entitlement={freeEntitlement}
+          locale="en"
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText("No Learning Goals yet")).toBeTruthy();
+    expect(
+      screen
+        .getByText("Upgrade to create a goal")
+        .closest("a")
+        ?.getAttribute("href"),
+    ).toBe("/billing");
   });
 });

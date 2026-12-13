@@ -103,6 +103,7 @@ export async function createLearningGoalAction(
           input: parsed.data,
         });
         revalidatePath("/[locale]/dashboard", "page");
+        revalidatePath("/[locale]/goals", "page");
         revalidatePath("/[locale]/goals/new", "page");
         return { ok: true, goal };
       } catch (error) {
@@ -146,6 +147,7 @@ export async function updateLearningGoalAction(
           input: parsed.data,
         });
         revalidatePath("/[locale]/dashboard", "page");
+        revalidatePath("/[locale]/goals", "page");
         revalidatePath("/[locale]/goals/new", "page");
         return {
           ok: true,
@@ -190,6 +192,7 @@ export async function deleteLearningGoalAction(
           goalId: parsed.data.goalId,
         });
         revalidatePath("/[locale]/dashboard", "page");
+        revalidatePath("/[locale]/goals", "page");
         return {
           ok: true,
           deletedGoalId: result.deletedGoalId,

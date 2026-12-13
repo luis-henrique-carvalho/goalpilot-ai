@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { CurrentPlanCard } from "@/features/billing/components/current-plan-card";
-import { LearningGoalsDashboard } from "@/features/goals/components/learning-goals-dashboard";
+import { GoalsDashboardOverviewCard } from "@/features/goals/components/goals-dashboard-overview-card";
 import { getUserGoalsDashboardData } from "@/features/goals/server/goals-queries.server";
 import { resolveAppLocale, routing } from "@/i18n/routing";
 import { requireAuthenticatedSession } from "@/lib/auth/session.server";
@@ -41,7 +41,7 @@ export async function generateMetadata({
 }
 
 /**
- * Localized protected dashboard page displaying Learning Goals, Study Schedule,
+ * Localized protected dashboard page displaying a lightweight Goals overview,
  * account session details, and current Subscription plan.
  */
 export default async function DashboardPage({
@@ -66,22 +66,19 @@ export default async function DashboardPage({
     ]);
 
   return (
-    <main className="flex flex-1 flex-col gap-6 py-4 md:py-6">
-      <div className="px-4 lg:px-6">
-        <PageHeader
-          title={tDashboard("welcome", { name: session.user.name })}
-          description={tDashboard("subtitle")}
-        />
-      </div>
-
-      <LearningGoalsDashboard
-        goals={goals}
-        studySchedule={studySchedule}
-        entitlement={entitlement}
-        locale={locale}
+    <div className="flex flex-1 flex-col gap-6 px-4 py-4 md:py-6 lg:px-6">
+      <PageHeader
+        title={tDashboard("welcome", { name: session.user.name })}
+        description={tDashboard("subtitle")}
       />
 
-      <div className="grid grid-cols-1 gap-6 px-4 lg:grid-cols-12 lg:px-6">
+      <GoalsDashboardOverviewCard
+        goalsCount={goals.length}
+        studySchedule={studySchedule}
+        isPro={entitlement.isPro}
+      />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-5">
           <CardHeader>
             <CardTitle>{tDashboard("sessionSectionTitle")}</CardTitle>
@@ -147,6 +144,6 @@ export default async function DashboardPage({
 
         <CurrentPlanCard entitlement={entitlement} locale={locale} />
       </div>
-    </main>
+    </div>
   );
 }

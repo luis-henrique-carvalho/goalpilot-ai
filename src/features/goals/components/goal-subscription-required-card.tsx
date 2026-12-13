@@ -23,14 +23,19 @@ export function GoalSubscriptionRequiredCard() {
   return (
     <Card className="mx-auto w-full max-w-2xl border-primary/30">
       <CardHeader>
-        <div className="flex items-center gap-2">
-          <LockIcon className="size-4 text-primary" aria-hidden="true" />
-          <CardTitle>{t("title")}</CardTitle>
+        <div className="flex min-w-0 items-center gap-2">
+          <LockIcon
+            className="size-4 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          <CardTitle className="min-w-0 break-words">{t("title")}</CardTitle>
         </div>
         <CardAction>
           <Badge variant="secondary">{t("badge")}</Badge>
         </CardAction>
-        <CardDescription>{t("description")}</CardDescription>
+        <CardDescription className="min-w-0 break-words">
+          {t("description")}
+        </CardDescription>
       </CardHeader>
       <CardFooter className="flex flex-wrap gap-3">
         <Button render={<Link href="/billing" />} nativeButton={false}>
@@ -39,11 +44,11 @@ export function GoalSubscriptionRequiredCard() {
         </Button>
         <Button
           variant="outline"
-          render={<Link href="/dashboard" />}
+          render={<Link href="/goals" />}
           nativeButton={false}
         >
           <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
-          <span>{t("backToDashboard")}</span>
+          <span>{t("backToGoals")}</span>
         </Button>
       </CardFooter>
     </Card>

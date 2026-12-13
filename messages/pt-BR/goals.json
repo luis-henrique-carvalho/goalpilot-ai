@@ -3,16 +3,35 @@
     "title": "Nova Meta de Aprendizagem — GoalPilot AI",
     "description": "Defina sua Meta de aprendizagem, Agenda de estudos compartilhada, critério de sucesso e primeiro Desafio."
   },
+  "listMetadata": {
+    "title": "Metas de aprendizagem — {appName}",
+    "description": "Gerencie suas Metas de aprendizagem, Agenda de estudos semanal compartilhada e primeiros Desafios combinados."
+  },
   "newPage": {
     "title": "Criar meta de aprendizagem",
     "description": "Transforme sua intenção de aprendizado em uma meta concreta apoiada pela sua Agenda de estudos semanal."
   },
+  "workspace": {
+    "coachTab": "Coach",
+    "summaryTab": "Resumo",
+    "updatedBadge": "Atualizado"
+  },
+  "overview": {
+    "title": "Metas de aprendizagem",
+    "description": "Resumo rápido das suas Metas de aprendizagem ativas e Agenda de estudos compartilhada.",
+    "goalsCount": "{count, plural, =0 {Nenhuma meta ativa} one {# meta ativa} other {# metas ativas}}",
+    "weeklyHours": "{hours}h / semana",
+    "noScheduleHint": "Defina sua Agenda de estudos semanal ao criar uma Meta de aprendizagem.",
+    "manageCta": "Gerenciar metas",
+    "newGoalCta": "Nova meta",
+    "upgradeCta": "Fazer upgrade em Assinatura"
+  },
   "subscriptionGate": {
     "badge": "Requer Pro",
     "title": "Assinatura Pro necessária",
-    "description": "Criar novas Metas de aprendizagem e usar o Coach de Diagnóstico exigem uma Assinatura Pro ativa. Suas metas salvas continuam visíveis no painel.",
+    "description": "Criar novas Metas de aprendizagem e usar o Coach de Diagnóstico exigem uma Assinatura Pro ativa. Suas metas salvas continuam visíveis na página de Metas.",
     "upgradeCta": "Fazer upgrade em Assinatura",
-    "backToDashboard": "Voltar para o painel"
+    "backToGoals": "Voltar para metas"
   },
   "coach": {
     "title": "Coach de Diagnóstico",
@@ -27,7 +46,7 @@
     "sendingButton": "Pensando...",
     "loadingLabel": "Coach está pensando...",
     "errorTitle": "Coach temporariamente indisponível",
-    "errorUnavailable": "O Coach de IA não conseguiu responder agora. Você pode tentar novamente ou preencher o resumo da meta manualmente ao lado.",
+    "errorUnavailable": "O Coach de IA não conseguiu responder agora. Você pode tentar novamente ou preencher manualmente no resumo da meta.",
     "errorForbidden": "Uma Assinatura Pro ativa é necessária para usar o Coach de IA. Verifique seu plano em Assinatura.",
     "errorInvalidInput": "Verifique sua mensagem e tente novamente.",
     "errorNetwork": "Conexão interrompida ao falar com o Coach. Sua mensagem foi mantida para você tentar novamente ou preencher o resumo manualmente.",
