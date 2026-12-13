@@ -1,5 +1,7 @@
 import type { GoalDraftValues } from "@/features/goals/goal-date-utils";
 import {
+  DAILY_MINUTE_KEYS,
+  MAX_DAILY_MINUTES,
   isValidIanaTimeZone,
   isValidIsoCalendarDate,
   type DiagnosticCoachDraftUpdates,
@@ -20,6 +22,13 @@ function pickNonEmptyTrimmed(value: string | undefined): string | null {
   }
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
+}
+
+function clampDailyMinutes(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.min(MAX_DAILY_MINUTES, Math.max(0, Math.round(value)));
 }
 
 /**
@@ -53,6 +62,23 @@ export function mergeCoachDraftUpdates(
     next.baselineValue = "";
   }
 
+  if (updates.studySchedule) {
+    const nextSchedule = { ...current.studySchedule };
+    for (const day of DAILY_MINUTE_KEYS) {
+      const value = updates.studySchedule[day];
+      if (typeof value === "number" && Number.isFinite(value)) {
+        nextSchedule[day] = clampDailyMinutes(value);
+      }
+    }
+
+    const nextTimezone = pickNonEmptyTrimmed(updates.studySchedule.timezone);
+    if (nextTimezone !== null && isValidIanaTimeZone(nextTimezone)) {
+      nextSchedule.timezone = nextTimezone;
+    }
+
+    next.studySchedule = nextSchedule;
+  }
+
   return next;
 }
 
@@ -65,6 +91,18 @@ export function buildDiagnosticDraftPayload(
   timezone: string,
 ): DiagnosticDraft {
   const baselineValue = pickNonEmptyTrimmed(draft.baselineValue);
+  const resolvedTimezone = pickNonEmptyTrimmed(timezone);
+  const studySchedule = {
+    mondayMinutes: clampDailyMinutes(draft.studySchedule.mondayMinutes),
+    tuesdayMinutes: clampDailyMinutes(draft.studySchedule.tuesdayMinutes),
+    wednesdayMinutes: clampDailyMinutes(draft.studySchedule.wednesdayMinutes),
+    thursdayMinutes: clampDailyMinutes(draft.studySchedule.thursdayMinutes),
+    fridayMinutes: clampDailyMinutes(draft.studySchedule.fridayMinutes),
+    saturdayMinutes: clampDailyMinutes(draft.studySchedule.saturdayMinutes),
+    sundayMinutes: clampDailyMinutes(draft.studySchedule.sundayMinutes),
+    ...(resolvedTimezone ? { timezone: resolvedTimezone } : {}),
+  };
+
   return {
     outcome: pickNonEmptyTrimmed(draft.outcome),
     targetDate: pickNonEmptyTrimmed(draft.targetDate),
@@ -75,7 +113,8 @@ export function buildDiagnosticDraftPayload(
     baselineStatus: baselineValue ? "recorded" : "pending",
     firstChallenge: pickNonEmptyTrimmed(draft.firstChallenge),
     weeklyMinutes: Math.max(0, Math.round(weeklyMinutes)),
-    timezone: pickNonEmptyTrimmed(timezone),
+    timezone: resolvedTimezone,
+    studySchedule,
   };
 }
 

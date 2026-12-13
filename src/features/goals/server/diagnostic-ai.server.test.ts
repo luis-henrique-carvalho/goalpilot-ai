@@ -258,6 +258,148 @@ describe("diagnostic-ai.server (postgres-test)", () => {
     });
   });
 
+  it("includes studySchedule in instructions and recalculates feasibility in the same turn when Coach emits draftUpdates.studySchedule", async () => {
+    const userId = await seedUser("SameTurnSchedule");
+    let capturedInstructions = "";
+
+    const result = await runDiagnosticCoachTurn(
+      {
+        userId,
+        locale: "en",
+        messages: [
+          {
+            role: "user",
+            content: "I can study 60 min on Tuesday, Thursday, and Saturday.",
+          },
+        ],
+        draft: {
+          outcome: "Build a typed CLI in TypeScript",
+          targetDate: "2026-07-06",
+          successCriterion: "CLI passes all integration tests",
+          firstChallenge: "Write a strict Zod config parser",
+          weeklyMinutes: 0,
+          timezone: "UTC",
+          studySchedule: {
+            mondayMinutes: 0,
+            timezone: "UTC",
+          },
+        },
+      },
+      {
+        db: ctx.db,
+        today: "2026-06-01",
+        runInference: async (input) => {
+          capturedInstructions = input.instructions;
+          return {
+            output: {
+              reply:
+                "Great, 180 minutes a week gives you 15 hours by July 6. Your plan looks solid—confirm when ready.",
+              draftUpdates: {
+                studySchedule: {
+                  tuesdayMinutes: 60,
+                  thursdayMinutes: 60,
+                  saturdayMinutes: 60,
+                },
+              },
+              readyToConfirm: true,
+            },
+          };
+        },
+      },
+    );
+
+    expect(capturedInstructions).toContain("studySchedule");
+    expect(capturedInstructions).toContain("draftUpdates.studySchedule");
+    expect(capturedInstructions).toMatch(/2.?4 short sentences/i);
+    expect(result.draftUpdates.studySchedule).toEqual({
+      tuesdayMinutes: 60,
+      thursdayMinutes: 60,
+      saturdayMinutes: 60,
+    });
+    expect(result.feasibility).toEqual({
+      isFeasible: true,
+      weeksRemaining: 5,
+      weeklyMinutes: 180,
+      totalAvailableHours: 15,
+      minimumRecommendedHours: 10,
+      reasonCode: "OK",
+    });
+    expect(result.readyToConfirm).toBe(true);
+  });
+
+  it("forces readyToConfirm to false when effectiveWeeklyMinutes <= 0 or required summary fields are missing", async () => {
+    const userIdZeroMinutes = await seedUser("ZeroMinutesGate");
+    const zeroMinutesResult = await runDiagnosticCoachTurn(
+      {
+        userId: userIdZeroMinutes,
+        locale: "en",
+        messages: [{ role: "user", content: "Ready to start!" }],
+        draft: {
+          outcome: "Learn TypeScript",
+          targetDate: "2026-07-06",
+          successCriterion: "Ship a CLI tool",
+          firstChallenge: "Write a typed parser",
+          weeklyMinutes: 0,
+        },
+      },
+      {
+        db: ctx.db,
+        today: "2026-06-01",
+        runInference: async () => ({
+          output: {
+            reply: "Everything is set! Confirm your goal.",
+            draftUpdates: {},
+            readyToConfirm: true,
+          },
+        }),
+      },
+    );
+
+    expect(zeroMinutesResult.readyToConfirm).toBe(false);
+    expect(zeroMinutesResult.feasibility?.reasonCode).toBe(
+      "ZERO_WEEKLY_MINUTES",
+    );
+
+    const zeroMinutesEvents = await ctx.db
+      .select()
+      .from(learningAnalyticsEvent)
+      .where(eq(learningAnalyticsEvent.userId, userIdZeroMinutes));
+    expect(
+      JSON.parse(zeroMinutesEvents[0]?.metadataJson ?? "{}"),
+    ).toMatchObject({
+      readyToConfirm: false,
+      feasibilityReasonCode: "ZERO_WEEKLY_MINUTES",
+    });
+
+    const userIdMissingField = await seedUser("MissingFieldGate");
+    const missingFieldResult = await runDiagnosticCoachTurn(
+      {
+        userId: userIdMissingField,
+        locale: "en",
+        messages: [{ role: "user", content: "I have 3 hours a week." }],
+        draft: {
+          outcome: "Learn TypeScript",
+          targetDate: "2026-07-06",
+          firstChallenge: "Write a typed parser",
+          weeklyMinutes: 180,
+        },
+      },
+      {
+        db: ctx.db,
+        today: "2026-06-01",
+        runInference: async () => ({
+          output: {
+            reply: "Let's confirm!",
+            draftUpdates: {},
+            readyToConfirm: true,
+          },
+        }),
+      },
+    );
+
+    expect(missingFieldResult.readyToConfirm).toBe(false);
+  });
+
   it("records ai_diagnostic_error and logs warning without prose when AI inference fails", async () => {
     const userId = await seedUser();
     const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});

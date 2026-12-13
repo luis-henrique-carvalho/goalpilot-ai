@@ -28,7 +28,7 @@ export type LearningAnalyticsEventType =
 export const DEFAULT_MINIMUM_RECOMMENDED_HOURS = 10;
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_DAILY_MINUTES = 720;
+export const MAX_DAILY_MINUTES = 720;
 const MS_PER_DAY = 86_400_000;
 
 export function isValidIanaTimeZone(timezone: string): boolean {
@@ -417,6 +417,21 @@ export const diagnosticMessageSchema = z.object({
 
 export type DiagnosticMessage = z.infer<typeof diagnosticMessageSchema>;
 
+export const diagnosticStudyScheduleUpdatesSchema = z.object({
+  mondayMinutes: dailyMinutesSchema.optional(),
+  tuesdayMinutes: dailyMinutesSchema.optional(),
+  wednesdayMinutes: dailyMinutesSchema.optional(),
+  thursdayMinutes: dailyMinutesSchema.optional(),
+  fridayMinutes: dailyMinutesSchema.optional(),
+  saturdayMinutes: dailyMinutesSchema.optional(),
+  sundayMinutes: dailyMinutesSchema.optional(),
+  timezone: z.string().optional(),
+});
+
+export type DiagnosticStudyScheduleUpdates = z.infer<
+  typeof diagnosticStudyScheduleUpdatesSchema
+>;
+
 export const diagnosticDraftSchema = z.object({
   outcome: z.string().trim().max(500).optional().nullable(),
   targetDate: z.string().trim().max(32).optional().nullable(),
@@ -434,6 +449,7 @@ export const diagnosticDraftSchema = z.object({
     .optional()
     .nullable(),
   timezone: z.string().trim().max(100).optional().nullable(),
+  studySchedule: diagnosticStudyScheduleUpdatesSchema.optional().nullable(),
 });
 
 export type DiagnosticDraft = z.infer<typeof diagnosticDraftSchema>;
@@ -463,11 +479,50 @@ export const diagnosticCoachDraftUpdatesSchema = z.object({
   baselineValue: z.string().optional(),
   baselineStatus: z.enum(BASELINE_STATUSES).optional(),
   firstChallenge: z.string().optional(),
+  studySchedule: diagnosticStudyScheduleUpdatesSchema.optional(),
 });
 
 export type DiagnosticCoachDraftUpdates = z.infer<
   typeof diagnosticCoachDraftUpdatesSchema
 >;
+
+export const DAILY_MINUTE_KEYS = [
+  "mondayMinutes",
+  "tuesdayMinutes",
+  "wednesdayMinutes",
+  "thursdayMinutes",
+  "fridayMinutes",
+  "saturdayMinutes",
+  "sundayMinutes",
+] as const;
+
+/**
+ * Resolves effective weekly study minutes by merging `draftUpdates.studySchedule`
+ * over `draft.studySchedule`, falling back to `draft.weeklyMinutes` when neither
+ * supplies daily values.
+ */
+export function resolveEffectiveDiagnosticWeeklyMinutes(
+  draft: DiagnosticDraft,
+  draftUpdates?: DiagnosticCoachDraftUpdates,
+): number | undefined {
+  let hasDailyMinutes = false;
+  let totalMinutes = 0;
+
+  for (const key of DAILY_MINUTE_KEYS) {
+    const dayMinutes =
+      draftUpdates?.studySchedule?.[key] ?? draft.studySchedule?.[key];
+    if (typeof dayMinutes === "number") {
+      hasDailyMinutes = true;
+      totalMinutes += dayMinutes;
+    }
+  }
+
+  if (hasDailyMinutes) {
+    return totalMinutes;
+  }
+
+  return draft.weeklyMinutes ?? undefined;
+}
 
 export const diagnosticCoachModelOutputSchema = z.object({
   reply: z.string().min(1),

@@ -206,6 +206,114 @@ describe("POST /api/diagnostic", () => {
     });
   });
 
+  it("forwards draft.studySchedule and returns draftUpdates.studySchedule, feasibility, and readyToConfirm; rejects invalid studySchedule", async () => {
+    mockRunDiagnosticCoachTurn.mockResolvedValueOnce({
+      ok: true,
+      reply: "180 minutes a week puts you on track. Confirm when ready!",
+      draftUpdates: {
+        studySchedule: {
+          tuesdayMinutes: 60,
+          thursdayMinutes: 60,
+          saturdayMinutes: 60,
+        },
+      },
+      readyToConfirm: true,
+      feasibility: {
+        isFeasible: true,
+        weeksRemaining: 5,
+        weeklyMinutes: 180,
+        totalAvailableHours: 15,
+        minimumRecommendedHours: 10,
+        reasonCode: "OK",
+      },
+      meta: {
+        provider: "openai",
+        model: "gpt-4o-mini",
+        durationMs: 190,
+      },
+    });
+
+    const validResponse = await POST(
+      new NextRequest("http://localhost:3000/api/diagnostic", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          messages: [
+            { role: "user", content: "I can study 60 min on Tue/Thu/Sat" },
+          ],
+          draft: {
+            outcome: "Build a typed CLI",
+            targetDate: "2026-07-06",
+            successCriterion: "Passes integration suite",
+            firstChallenge: "Write Zod config parser",
+            weeklyMinutes: 0,
+            timezone: "UTC",
+            studySchedule: {
+              mondayMinutes: 0,
+              timezone: "UTC",
+            },
+          },
+          locale: "en",
+        }),
+      }),
+    );
+
+    expect(validResponse.status).toBe(200);
+    expect(mockRunDiagnosticCoachTurn).toHaveBeenCalledWith({
+      userId: "usr_1",
+      messages: [
+        { role: "user", content: "I can study 60 min on Tue/Thu/Sat" },
+      ],
+      draft: expect.objectContaining({
+        weeklyMinutes: 0,
+        studySchedule: {
+          mondayMinutes: 0,
+          timezone: "UTC",
+        },
+      }),
+      locale: "en",
+    });
+    expect(await validResponse.json()).toMatchObject({
+      ok: true,
+      draftUpdates: {
+        studySchedule: {
+          tuesdayMinutes: 60,
+          thursdayMinutes: 60,
+          saturdayMinutes: 60,
+        },
+      },
+      feasibility: {
+        isFeasible: true,
+        weeklyMinutes: 180,
+        reasonCode: "OK",
+      },
+      readyToConfirm: true,
+    });
+
+    const invalidScheduleResponse = await POST(
+      new Request("http://localhost:3000/api/diagnostic", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          messages: [{ role: "user", content: "Learn Go" }],
+          draft: {
+            studySchedule: {
+              mondayMinutes: -5,
+            },
+          },
+          locale: "en",
+        }),
+      }),
+    );
+
+    expect(invalidScheduleResponse.status).toBe(400);
+    expect(await invalidScheduleResponse.json()).toMatchObject({
+      ok: false,
+      errorCode: "INVALID_INPUT",
+    });
+    expect(mockRunDiagnosticCoachTurn).toHaveBeenCalledTimes(1);
+  });
+
   it("returns 503 AI_UNAVAILABLE on AiConfigurationError or upstream AI failure", async () => {
     mockRunDiagnosticCoachTurn.mockRejectedValueOnce(
       new AiConfigurationError("Missing OPENAI_API_KEY"),

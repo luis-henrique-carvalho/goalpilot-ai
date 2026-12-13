@@ -7,6 +7,7 @@ import {
   diagnosticTurnResponseSchema,
   evaluateGoalFeasibility,
   getLocalIsoDate,
+  resolveEffectiveDiagnosticWeeklyMinutes,
   studyScheduleInputSchema,
   updateLearningGoalInputSchema,
 } from "./goals.schemas";
@@ -297,6 +298,47 @@ describe("goals.schemas", () => {
         }).success,
       ).toBe(false);
     });
+
+    it("accepts optional studySchedule in draft and rejects invalid daily minutes", () => {
+      const validParsed = diagnosticTurnRequestSchema.safeParse({
+        messages: [{ role: "user", content: "I can study Tue/Thu/Sat" }],
+        draft: {
+          studySchedule: {
+            tuesdayMinutes: 60,
+            thursdayMinutes: 60,
+            saturdayMinutes: 60,
+            timezone: "America/Sao_Paulo",
+          },
+        },
+        locale: "en",
+      });
+
+      expect(validParsed.success).toBe(true);
+      if (validParsed.success) {
+        expect(validParsed.data.draft.studySchedule).toEqual({
+          tuesdayMinutes: 60,
+          thursdayMinutes: 60,
+          saturdayMinutes: 60,
+          timezone: "America/Sao_Paulo",
+        });
+      }
+
+      expect(
+        diagnosticTurnRequestSchema.safeParse({
+          messages: [{ role: "user", content: "Hi" }],
+          draft: { studySchedule: { mondayMinutes: 721 } },
+          locale: "en",
+        }).success,
+      ).toBe(false);
+
+      expect(
+        diagnosticTurnRequestSchema.safeParse({
+          messages: [{ role: "user", content: "Hi" }],
+          draft: { studySchedule: { fridayMinutes: 30.5 } },
+          locale: "en",
+        }).success,
+      ).toBe(false);
+    });
   });
 
   describe("diagnosticCoachModelOutputSchema", () => {
@@ -339,6 +381,93 @@ describe("goals.schemas", () => {
           draftUpdates: {},
         }).success,
       ).toBe(false);
+    });
+
+    it("accepts partial studySchedule in draftUpdates and rejects invalid daily minutes", () => {
+      const valid = diagnosticCoachModelOutputSchema.safeParse({
+        reply: "Got it, 60 minutes on Tuesday, Thursday, and Saturday.",
+        draftUpdates: {
+          studySchedule: {
+            tuesdayMinutes: 60,
+            thursdayMinutes: 60,
+            saturdayMinutes: 60,
+            timezone: "America/Sao_Paulo",
+          },
+        },
+        readyToConfirm: false,
+      });
+
+      expect(valid.success).toBe(true);
+
+      expect(
+        diagnosticCoachModelOutputSchema.safeParse({
+          reply: "Invalid schedule",
+          draftUpdates: {
+            studySchedule: {
+              mondayMinutes: -10,
+            },
+          },
+          readyToConfirm: false,
+        }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe("resolveEffectiveDiagnosticWeeklyMinutes", () => {
+    it("falls back to draft.weeklyMinutes when neither draft nor draftUpdates supplies daily values", () => {
+      expect(resolveEffectiveDiagnosticWeeklyMinutes({})).toBeUndefined();
+      expect(
+        resolveEffectiveDiagnosticWeeklyMinutes({ weeklyMinutes: null }),
+      ).toBeUndefined();
+      expect(
+        resolveEffectiveDiagnosticWeeklyMinutes({
+          weeklyMinutes: 150,
+          studySchedule: { timezone: "UTC" },
+        }),
+      ).toBe(150);
+      expect(
+        resolveEffectiveDiagnosticWeeklyMinutes(
+          { weeklyMinutes: 120 },
+          { studySchedule: { timezone: "America/Sao_Paulo" } },
+        ),
+      ).toBe(120);
+    });
+
+    it("computes total weekly minutes from draftUpdates.studySchedule over zero or missing draft weeklyMinutes", () => {
+      expect(
+        resolveEffectiveDiagnosticWeeklyMinutes(
+          { weeklyMinutes: 0 },
+          {
+            studySchedule: {
+              tuesdayMinutes: 60,
+              thursdayMinutes: 60,
+              saturdayMinutes: 60,
+            },
+          },
+        ),
+      ).toBe(180);
+    });
+
+    it("merges draftUpdates.studySchedule over draft.studySchedule including explicit zero overrides", () => {
+      expect(
+        resolveEffectiveDiagnosticWeeklyMinutes(
+          {
+            weeklyMinutes: 999,
+            studySchedule: {
+              mondayMinutes: 60,
+              wednesdayMinutes: 45,
+              fridayMinutes: 30,
+            },
+          },
+          {
+            studySchedule: {
+              mondayMinutes: 0,
+              fridayMinutes: 60,
+              sundayMinutes: 90,
+            },
+          },
+        ),
+      ).toBe(195);
     });
   });
 

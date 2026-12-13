@@ -67,6 +67,46 @@ function buildInitialDraft(
   };
 }
 
+function applyCoachOutcomeErrors(
+  prev: GoalFormErrors,
+  updates: DiagnosticCoachTurnOutcome["draftUpdates"],
+  nextSchedule: GoalDraftValues["studySchedule"],
+  hasValidTargetDateUpdate: boolean,
+  hasValidTimezoneUpdate: boolean,
+): GoalFormErrors {
+  return {
+    ...prev,
+    outcome: updates.outcome?.trim() ? undefined : prev.outcome,
+    targetDate: hasValidTargetDateUpdate ? undefined : prev.targetDate,
+    successCriterion: updates.successCriterion?.trim()
+      ? undefined
+      : prev.successCriterion,
+    firstChallenge: updates.firstChallenge?.trim()
+      ? undefined
+      : prev.firstChallenge,
+    timezone: hasValidTimezoneUpdate ? undefined : prev.timezone,
+    weeklyMinutes:
+      calculateWeeklyMinutes(nextSchedule) > 0 ? undefined : prev.weeklyMinutes,
+  };
+}
+
+function resolveCoachOutcome(
+  draft: GoalDraftValues,
+  outcome: DiagnosticCoachTurnOutcome,
+) {
+  const nextDraft = mergeCoachDraftUpdates(draft, outcome.draftUpdates);
+  const nextTargetDate = outcome.draftUpdates.targetDate?.trim() ?? "";
+  const nextTimezone =
+    outcome.draftUpdates.studySchedule?.timezone?.trim() ?? "";
+  return {
+    nextDraft,
+    hasValidTargetDateUpdate:
+      nextTargetDate.length > 0 && isValidIsoCalendarDate(nextTargetDate),
+    hasValidTimezoneUpdate:
+      nextTimezone.length > 0 && isValidIanaTimeZone(nextTimezone),
+  };
+}
+
 export interface GoalCreationWorkspaceProps {
   initialStudySchedule: StudyScheduleDTO | null;
   coachPanel?: ReactNode;
@@ -190,22 +230,23 @@ export function GoalCreationWorkspace({
   }
 
   function handleCoachResult(outcome: DiagnosticCoachTurnOutcome) {
+    const { nextDraft, hasValidTargetDateUpdate, hasValidTimezoneUpdate } =
+      resolveCoachOutcome(draft, outcome);
     setDraft((prev) => mergeCoachDraftUpdates(prev, outcome.draftUpdates));
+    if (hasValidTimezoneUpdate) {
+      setTimezoneEdited(true);
+    }
     setHasCoachSynced(true);
     setCoachFeasibilityNote(outcome.feasibilityNote?.trim() || null);
-    setFieldErrors((prev) => ({
-      ...prev,
-      outcome: outcome.draftUpdates.outcome?.trim() ? undefined : prev.outcome,
-      targetDate: outcome.draftUpdates.targetDate?.trim()
-        ? undefined
-        : prev.targetDate,
-      successCriterion: outcome.draftUpdates.successCriterion?.trim()
-        ? undefined
-        : prev.successCriterion,
-      firstChallenge: outcome.draftUpdates.firstChallenge?.trim()
-        ? undefined
-        : prev.firstChallenge,
-    }));
+    setFieldErrors((prev) =>
+      applyCoachOutcomeErrors(
+        prev,
+        outcome.draftUpdates,
+        nextDraft.studySchedule,
+        hasValidTargetDateUpdate,
+        hasValidTimezoneUpdate,
+      ),
+    );
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
