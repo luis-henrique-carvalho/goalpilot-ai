@@ -24,7 +24,8 @@ Vertical feature-slice architecture with Next.js 16 App Router, RSC, Data Access
 
 1. **Client/UI isolation (enforced by ESLint)**: `components/` and `hooks/` may import `<feature>.schemas.ts` and `<feature>.actions.ts`, and must **never** import `*.server*`, `@/db`, `drizzle-orm`, or `postgres`.
 2. **DAL authorization**: every query in `*-queries.server.ts` and every action in `*.actions.ts` enforces session/role checks on the server.
-3. **Ephemeral Postgres for tests**: `docker-compose.yml` runs dev Postgres (`5436`); `docker-compose.test.yml` runs ephemeral RAM `tmpfs` Postgres (`5437`), started and torn down automatically by Vitest and Playwright (`e2e/<feature>.spec.ts`).
+3. **Sync external AI/HTTP boundaries**: configure `AbortSignal.timeout(...)` on both server inference calls and client `fetch` requests, and preserve specific domain validation error codes across Action/Route boundaries instead of collapsing them into generic input errors.
+4. **Ephemeral Postgres for tests**: `docker-compose.yml` runs dev Postgres (`5436`); `docker-compose.test.yml` runs ephemeral RAM `tmpfs` Postgres (`5437`), started and torn down automatically by Vitest and Playwright (`e2e/<feature>.spec.ts`).
 
 ## 3. i18n Messages
 

@@ -31,7 +31,7 @@ Matt Pocock skills originate from Claude Code conventions. In Antigravity, apply
 3. **Implement (`/implement` or `/implement-spec` or Direct Mode Step 2)**
    - **Isolated worktree per feature** (keeps the root checkout clean on `master`):
      - Create `.worktrees/<feature-slug>` on branch `feat/<feature-slug>`: `git worktree add .worktrees/<feature-slug> -b feat/<feature-slug>` (if already on `feat/<feature-slug>` in an active branch, work there instead of duplicating).
-     - Copy `.env` (`cp .env .worktrees/<feature-slug>/.env`) and install linked deps inside the worktree (`pnpm --dir .worktrees/<feature-slug> install --frozen-lockfile --prefer-offline`).
+     - Copy `.env` (`cp .env .worktrees/<feature-slug>/.env`, letting Next.js/Playwright load it directly rather than `source .env` in bash) and install linked deps inside the worktree (`pnpm --dir .worktrees/<feature-slug> install --frozen-lockfile --prefer-offline`).
      - Run all edits, checks, and commits inside `.worktrees/<feature-slug>`.
    - **Delegate by layer** via `invoke_subagent` (pointing subagents to `.worktrees/<feature-slug>`, `.scratch/` spec/ticket paths or task brief, `docs/agents/architecture.md`, and mandatory `read_file` skill paths):
      - `backend-builder` (Drizzle `src/db/`, `src/features/*/server/`, auth, Stripe, Inngest, API routes): must read `.agents/skills/tdd/SKILL.md`, `.agents/skills/codebase-design/SKILL.md`, `~/.gemini/config/skills/solid/SKILL.md`, and `~/.gemini/config/plugins/ponytail/skills/ponytail/SKILL.md`.
