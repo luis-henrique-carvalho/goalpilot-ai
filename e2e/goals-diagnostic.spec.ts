@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createEmailVerificationToken } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import {
@@ -67,6 +67,18 @@ interface LocaleCopy {
   feasibility: {
     deadlineTooShortTitle: string;
   };
+  workspace: {
+    coachTab: string;
+    summaryTab: string;
+    updatedBadge: string;
+  };
+  overview: {
+    title: string;
+    oneGoalCount: string;
+    weeklyHoursBeforeEdit: string;
+    manageCta: string;
+    newGoalCta: string;
+  };
   dashboard: {
     newGoalCta: string;
     scheduleCardTitle: string;
@@ -74,10 +86,12 @@ interface LocaleCopy {
     scheduleEmptyTitle: string;
     weeklyTotalBeforeEdit: string;
     weeklyTotalAfterEdit: string;
+    weeklyTotalAfterSecondGoal: string;
     editTriggerButton: string;
     editDialogTitle: string;
     editTargetDateLabel: string;
     editSaveButton: string;
+    editCancelButton: string;
     deleteTriggerButton: string;
     deleteTitle: string;
     deleteConfirmButton: string;
@@ -96,6 +110,7 @@ interface LocaleCopy {
     secondOutcome: string;
     secondCriterion: string;
     secondChallenge: string;
+    secondLongBaseline: string;
   };
 }
 
@@ -156,6 +171,18 @@ const LOCALE_COPY: Record<SupportedLocale, LocaleCopy> = {
     feasibility: {
       deadlineTooShortTitle: "Timeline may be too tight",
     },
+    workspace: {
+      coachTab: "Coach",
+      summaryTab: "Summary",
+      updatedBadge: "Updated",
+    },
+    overview: {
+      title: "Learning Goals",
+      oneGoalCount: "1 active goal",
+      weeklyHoursBeforeEdit: "3.5h / week",
+      manageCta: "Manage goals",
+      newGoalCta: "New goal",
+    },
     dashboard: {
       newGoalCta: "New Goal",
       scheduleCardTitle: "Study Schedule",
@@ -163,10 +190,12 @@ const LOCALE_COPY: Record<SupportedLocale, LocaleCopy> = {
       scheduleEmptyTitle: "No Study Schedule configured",
       weeklyTotalBeforeEdit: "3.5h / week (210 min)",
       weeklyTotalAfterEdit: "4.5h / week (270 min)",
+      weeklyTotalAfterSecondGoal: "6h / week (360 min)",
       editTriggerButton: "Edit",
       editDialogTitle: "Edit Learning Goal",
       editTargetDateLabel: "Target date",
       editSaveButton: "Save changes",
+      editCancelButton: "Cancel",
       deleteTriggerButton: "Delete",
       deleteTitle: "Delete Learning Goal?",
       deleteConfirmButton: "Delete goal",
@@ -185,6 +214,8 @@ const LOCALE_COPY: Record<SupportedLocale, LocaleCopy> = {
       secondOutcome: "Ship end-to-end Playwright coverage for core workflows",
       secondCriterion: "All critical routes verified across locales",
       secondChallenge: "Write the first authenticated navigation test",
+      secondLongBaseline:
+        "Completed 18 of 30 timed diagnostic drills across 3 lighting setups without reference",
     },
   },
   "pt-BR": {
@@ -243,6 +274,18 @@ const LOCALE_COPY: Record<SupportedLocale, LocaleCopy> = {
     feasibility: {
       deadlineTooShortTitle: "O prazo pode estar apertado",
     },
+    workspace: {
+      coachTab: "Coach",
+      summaryTab: "Resumo",
+      updatedBadge: "Atualizado",
+    },
+    overview: {
+      title: "Metas de aprendizagem",
+      oneGoalCount: "1 meta ativa",
+      weeklyHoursBeforeEdit: "3.5h / semana",
+      manageCta: "Gerenciar metas",
+      newGoalCta: "Nova meta",
+    },
     dashboard: {
       newGoalCta: "Nova meta",
       scheduleCardTitle: "Agenda de estudos",
@@ -250,10 +293,12 @@ const LOCALE_COPY: Record<SupportedLocale, LocaleCopy> = {
       scheduleEmptyTitle: "Nenhuma Agenda de estudos configurada",
       weeklyTotalBeforeEdit: "3.5h / semana (210 min)",
       weeklyTotalAfterEdit: "4.5h / semana (270 min)",
+      weeklyTotalAfterSecondGoal: "6h / semana (360 min)",
       editTriggerButton: "Editar",
       editDialogTitle: "Editar Meta de aprendizagem",
       editTargetDateLabel: "Data-alvo",
       editSaveButton: "Salvar alterações",
+      editCancelButton: "Cancelar",
       deleteTriggerButton: "Excluir",
       deleteTitle: "Excluir Meta de aprendizagem?",
       deleteConfirmButton: "Excluir meta",
@@ -273,6 +318,8 @@ const LOCALE_COPY: Record<SupportedLocale, LocaleCopy> = {
       secondOutcome: "Dominar conversação técnica em inglês no trabalho",
       secondCriterion: "Conduzir 3 reuniões semanais em inglês sem roteiro",
       secondChallenge: "Gravar resumo falado de 2 minutos sobre o projeto",
+      secondLongBaseline:
+        "Concluiu 18 de 30 exercícios cronometrados de diagnóstico em 3 cenários de luz sem guia",
     },
   },
 };
@@ -323,6 +370,53 @@ async function assertNoOverflowDesktopAndMobile(page: Page): Promise<void> {
   await assertNoHorizontalOverflow(page);
 
   await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+async function assertElementNoHorizontalOverflow(
+  locator: Locator,
+  viewportWidth: number,
+): Promise<void> {
+  await expect(locator).toBeVisible();
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) {
+    return;
+  }
+  expect(box.x).toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewportWidth + 1);
+
+  const metrics = await locator.evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+  }));
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
+}
+
+async function assertChildContainedInCard(
+  child: Locator,
+  card: Locator,
+): Promise<void> {
+  await expect(child).toBeVisible();
+  const [childBox, cardBox] = await Promise.all([
+    child.boundingBox(),
+    card.boundingBox(),
+  ]);
+  expect(childBox).not.toBeNull();
+  expect(cardBox).not.toBeNull();
+  if (!childBox || !cardBox) {
+    return;
+  }
+
+  expect(childBox.x).toBeGreaterThanOrEqual(cardBox.x - 1);
+  expect(childBox.x + childBox.width).toBeLessThanOrEqual(
+    cardBox.x + cardBox.width + 1,
+  );
+
+  const metrics = await child.evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+  }));
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
 }
 
 async function signUpAndVerifyUser(
@@ -477,7 +571,7 @@ async function runFullSubscriberJourney(
   await seedActiveProSubscription(userId);
   await page.reload();
 
-  await page.getByRole("button", { name: copy.dashboard.newGoalCta }).click();
+  await page.getByRole("button", { name: copy.overview.newGoalCta }).click();
   await expect(page).toHaveURL(new RegExp(`/${locale}/goals/new$`));
 
   const infeasibleTargetDate = addDaysIso(7);
@@ -590,9 +684,9 @@ async function runFullSubscriberJourney(
   await assertNoOverflowDesktopAndMobile(page);
 
   await page.getByRole("button", { name: copy.summary.submitButton }).click();
-  await expect(page).toHaveURL(new RegExp(`/${locale}/dashboard$`));
+  await expect(page).toHaveURL(new RegExp(`/${locale}/goals$`));
 
-  // Verify saved Goal #1 and shared Study Schedule on dashboard
+  // Verify saved Goal #1 and shared Study Schedule on /goals
   await expect(page.getByText(copy.goals.firstOutcome)).toBeVisible();
   await expect(
     page.getByText(formatExpectedCalendarDate(feasibleTargetDate, locale)),
@@ -610,6 +704,23 @@ async function runFullSubscriberJourney(
   ).toBeVisible();
 
   await assertNoOverflowDesktopAndMobile(page);
+
+  // Verify /dashboard overview card reflects saved goal count & weekly hours and links to /goals
+  await page.goto(`/${locale}/dashboard`);
+  await expect(page).toHaveURL(new RegExp(`/${locale}/dashboard$`));
+  await expect(page.getByText(copy.overview.oneGoalCount)).toBeVisible();
+  await expect(
+    page.getByText(copy.overview.weeklyHoursBeforeEdit),
+  ).toBeVisible();
+  await expect(page.getByText(copy.timezone, { exact: true })).toBeVisible();
+  const manageGoalsLink = page.getByRole("button", {
+    name: copy.overview.manageCta,
+  });
+  await expect(manageGoalsLink).toHaveAttribute("href", `/${locale}/goals`);
+  await assertNoOverflowDesktopAndMobile(page);
+
+  await manageGoalsLink.click();
+  await expect(page).toHaveURL(new RegExp(`/${locale}/goals$`));
 
   // Edit Goal #1 targetDate and Monday minutes, save, and verify across reload
   await page
@@ -688,14 +799,23 @@ async function runFullSubscriberJourney(
     .getByLabel(copy.summary.successCriterionLabel)
     .fill(copy.goals.secondCriterion);
   await page
+    .getByLabel(copy.summary.baselineValueLabel)
+    .fill(copy.goals.secondLongBaseline);
+  await page
     .getByLabel(copy.summary.firstChallengeLabel)
     .fill(copy.goals.secondChallenge);
+  await page.getByLabel(copy.summary.days.tuesday, { exact: true }).fill("120");
 
   await page.getByRole("button", { name: copy.summary.submitButton }).click();
-  await expect(page).toHaveURL(new RegExp(`/${locale}/dashboard$`));
+  await expect(page).toHaveURL(new RegExp(`/${locale}/goals$`));
 
   await expect(page.getByText(copy.goals.firstOutcome)).toBeVisible();
   await expect(page.getByText(copy.goals.secondOutcome)).toBeVisible();
+  await expect(page.getByText(copy.goals.secondLongBaseline)).toBeVisible();
+  await expect(page.getByText("120min")).toBeVisible();
+  await expect(
+    page.getByText(copy.dashboard.weeklyTotalAfterSecondGoal),
+  ).toBeVisible();
 
   // Delete Goal #1 via AlertDialog and verify Goal #2 + shared Study Schedule remain
   await page
@@ -720,11 +840,13 @@ async function runFullSubscriberJourney(
   await page.reload();
   await expect(page.getByText(copy.goals.firstOutcome)).toHaveCount(0);
   await expect(page.getByText(copy.goals.secondOutcome)).toBeVisible();
+  await expect(page.getByText(copy.goals.secondLongBaseline)).toBeVisible();
+  await expect(page.getByText("120min")).toBeVisible();
   await expect(
-    page.getByText(copy.dashboard.weeklyTotalAfterEdit),
+    page.getByText(copy.dashboard.weeklyTotalAfterSecondGoal),
   ).toBeVisible();
 
-  // Downgrade subscription -> verify read-only mode on dashboard & /goals/new gate
+  // Downgrade subscription -> verify read-only mode on /goals & /goals/new gate
   await downgradeSubscriptionToCanceled(userId);
   await page.reload();
 
@@ -778,6 +900,14 @@ test.describe("Stage 01 Learning Goal Diagnostic & Dashboard E2E", () => {
   test("enforces unauthenticated redirect and non-Pro subscription gate in en and pt-BR", async ({
     page,
   }) => {
+    await page.goto("/en/goals");
+    await expect(page).toHaveURL(/\/en\/sign-in\?callbackUrl=%2Fen%2Fgoals/);
+
+    await page.goto("/pt-BR/goals");
+    await expect(page).toHaveURL(
+      /\/pt-BR\/sign-in\?callbackUrl=%2Fpt-BR%2Fgoals/,
+    );
+
     await page.goto("/en/goals/new");
     await expect(page).toHaveURL(
       /\/en\/sign-in\?callbackUrl=%2Fen%2Fgoals%2Fnew/,
@@ -921,7 +1051,7 @@ test.describe("Stage 01 Learning Goal Diagnostic & Dashboard E2E", () => {
         .getByRole("button", { name: LOCALE_COPY.en.summary.submitButton })
         .click();
 
-      await expect(pageA).toHaveURL(/\/en\/dashboard$/);
+      await expect(pageA).toHaveURL(/\/en\/goals$/);
       await expect(pageA.getByText(isolatedOutcome)).toBeVisible();
     } finally {
       await contextA.close();
@@ -939,10 +1069,10 @@ test.describe("Stage 01 Learning Goal Diagnostic & Dashboard E2E", () => {
         name: "User Beta",
         email: userBEmail,
         password: "IsolationUserB123!",
-        callbackURL: "/en/dashboard",
+        callbackURL: "/en/goals",
       });
       await seedActiveProSubscription(userBId);
-      await pageB.goto("/en/dashboard");
+      await pageB.goto("/en/goals");
 
       await expect(
         pageB.getByText(LOCALE_COPY.en.dashboard.emptyTitle),
@@ -954,6 +1084,240 @@ test.describe("Stage 01 Learning Goal Diagnostic & Dashboard E2E", () => {
       await expect(pageB.getByText("Asia/Tokyo")).toHaveCount(0);
     } finally {
       await contextB.close();
+    }
+  });
+
+  test("mobile 390x844: validates Coach/Summary tabs, card stacking, badge containment, and Edit dialog without horizontal overflow", async ({
+    browser,
+  }) => {
+    const copy = LOCALE_COPY.en;
+    const email = `e2e-mobile-goals-${randomUUID()}@example.com`;
+    createdEmails.push(email);
+
+    const context = await browser.newContext({
+      locale: copy.browserLocale,
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+
+    try {
+      const userId = await signUpAndVerifyUser(page, {
+        locale: "en",
+        name: "Mobile Learner",
+        email,
+        password: "MobileGoalsPassword123!",
+        callbackURL: "/en/goals",
+      });
+      await seedActiveProSubscription(userId);
+
+      const feasibleTargetDate = addDaysIso(90);
+      const longTimezone = "America/Argentina/Buenos_Aires";
+
+      await page.route("**/api/diagnostic", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ok: true,
+            reply: copy.coach.coachReply,
+            draftUpdates: {
+              outcome: copy.goals.firstOutcome,
+              targetDate: feasibleTargetDate,
+              currentLevel: copy.goals.firstCurrentLevel,
+              successCriterion: copy.goals.firstCriterion,
+              targetValue: copy.goals.firstTargetValue,
+              baselineValue: "",
+              baselineStatus: "pending",
+              firstChallenge: copy.goals.firstChallenge,
+            },
+            feasibilityNote: copy.coach.coachFeasibilityNote,
+            readyToConfirm: true,
+            meta: {
+              provider: "openai",
+              model: "gpt-4o-mini",
+              durationMs: 110,
+            },
+          }),
+        });
+      });
+
+      await page.goto("/en/goals/new");
+      await expect(page).toHaveURL(/\/en\/goals\/new$/);
+
+      const coachTab = page.getByRole("tab", {
+        name: copy.workspace.coachTab,
+      });
+      const summaryTab = page.getByRole("tab", {
+        name: new RegExp(`^${copy.workspace.summaryTab}`),
+      });
+      await expect(coachTab).toBeVisible();
+      await expect(summaryTab).toBeVisible();
+      await expect(coachTab).toHaveAttribute("aria-selected", "true");
+      await expect(page.locator("#goal-outcome")).toBeHidden();
+
+      // Send stubbed Coach turn on mobile
+      await page.getByLabel(copy.coach.inputLabel).fill(copy.coach.userPrompt);
+      await page.getByRole("button", { name: copy.coach.sendButton }).click();
+
+      await expect(page.getByText(copy.coach.userPrompt)).toBeVisible();
+      await expect(page.getByText(copy.coach.coachReply)).toBeVisible();
+      await expect(
+        summaryTab.getByText(copy.workspace.updatedBadge),
+      ).toBeVisible();
+
+      const coachCard = page
+        .locator('[data-slot="card"]', { hasText: copy.coach.coachReply })
+        .first();
+      await assertNoHorizontalOverflow(page);
+      await assertElementNoHorizontalOverflow(coachCard, 390);
+
+      // Switch to Summary tab -> verify Coach updates reflected in form
+      await summaryTab.click();
+      await expect(summaryTab).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByLabel(copy.summary.outcomeLabel)).toHaveValue(
+        copy.goals.firstOutcome,
+      );
+      await expect(page.getByLabel(copy.summary.targetDateLabel)).toHaveValue(
+        feasibleTargetDate,
+      );
+      await expect(
+        page.getByLabel(copy.summary.successCriterionLabel),
+      ).toHaveValue(copy.goals.firstCriterion);
+      await expect(
+        page.getByLabel(copy.summary.firstChallengeLabel),
+      ).toHaveValue(copy.goals.firstChallenge);
+
+      const summaryCard = page
+        .locator('[data-slot="card"]', {
+          hasText: copy.summary.outcomeLabel,
+        })
+        .first();
+      await assertNoHorizontalOverflow(page);
+      await assertElementNoHorizontalOverflow(summaryCard, 390);
+
+      // Switch back to Coach tab -> verify chat transcript is preserved
+      await coachTab.click();
+      await expect(coachTab).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByText(copy.coach.userPrompt)).toBeVisible();
+      await expect(page.getByText(copy.coach.coachReply)).toBeVisible();
+      await assertNoHorizontalOverflow(page);
+
+      // Switch back to Summary tab, add long baseline + 120min + long timezone, and save
+      await summaryTab.click();
+      await page
+        .getByLabel(copy.summary.baselineValueLabel)
+        .fill(copy.goals.secondLongBaseline);
+      await page
+        .getByLabel(copy.summary.days.monday, { exact: true })
+        .fill("120");
+      await page
+        .getByLabel(copy.summary.days.tuesday, { exact: true })
+        .fill("30");
+      await page
+        .getByLabel(copy.summary.days.wednesday, { exact: true })
+        .fill("30");
+      await page
+        .getByLabel(copy.summary.days.thursday, { exact: true })
+        .fill("30");
+      await page
+        .getByLabel(copy.summary.days.friday, { exact: true })
+        .fill("30");
+      await page
+        .getByLabel(copy.summary.days.saturday, { exact: true })
+        .fill("45");
+      await page
+        .getByLabel(copy.summary.days.sunday, { exact: true })
+        .fill("15");
+      await page.getByLabel(copy.summary.timezoneLabel).fill(longTimezone);
+      await assertNoHorizontalOverflow(page);
+
+      await page
+        .getByRole("button", { name: copy.summary.submitButton })
+        .click();
+      await expect(page).toHaveURL(/\/en\/goals$/);
+      await page.reload();
+
+      // Verify /goals mobile stacking, zero overflow, and badge containment
+      const scheduleCard = page
+        .locator('[data-slot="card"]', {
+          hasText: copy.dashboard.scheduleCardTitle,
+        })
+        .first();
+      const goalCard = page
+        .locator('[data-slot="card"]', { hasText: copy.goals.firstOutcome })
+        .first();
+
+      await expect(scheduleCard).toBeVisible();
+      await expect(goalCard).toBeVisible();
+
+      const [scheduleBox, goalBox] = await Promise.all([
+        scheduleCard.boundingBox(),
+        goalCard.boundingBox(),
+      ]);
+      expect(scheduleBox).not.toBeNull();
+      expect(goalBox).not.toBeNull();
+      if (scheduleBox && goalBox) {
+        expect(scheduleBox.y).toBeLessThan(goalBox.y);
+        expect(scheduleBox.y + scheduleBox.height).toBeLessThanOrEqual(
+          goalBox.y + 1,
+        );
+      }
+
+      await assertNoHorizontalOverflow(page);
+      await assertElementNoHorizontalOverflow(scheduleCard, 390);
+      await assertElementNoHorizontalOverflow(goalCard, 390);
+
+      await assertChildContainedInCard(
+        scheduleCard.getByText("120min").first(),
+        scheduleCard,
+      );
+      await assertChildContainedInCard(
+        scheduleCard.getByText(longTimezone, { exact: true }),
+        scheduleCard,
+      );
+      await assertChildContainedInCard(
+        goalCard.getByText(copy.goals.secondLongBaseline, { exact: true }),
+        goalCard,
+      );
+
+      // Open EditLearningGoalDialog on 390x844 and verify zero overflow + visible action buttons
+      await page
+        .getByRole("button", {
+          name: `${copy.dashboard.editTriggerButton} ${copy.goals.firstOutcome}`,
+        })
+        .click();
+
+      const editDialog = page.getByRole("dialog", {
+        name: copy.dashboard.editDialogTitle,
+      });
+      await assertElementNoHorizontalOverflow(editDialog, 390);
+      await assertNoHorizontalOverflow(page);
+
+      const cancelButton = editDialog.getByRole("button", {
+        name: copy.dashboard.editCancelButton,
+      });
+      const saveButton = editDialog.getByRole("button", {
+        name: copy.dashboard.editSaveButton,
+      });
+      await cancelButton.scrollIntoViewIfNeeded();
+      await expect(cancelButton).toBeVisible();
+      await saveButton.scrollIntoViewIfNeeded();
+      await expect(saveButton).toBeVisible();
+
+      const [cancelBox, saveBox] = await Promise.all([
+        cancelButton.boundingBox(),
+        saveButton.boundingBox(),
+      ]);
+      expect(cancelBox).not.toBeNull();
+      expect(saveBox).not.toBeNull();
+      if (cancelBox && saveBox) {
+        expect(cancelBox.x).toBeGreaterThanOrEqual(0);
+        expect(cancelBox.x + cancelBox.width).toBeLessThanOrEqual(391);
+        expect(saveBox.x).toBeGreaterThanOrEqual(0);
+        expect(saveBox.x + saveBox.width).toBeLessThanOrEqual(391);
+      }
+    } finally {
+      await context.close();
     }
   });
 });

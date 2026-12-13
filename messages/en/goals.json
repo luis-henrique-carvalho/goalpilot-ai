@@ -3,16 +3,35 @@
     "title": "New Learning Goal — GoalPilot AI",
     "description": "Define your Learning Goal, shared Study Schedule, success criterion, and first Challenge."
   },
+  "listMetadata": {
+    "title": "Learning Goals — {appName}",
+    "description": "Manage your Learning Goals, shared weekly Study Schedule, and agreed first Challenges."
+  },
   "newPage": {
     "title": "Create a Learning Goal",
     "description": "Turn your learning intention into a concrete goal grounded in your weekly Study Schedule."
   },
+  "workspace": {
+    "coachTab": "Coach",
+    "summaryTab": "Summary",
+    "updatedBadge": "Updated"
+  },
+  "overview": {
+    "title": "Learning Goals",
+    "description": "Quick summary of your active Learning Goals and shared Study Schedule.",
+    "goalsCount": "{count, plural, =0 {No active goals} one {# active goal} other {# active goals}}",
+    "weeklyHours": "{hours}h / week",
+    "noScheduleHint": "Set your weekly Study Schedule when creating a Learning Goal.",
+    "manageCta": "Manage goals",
+    "newGoalCta": "New goal",
+    "upgradeCta": "Upgrade in Billing"
+  },
   "subscriptionGate": {
     "badge": "Pro required",
     "title": "Pro Subscription required",
-    "description": "Creating new Learning Goals and using the Diagnostic Coach require an active Pro Subscription. Your previously saved goals remain visible on the dashboard.",
+    "description": "Creating new Learning Goals and using the Diagnostic Coach require an active Pro Subscription. Your previously saved goals remain visible on your Goals page.",
     "upgradeCta": "Upgrade in Billing",
-    "backToDashboard": "Back to dashboard"
+    "backToGoals": "Back to goals"
   },
   "coach": {
     "title": "Diagnostic Coach",
@@ -27,7 +46,7 @@
     "sendingButton": "Thinking...",
     "loadingLabel": "Coach is thinking...",
     "errorTitle": "Coach is temporarily unavailable",
-    "errorUnavailable": "The AI Coach could not respond right now. You can retry or complete the Goal summary manually on the right.",
+    "errorUnavailable": "The AI Coach could not respond right now. You can retry or complete the Goal summary manually in the summary card.",
     "errorForbidden": "An active Pro Subscription is required to use the AI Coach. Review your plan in Billing.",
     "errorInvalidInput": "Please check your message and try again.",
     "errorNetwork": "Connection interrupted while reaching the Coach. Your message was kept so you can retry or fill the summary manually.",

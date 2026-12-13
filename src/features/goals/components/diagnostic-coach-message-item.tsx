@@ -51,7 +51,7 @@ export function DiagnosticCoachMessageItem({
             align={isUser ? "end" : "start"}
           >
             <BubbleContent>
-              <span className="whitespace-pre-wrap">{content}</span>
+              <span className="whitespace-pre-wrap break-words">{content}</span>
             </BubbleContent>
           </Bubble>
         </MessageContent>

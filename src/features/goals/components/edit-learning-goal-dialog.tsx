@@ -55,6 +55,30 @@ interface EditLearningGoalDialogProps {
   studySchedule: StudyScheduleDTO | null;
 }
 
+function deriveEditGoalFeasibility(
+  targetDate: string,
+  schedule: StudyScheduleInput,
+  submitAttempted: boolean,
+) {
+  const effectiveZone = isValidIanaTimeZone(schedule.timezone)
+    ? schedule.timezone
+    : "UTC";
+  const weeklyMinutes = calculateWeeklyMinutes(schedule);
+  const feasibility = evaluateGoalFeasibility({
+    targetDate,
+    weeklyMinutes,
+    today: getLocalIsoDate(effectiveZone),
+  });
+  return {
+    effectiveZone,
+    weeklyMinutes,
+    feasibility,
+    showFeasibilityAlert:
+      !feasibility.isFeasible &&
+      (isValidIsoCalendarDate(targetDate) || submitAttempted),
+  };
+}
+
 /**
  * Modal dialog allowing active Pro subscribers to edit a Learning Goal's target date
  * and shared Monday–Sunday Study Schedule with live workload feasibility feedback.
@@ -83,18 +107,8 @@ export function EditLearningGoalDialog({
 
   const scheduleIdPrefix = `edit-goal-${goal.id}`;
   const targetDateInputId = `${scheduleIdPrefix}-target-date`;
-  const effectiveZone = isValidIanaTimeZone(schedule.timezone)
-    ? schedule.timezone
-    : "UTC";
-  const weeklyMinutes = calculateWeeklyMinutes(schedule);
-  const feasibility = evaluateGoalFeasibility({
-    targetDate,
-    weeklyMinutes,
-    today: getLocalIsoDate(effectiveZone),
-  });
-  const showFeasibilityAlert =
-    !feasibility.isFeasible &&
-    (isValidIsoCalendarDate(targetDate) || submitAttempted);
+  const { effectiveZone, weeklyMinutes, feasibility, showFeasibilityAlert } =
+    deriveEditGoalFeasibility(targetDate, schedule, submitAttempted);
 
   function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen && isSubmitting) return;
@@ -119,6 +133,20 @@ export function EditLearningGoalDialog({
           ? undefined
           : prev.weeklyMinutes,
     }));
+  }
+
+  function handleExtendDeadline() {
+    setTargetDate(addDaysToCalendarDate(targetDate, 28, effectiveZone));
+    setFieldErrors((prev) =>
+      prev.targetDate ? { ...prev, targetDate: undefined } : prev,
+    );
+  }
+
+  function handleApplyBalancedSchedule() {
+    setSchedule((prev) => applyBalancedWeekdaySchedule(prev, weeklyMinutes));
+    setFieldErrors((prev) =>
+      prev.weeklyMinutes ? { ...prev, weeklyMinutes: undefined } : prev,
+    );
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -175,10 +203,10 @@ export function EditLearningGoalDialog({
           </Button>
         }
       />
-      <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{tEdit("title")}</DialogTitle>
-          <DialogDescription>
+      <DialogContent className="w-[calc(100%-1.5rem)] max-h-[88dvh] overflow-y-auto overscroll-contain p-4 sm:max-w-2xl sm:p-6">
+        <DialogHeader className="pr-8">
+          <DialogTitle className="leading-snug">{tEdit("title")}</DialogTitle>
+          <DialogDescription className="break-words">
             {tEdit("description", { outcome: goal.outcome })}
           </DialogDescription>
         </DialogHeader>
@@ -231,36 +259,29 @@ export function EditLearningGoalDialog({
           {showFeasibilityAlert ? (
             <GoalFeasibilityAlert
               feasibility={feasibility}
-              onExtendDeadline={() => {
-                setTargetDate(
-                  addDaysToCalendarDate(targetDate, 28, effectiveZone),
-                );
-                setFieldErrors((prev) =>
-                  prev.targetDate ? { ...prev, targetDate: undefined } : prev,
-                );
-              }}
-              onApplyBalancedSchedule={() => {
-                setSchedule((prev) =>
-                  applyBalancedWeekdaySchedule(prev, weeklyMinutes),
-                );
-                setFieldErrors((prev) =>
-                  prev.weeklyMinutes
-                    ? { ...prev, weeklyMinutes: undefined }
-                    : prev,
-                );
-              }}
+              onExtendDeadline={handleExtendDeadline}
+              onApplyBalancedSchedule={handleApplyBalancedSchedule}
             />
           ) : null}
 
-          <DialogFooter>
+          <DialogFooter className="flex-col-reverse gap-2 sm:-mx-6 sm:-mb-6 sm:flex-row sm:px-6">
             <DialogClose
               render={
-                <Button type="button" variant="outline" disabled={isSubmitting}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full sm:w-auto"
+                  disabled={isSubmitting}
+                >
                   {tEdit("cancelButton")}
                 </Button>
               }
             />
-            <Button type="submit" disabled={isSubmitting}>
+            <Button
+              type="submit"
+              className="w-full sm:w-auto"
+              disabled={isSubmitting}
+            >
               {isSubmitting ? <Spinner data-icon="inline-start" /> : null}
               <span>
                 {isSubmitting ? tEdit("savingButton") : tEdit("saveButton")}

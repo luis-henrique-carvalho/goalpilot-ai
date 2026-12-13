@@ -87,7 +87,7 @@ const existingSchedule: StudyScheduleDTO = {
 };
 
 describe("GoalSubscriptionRequiredCard", () => {
-  it("renders a /billing CTA and a link back to /dashboard without duplicating description", () => {
+  it("renders a /billing CTA and a link back to /goals without duplicating description", () => {
     renderWithIntl(<GoalSubscriptionRequiredCard />);
 
     expect(screen.getByText("Pro Subscription required")).toBeTruthy();
@@ -97,8 +97,8 @@ describe("GoalSubscriptionRequiredCard", () => {
     const upgradeLink = screen.getByText("Upgrade in Billing").closest("a");
     expect(upgradeLink?.getAttribute("href")).toBe("/billing");
 
-    const backLink = screen.getByText("Back to dashboard").closest("a");
-    expect(backLink?.getAttribute("href")).toBe("/dashboard");
+    const backLink = screen.getByText("Back to goals").closest("a");
+    expect(backLink?.getAttribute("href")).toBe("/goals");
   });
 });
 
@@ -152,7 +152,7 @@ describe("GoalCreationWorkspace", () => {
     expect(targetDateInput.value).toBe(futureIsoDate(35));
   });
 
-  it("keeps baseline marked Pending when omitted, submits payload, and redirects to /dashboard", async () => {
+  it("keeps baseline marked Pending when omitted, submits payload, and redirects to /goals", async () => {
     const validFutureDate = futureIsoDate(90);
     mockCreateLearningGoalAction.mockResolvedValueOnce({
       ok: true,
@@ -229,7 +229,7 @@ describe("GoalCreationWorkspace", () => {
       type: "success",
       title: "Learning Goal saved.",
     });
-    expect(mockPush).toHaveBeenCalledWith("/dashboard");
+    expect(mockPush).toHaveBeenCalledWith("/goals");
     expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 
@@ -459,7 +459,7 @@ describe("GoalCreationWorkspace", () => {
       });
     });
 
-    expect(mockPush).toHaveBeenCalledWith("/dashboard");
+    expect(mockPush).toHaveBeenCalledWith("/goals");
   });
 
   it("gates ready-to-confirm badge and hint on required summary fields even when Coach returns readyToConfirm: true", async () => {
@@ -827,5 +827,78 @@ describe("GoalCreationWorkspace", () => {
       screen.getAllByText(enGoals.coach.readyToConfirmBadge).length,
     ).toBeGreaterThan(0);
     expect(screen.getByText(enGoals.coach.readyToConfirmHint)).toBeTruthy();
+  });
+
+  it("preserves the Coach conversation transcript when switching mobile tabs between Coach and Summary", async () => {
+    const validFutureDate = futureIsoDate(90);
+    const requestDiagnosticTurn = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      reply: "Awesome! I drafted your photography outcome in the summary.",
+      draftUpdates: {
+        outcome: "Build a 10-portrait natural light portfolio",
+        targetDate: validFutureDate,
+      },
+      readyToConfirm: false,
+      meta: {
+        provider: "openai",
+        model: "gpt-4o-mini",
+        durationMs: 100,
+      },
+    });
+
+    renderWithIntl(
+      <GoalCreationWorkspace
+        initialStudySchedule={existingSchedule}
+        requestDiagnosticTurn={requestDiagnosticTurn}
+      />,
+      "en",
+    );
+
+    const coachTab = screen.getByRole("tab", {
+      name: new RegExp(`^${enGoals.workspace.coachTab}$`),
+    });
+    const summaryTab = screen.getByRole("tab", {
+      name: new RegExp(enGoals.workspace.summaryTab),
+    });
+
+    expect(coachTab.getAttribute("aria-selected")).toBe("true");
+    expect(summaryTab.getAttribute("aria-selected")).toBe("false");
+    expect(screen.queryByText(enGoals.workspace.updatedBadge)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(enGoals.coach.inputLabel), {
+      target: { value: "I want to learn portrait photography" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: enGoals.coach.sendButton }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Awesome! I drafted your photography outcome in the summary.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(enGoals.workspace.updatedBadge)).toBeTruthy();
+
+    fireEvent.click(summaryTab);
+    expect(summaryTab.getAttribute("aria-selected")).toBe("true");
+    expect(coachTab.getAttribute("aria-selected")).toBe("false");
+    expect(
+      (
+        screen.getByLabelText(
+          enGoals.summary.outcomeLabel,
+        ) as HTMLTextAreaElement
+      ).value,
+    ).toBe("Build a 10-portrait natural light portfolio");
+
+    fireEvent.click(coachTab);
+    expect(coachTab.getAttribute("aria-selected")).toBe("true");
+    expect(
+      screen.getByText("I want to learn portrait photography"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Awesome! I drafted your photography outcome in the summary.",
+      ),
+    ).toBeTruthy();
   });
 });

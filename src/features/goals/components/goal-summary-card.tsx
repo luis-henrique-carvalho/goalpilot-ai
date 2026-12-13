@@ -75,24 +75,34 @@ export function GoalSummaryCard({
 
   return (
     <Card className={cn(isSummaryReady && "border-primary/40", className)}>
-      <CardHeader>
-        <CardTitle>{tSummary("title")}</CardTitle>
+      <CardHeader className="has-data-[slot=card-action]:grid-cols-1 sm:has-data-[slot=card-action]:grid-cols-[1fr_auto]">
+        <CardTitle className="min-w-0 break-words">
+          {tSummary("title")}
+        </CardTitle>
         {isSummaryReady ? (
-          <CardAction>
-            <Badge variant="secondary">
+          <CardAction className="order-last col-start-1 row-auto justify-self-start pt-1 sm:order-none sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end sm:pt-0">
+            <Badge
+              variant="secondary"
+              className="h-auto max-w-full whitespace-normal text-left"
+            >
               <CheckCircle2Icon data-icon="inline-start" aria-hidden="true" />
               <span>{tCoach("readyToConfirmBadge")}</span>
             </Badge>
           </CardAction>
         ) : hasCoachSynced ? (
-          <CardAction>
-            <Badge variant="outline">
+          <CardAction className="order-last col-start-1 row-auto justify-self-start pt-1 sm:order-none sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end sm:pt-0">
+            <Badge
+              variant="outline"
+              className="h-auto max-w-full whitespace-normal text-left"
+            >
               <SparklesIcon data-icon="inline-start" aria-hidden="true" />
               <span>{tCoach("draftSyncedHint")}</span>
             </Badge>
           </CardAction>
         ) : null}
-        <CardDescription>{tSummary("description")}</CardDescription>
+        <CardDescription className="min-w-0 break-words">
+          {tSummary("description")}
+        </CardDescription>
       </CardHeader>
       <Separator />
       <form onSubmit={onSubmit} noValidate>
@@ -127,7 +137,11 @@ export function GoalSummaryCard({
         </CardContent>
 
         <CardFooter className="mt-6 justify-end">
-          <Button type="submit" disabled={isSubmitting}>
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full sm:w-auto"
+          >
             {isSubmitting ? <Spinner data-icon="inline-start" /> : null}
             <span>
               {isSubmitting

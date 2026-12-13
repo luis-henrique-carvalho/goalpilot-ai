@@ -9,6 +9,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import {
   DiagnosticCoachPanel,
@@ -37,11 +39,13 @@ import {
   getLocalIsoDate,
   isValidIanaTimeZone,
   isValidIsoCalendarDate,
+  type CreateLearningGoalInput,
   type StudyScheduleDTO,
 } from "@/features/goals/goals.schemas";
 import { createLearningGoalAction } from "@/features/goals/server/goals.actions";
 import { useRouter } from "@/i18n/navigation";
 import { resolveAppLocale } from "@/i18n/routing";
+import { cn } from "@/lib/utils";
 
 const emptySubscribe = () => () => {};
 
@@ -153,25 +157,39 @@ function deriveWorkspaceState(
   };
 }
 
+async function submitLearningGoalDraft(
+  payload: CreateLearningGoalInput,
+  tErrors: (key: string) => string,
+): Promise<
+  { ok: true } | { ok: false; error: { message: string; isForbidden: boolean } }
+> {
+  try {
+    const result = await createLearningGoalAction(payload);
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: {
+          message: tErrors(result.errorCode),
+          isForbidden: result.errorCode === "FORBIDDEN",
+        },
+      };
+    }
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      error: { message: tErrors("GENERIC"), isForbidden: false },
+    };
+  }
+}
+
 export interface GoalCreationWorkspaceProps {
   initialStudySchedule: StudyScheduleDTO | null;
   coachPanel?: ReactNode;
   requestDiagnosticTurn?: DiagnosticTurnFetcher;
 }
 
-/**
- * Interactive Diagnostic Coach + live editable Learning Goal and Study Schedule workspace.
- */
-export function GoalCreationWorkspace({
-  initialStudySchedule,
-  coachPanel,
-  requestDiagnosticTurn,
-}: GoalCreationWorkspaceProps) {
-  const router = useRouter();
-  const locale = resolveAppLocale(useLocale());
-  const tErrors = useTranslations("Goals.errors");
-  const tToast = useTranslations("Goals.toast");
-
+function useGoalCreationDraft(initialStudySchedule: StudyScheduleDTO | null) {
   const browserTimezone = useSyncExternalStore(
     emptySubscribe,
     getBrowserTimezoneSnapshot,
@@ -183,11 +201,6 @@ export function GoalCreationWorkspace({
   const draftRef = useRef<GoalDraftValues>(draft);
   const [timezoneEdited, setTimezoneEdited] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<GoalFormErrors>({});
-  const [serverError, setServerError] = useState<{
-    message: string;
-    isForbidden: boolean;
-  } | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [hasCoachSynced, setHasCoachSynced] = useState(false);
   const [coachFeasibilityNote, setCoachFeasibilityNote] = useState<
@@ -198,15 +211,7 @@ export function GoalCreationWorkspace({
     draftRef.current = draft;
   }, [draft]);
 
-  const hasPrefilledSchedule = Boolean(initialStudySchedule);
-  const {
-    resolvedTimezone,
-    effectiveSchedule,
-    feasibility,
-    showFeasibilityAlert,
-    isSummaryReady,
-    diagnosticDraft,
-  } = deriveWorkspaceState(
+  const workspaceState = deriveWorkspaceState(
     draft,
     browserTimezone,
     timezoneEdited,
@@ -234,7 +239,7 @@ export function GoalCreationWorkspace({
       targetDate: addDaysToCalendarDate(
         prev.targetDate,
         28,
-        prev.studySchedule.timezone || resolvedTimezone || "UTC",
+        prev.studySchedule.timezone || workspaceState.resolvedTimezone || "UTC",
       ),
     }));
     clearFieldError("targetDate");
@@ -268,7 +273,7 @@ export function GoalCreationWorkspace({
   function handleScheduleChange(
     nextSchedule: GoalDraftValues["studySchedule"],
   ) {
-    if (nextSchedule.timezone !== resolvedTimezone) {
+    if (nextSchedule.timezone !== workspaceState.resolvedTimezone) {
       setTimezoneEdited(true);
       clearFieldError("timezone");
     }
@@ -299,6 +304,64 @@ export function GoalCreationWorkspace({
     );
   }
 
+  return {
+    draft,
+    fieldErrors,
+    setFieldErrors,
+    setSubmitAttempted,
+    hasCoachSynced,
+    coachFeasibilityNote,
+    ...workspaceState,
+    handleExtendDeadline,
+    handleApplyBalancedSchedule,
+    handleFieldChange,
+    handleScheduleChange,
+    handleCoachResult,
+  };
+}
+
+/**
+ * Interactive Diagnostic Coach + live editable Learning Goal and Study Schedule workspace.
+ */
+export function GoalCreationWorkspace({
+  initialStudySchedule,
+  coachPanel,
+  requestDiagnosticTurn,
+}: GoalCreationWorkspaceProps) {
+  const router = useRouter();
+  const locale = resolveAppLocale(useLocale());
+  const tErrors = useTranslations("Goals.errors");
+  const tToast = useTranslations("Goals.toast");
+  const tWorkspace = useTranslations("Goals.workspace");
+
+  const [serverError, setServerError] = useState<{
+    message: string;
+    isForbidden: boolean;
+  } | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mobileTab, setMobileTab] = useState<"coach" | "summary">("coach");
+
+  const {
+    draft,
+    fieldErrors,
+    setFieldErrors,
+    setSubmitAttempted,
+    hasCoachSynced,
+    coachFeasibilityNote,
+    effectiveSchedule,
+    feasibility,
+    showFeasibilityAlert,
+    isSummaryReady,
+    diagnosticDraft,
+    handleExtendDeadline,
+    handleApplyBalancedSchedule,
+    handleFieldChange,
+    handleScheduleChange,
+    handleCoachResult,
+  } = useGoalCreationDraft(initialStudySchedule);
+
+  const hasPrefilledSchedule = Boolean(initialStudySchedule);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitAttempted(true);
@@ -313,6 +376,7 @@ export function GoalCreationWorkspace({
     );
 
     if (validationErrors) {
+      setMobileTab("summary");
       setFieldErrors(validationErrors);
       focusFirstInvalidGoalField(validationErrors);
       return;
@@ -320,58 +384,87 @@ export function GoalCreationWorkspace({
 
     setFieldErrors({});
     setIsSubmitting(true);
-    try {
-      const result = await createLearningGoalAction(payload);
-      if (!result.ok) {
-        setServerError({
-          message: tErrors(result.errorCode),
-          isForbidden: result.errorCode === "FORBIDDEN",
-        });
-        return;
-      }
-      toast.add({ type: "success", title: tToast("created") });
-      router.push("/dashboard");
-      router.refresh();
-    } catch {
-      setServerError({ message: tErrors("GENERIC"), isForbidden: false });
-    } finally {
-      setIsSubmitting(false);
+    const outcome = await submitLearningGoalDraft(payload, tErrors);
+    setIsSubmitting(false);
+    if (!outcome.ok) {
+      setServerError(outcome.error);
+      return;
     }
+    toast.add({ type: "success", title: tToast("created") });
+    router.push("/goals");
+    router.refresh();
   }
 
-  return (
-    <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-      <div className="min-w-0 lg:col-span-5">
-        {coachPanel ?? (
-          <DiagnosticCoachPanel
-            locale={locale}
-            draft={diagnosticDraft}
-            feasibilityNote={coachFeasibilityNote}
-            readyToConfirm={isSummaryReady}
-            onCoachResult={handleCoachResult}
-            requestTurn={requestDiagnosticTurn}
-          />
-        )}
-      </div>
+  const showSummaryUpdatedBadge = hasCoachSynced || isSummaryReady;
 
-      <GoalSummaryCard
-        className="min-w-0 lg:col-span-7"
-        draft={draft}
-        effectiveSchedule={effectiveSchedule}
-        fieldErrors={fieldErrors}
-        serverError={serverError}
-        feasibility={feasibility}
-        showFeasibilityAlert={showFeasibilityAlert}
-        isSubmitting={isSubmitting}
-        hasCoachSynced={hasCoachSynced}
-        isSummaryReady={isSummaryReady}
-        hasPrefilledSchedule={hasPrefilledSchedule}
-        onFieldChange={handleFieldChange}
-        onScheduleChange={handleScheduleChange}
-        onExtendDeadline={handleExtendDeadline}
-        onApplyBalancedSchedule={handleApplyBalancedSchedule}
-        onSubmit={handleSubmit}
-      />
-    </div>
+  return (
+    <Tabs
+      value={mobileTab}
+      onValueChange={(nextValue) => {
+        if (nextValue === "coach" || nextValue === "summary") {
+          setMobileTab(nextValue);
+        }
+      }}
+      className="w-full gap-4 lg:gap-0"
+    >
+      <TabsList className="grid h-11 w-full grid-cols-2 lg:hidden">
+        <TabsTrigger value="coach" className="min-w-0 gap-1.5 px-2">
+          <span className="truncate">{tWorkspace("coachTab")}</span>
+        </TabsTrigger>
+        <TabsTrigger value="summary" className="min-w-0 gap-1.5 px-2">
+          <span className="truncate">{tWorkspace("summaryTab")}</span>
+          {showSummaryUpdatedBadge ? (
+            <Badge
+              variant={isSummaryReady ? "default" : "secondary"}
+              className="shrink-0"
+            >
+              {tWorkspace("updatedBadge")}
+            </Badge>
+          ) : null}
+        </TabsTrigger>
+      </TabsList>
+
+      <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        <div
+          className={cn(
+            "min-w-0 lg:col-span-5",
+            mobileTab === "coach" ? "block" : "hidden lg:block",
+          )}
+        >
+          {coachPanel ?? (
+            <DiagnosticCoachPanel
+              locale={locale}
+              draft={diagnosticDraft}
+              feasibilityNote={coachFeasibilityNote}
+              readyToConfirm={isSummaryReady}
+              onCoachResult={handleCoachResult}
+              requestTurn={requestDiagnosticTurn}
+            />
+          )}
+        </div>
+
+        <GoalSummaryCard
+          className={cn(
+            "min-w-0 lg:col-span-7",
+            mobileTab === "summary" ? "block" : "hidden lg:block",
+          )}
+          draft={draft}
+          effectiveSchedule={effectiveSchedule}
+          fieldErrors={fieldErrors}
+          serverError={serverError}
+          feasibility={feasibility}
+          showFeasibilityAlert={showFeasibilityAlert}
+          isSubmitting={isSubmitting}
+          hasCoachSynced={hasCoachSynced}
+          isSummaryReady={isSummaryReady}
+          hasPrefilledSchedule={hasPrefilledSchedule}
+          onFieldChange={handleFieldChange}
+          onScheduleChange={handleScheduleChange}
+          onExtendDeadline={handleExtendDeadline}
+          onApplyBalancedSchedule={handleApplyBalancedSchedule}
+          onSubmit={handleSubmit}
+        />
+      </div>
+    </Tabs>
   );
 }

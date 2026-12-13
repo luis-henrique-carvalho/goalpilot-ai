@@ -199,7 +199,7 @@ describe("goals.actions", () => {
     expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 
-  it("creates goal inside correlation context, revalidates dashboard and goals/new paths, and returns goal", async () => {
+  it("creates goal inside correlation context, revalidates dashboard, goals, and goals/new paths, and returns goal", async () => {
     mockGetCurrentSession.mockResolvedValueOnce({
       user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
     });
@@ -233,6 +233,7 @@ describe("goals.actions", () => {
       "/[locale]/dashboard",
       "page",
     );
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/[locale]/goals", "page");
     expect(mockRevalidatePath).toHaveBeenCalledWith(
       "/[locale]/goals/new",
       "page",
@@ -374,7 +375,7 @@ describe("goals.actions", () => {
       expect(mockRevalidatePath).not.toHaveBeenCalled();
     });
 
-    it("updates goal inside correlation context, revalidates dashboard and goals/new, and returns updated goal and studySchedule", async () => {
+    it("updates goal inside correlation context, revalidates dashboard, goals, and goals/new, and returns updated goal and studySchedule", async () => {
       mockGetCurrentSession.mockResolvedValueOnce({
         user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
       });
@@ -409,6 +410,10 @@ describe("goals.actions", () => {
       });
       expect(mockRevalidatePath).toHaveBeenCalledWith(
         "/[locale]/dashboard",
+        "page",
+      );
+      expect(mockRevalidatePath).toHaveBeenCalledWith(
+        "/[locale]/goals",
         "page",
       );
       expect(mockRevalidatePath).toHaveBeenCalledWith(
@@ -515,7 +520,7 @@ describe("goals.actions", () => {
       expect(mockRevalidatePath).not.toHaveBeenCalled();
     });
 
-    it("deletes goal inside correlation context, revalidates dashboard, and returns deletedGoalId", async () => {
+    it("deletes goal inside correlation context, revalidates dashboard and goals, and returns deletedGoalId", async () => {
       mockGetCurrentSession.mockResolvedValueOnce({
         user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
       });
@@ -545,6 +550,10 @@ describe("goals.actions", () => {
       });
       expect(mockRevalidatePath).toHaveBeenCalledWith(
         "/[locale]/dashboard",
+        "page",
+      );
+      expect(mockRevalidatePath).toHaveBeenCalledWith(
+        "/[locale]/goals",
         "page",
       );
     });

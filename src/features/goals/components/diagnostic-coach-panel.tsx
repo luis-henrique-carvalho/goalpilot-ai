@@ -170,20 +170,28 @@ export function DiagnosticCoachPanel({
 
   return (
     <Card className={cn("flex flex-col", className)}>
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <SparklesIcon className="size-4 text-primary" aria-hidden="true" />
-          <CardTitle>{t("title")}</CardTitle>
+      <CardHeader className="has-data-[slot=card-action]:grid-cols-1 sm:has-data-[slot=card-action]:grid-cols-[1fr_auto]">
+        <div className="flex min-w-0 items-center gap-2">
+          <SparklesIcon
+            className="size-4 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          <CardTitle className="min-w-0 break-words">{t("title")}</CardTitle>
         </div>
         {readyToConfirm ? (
-          <CardAction>
-            <Badge variant="secondary">
+          <CardAction className="order-last col-start-1 row-auto justify-self-start pt-1 sm:order-none sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end sm:pt-0">
+            <Badge
+              variant="secondary"
+              className="h-auto max-w-full whitespace-normal text-left"
+            >
               <CheckCircle2Icon data-icon="inline-start" aria-hidden="true" />
               <span>{t("readyToConfirmBadge")}</span>
             </Badge>
           </CardAction>
         ) : null}
-        <CardDescription>{t("subtitle")}</CardDescription>
+        <CardDescription className="min-w-0 break-words">
+          {t("subtitle")}
+        </CardDescription>
       </CardHeader>
 
       <Separator />

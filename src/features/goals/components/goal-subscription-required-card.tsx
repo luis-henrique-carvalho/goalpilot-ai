@@ -22,15 +22,20 @@ export function GoalSubscriptionRequiredCard() {
 
   return (
     <Card className="mx-auto w-full max-w-2xl border-primary/30">
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <LockIcon className="size-4 text-primary" aria-hidden="true" />
-          <CardTitle>{t("title")}</CardTitle>
+      <CardHeader className="has-data-[slot=card-action]:grid-cols-1 sm:has-data-[slot=card-action]:grid-cols-[1fr_auto]">
+        <div className="flex min-w-0 items-center gap-2">
+          <LockIcon
+            className="size-4 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          <CardTitle className="min-w-0 break-words">{t("title")}</CardTitle>
         </div>
-        <CardAction>
+        <CardAction className="order-last col-start-1 row-auto justify-self-start pt-1 sm:order-none sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end sm:pt-0">
           <Badge variant="secondary">{t("badge")}</Badge>
         </CardAction>
-        <CardDescription>{t("description")}</CardDescription>
+        <CardDescription className="min-w-0 break-words">
+          {t("description")}
+        </CardDescription>
       </CardHeader>
       <CardFooter className="flex flex-wrap gap-3">
         <Button render={<Link href="/billing" />} nativeButton={false}>
@@ -39,11 +44,11 @@ export function GoalSubscriptionRequiredCard() {
         </Button>
         <Button
           variant="outline"
-          render={<Link href="/dashboard" />}
+          render={<Link href="/goals" />}
           nativeButton={false}
         >
           <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
-          <span>{t("backToDashboard")}</span>
+          <span>{t("backToGoals")}</span>
         </Button>
       </CardFooter>
     </Card>
