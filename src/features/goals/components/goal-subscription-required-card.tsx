@@ -7,13 +7,11 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardAction,
-  CardContent,
   CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Typography } from "@/components/ui/typography";
 import { Link } from "@/i18n/navigation";
 
 /**
@@ -34,11 +32,6 @@ export function GoalSubscriptionRequiredCard() {
         </CardAction>
         <CardDescription>{t("description")}</CardDescription>
       </CardHeader>
-      <CardContent>
-        <Typography variant="muted" className="text-sm">
-          {t("description")}
-        </Typography>
-      </CardContent>
       <CardFooter className="flex flex-wrap gap-3">
         <Button render={<Link href="/billing" />} nativeButton={false}>
           <span>{t("upgradeCta")}</span>

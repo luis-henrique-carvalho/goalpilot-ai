@@ -103,7 +103,6 @@ export function GoalCreationWorkspace({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [hasCoachSynced, setHasCoachSynced] = useState(false);
-  const [coachReadyToConfirm, setCoachReadyToConfirm] = useState(false);
   const [coachFeasibilityNote, setCoachFeasibilityNote] = useState<
     string | null
   >(null);
@@ -125,9 +124,11 @@ export function GoalCreationWorkspace({
   const showFeasibilityAlert =
     !feasibility.isFeasible &&
     (isValidIsoCalendarDate(draft.targetDate) || submitAttempted);
-  const isSummaryReady =
-    coachReadyToConfirm ||
-    hasRequiredGoalSummaryFields(draft, weeklyMinutes, resolvedTimezone);
+  const isSummaryReady = hasRequiredGoalSummaryFields(
+    draft,
+    weeklyMinutes,
+    resolvedTimezone,
+  );
   const diagnosticDraft = buildDiagnosticDraftPayload(
     draft,
     weeklyMinutes,
@@ -191,7 +192,6 @@ export function GoalCreationWorkspace({
   function handleCoachResult(outcome: DiagnosticCoachTurnOutcome) {
     setDraft((prev) => mergeCoachDraftUpdates(prev, outcome.draftUpdates));
     setHasCoachSynced(true);
-    setCoachReadyToConfirm(outcome.readyToConfirm);
     setCoachFeasibilityNote(outcome.feasibilityNote?.trim() || null);
     setFieldErrors((prev) => ({
       ...prev,

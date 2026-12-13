@@ -217,4 +217,43 @@ describe("DiagnosticCoachPanel", () => {
     const billingLink = screen.getByText("Upgrade in Billing").closest("a");
     expect(billingLink?.getAttribute("href")).toBe("/billing");
   });
+
+  it("enforces maxLength=4000 on composer textarea and hides Retry on 400 INVALID_INPUT", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: false, errorCode: "INVALID_INPUT" }), {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderPanel(
+      <DiagnosticCoachPanel
+        locale="en"
+        draft={sampleDraft}
+        onCoachResult={vi.fn()}
+      />,
+      "en",
+    );
+
+    const textarea = screen.getByLabelText(
+      enGoals.coach.inputLabel,
+    ) as HTMLTextAreaElement;
+    expect(textarea.maxLength).toBe(4000);
+    expect(textarea.getAttribute("maxlength")).toBe("4000");
+
+    fireEvent.change(textarea, {
+      target: { value: "Help me refine my goal" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: enGoals.coach.sendButton }),
+    );
+
+    expect(
+      await screen.findByText(enGoals.coach.errorInvalidInput),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: enGoals.coach.retryButton }),
+    ).toBeNull();
+  });
 });

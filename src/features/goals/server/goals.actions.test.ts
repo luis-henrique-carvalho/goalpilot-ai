@@ -160,6 +160,45 @@ describe("goals.actions", () => {
     expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 
+  it("preserves INVALID_TARGET_DATE and ZERO_WEEKLY_MINUTES during createLearningGoalAction validation", async () => {
+    mockGetCurrentSession.mockResolvedValue({
+      user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+    });
+    mockHasActiveProSubscription.mockResolvedValue(true);
+
+    await expect(
+      createLearningGoalAction({
+        ...validInput,
+        targetDate: "2000-01-01",
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      errorCode: "INVALID_TARGET_DATE",
+    });
+
+    await expect(
+      createLearningGoalAction({
+        ...validInput,
+        studySchedule: {
+          timezone: "UTC",
+          mondayMinutes: 0,
+          tuesdayMinutes: 0,
+          wednesdayMinutes: 0,
+          thursdayMinutes: 0,
+          fridayMinutes: 0,
+          saturdayMinutes: 0,
+          sundayMinutes: 0,
+        },
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      errorCode: "ZERO_WEEKLY_MINUTES",
+    });
+
+    expect(mockCreateLearningGoalForUser).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
+  });
+
   it("creates goal inside correlation context, revalidates dashboard and goals/new paths, and returns goal", async () => {
     mockGetCurrentSession.mockResolvedValueOnce({
       user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
@@ -292,6 +331,45 @@ describe("goals.actions", () => {
         ok: false,
         errorCode: "INVALID_INPUT",
       });
+      expect(mockUpdateLearningGoalForUser).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+    });
+
+    it("preserves INVALID_TARGET_DATE and ZERO_WEEKLY_MINUTES during updateLearningGoalAction validation", async () => {
+      mockGetCurrentSession.mockResolvedValue({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValue(true);
+
+      await expect(
+        updateLearningGoalAction({
+          ...validUpdateInput,
+          targetDate: "2000-01-01",
+        }),
+      ).resolves.toEqual({
+        ok: false,
+        errorCode: "INVALID_TARGET_DATE",
+      });
+
+      await expect(
+        updateLearningGoalAction({
+          ...validUpdateInput,
+          studySchedule: {
+            timezone: "UTC",
+            mondayMinutes: 0,
+            tuesdayMinutes: 0,
+            wednesdayMinutes: 0,
+            thursdayMinutes: 0,
+            fridayMinutes: 0,
+            saturdayMinutes: 0,
+            sundayMinutes: 0,
+          },
+        }),
+      ).resolves.toEqual({
+        ok: false,
+        errorCode: "ZERO_WEEKLY_MINUTES",
+      });
+
       expect(mockUpdateLearningGoalForUser).not.toHaveBeenCalled();
       expect(mockRevalidatePath).not.toHaveBeenCalled();
     });

@@ -13,11 +13,12 @@ import {
 import {
   BASELINE_STATUSES,
   calculateWeeklyMinutes,
-  createLearningGoalInputSchema,
+  createLearningGoalInputSchemaForToday,
   deleteLearningGoalInputSchema,
   evaluateGoalFeasibility,
   getLocalIsoDate,
-  updateLearningGoalInputSchema,
+  resolveGoalValidationErrorCode,
+  updateLearningGoalInputSchemaForToday,
   type BaselineStatus,
   type CreateLearningGoalInput,
   type LearningAnalyticsEventType,
@@ -114,40 +115,40 @@ interface GoalMutationSchema<T> {
     | { success: true; data: T }
     | {
         success: false;
-        error: { issues: readonly { path: readonly PropertyKey[] }[] };
+        error: {
+          issues: readonly {
+            code?: string;
+            path: readonly PropertyKey[];
+            message?: string;
+          }[];
+        };
       };
 }
 
-function parseGoalMutationInput<
-  T extends { targetDate: string; studySchedule: StudyScheduleInput },
->(
+function parseGoalMutationInput<T>(
   schema: GoalMutationSchema<T>,
   input: unknown,
   invalidInputMessage: string,
-  today?: string,
 ): T {
   const parsed = schema.safeParse(input);
-  if (!parsed.success) {
-    const firstPath = parsed.error.issues[0]?.path[0];
-    if (firstPath === "targetDate") {
-      throw new GoalsError(
-        "INVALID_TARGET_DATE",
-        "Target date must be a valid future YYYY-MM-DD date",
-      );
-    }
-    throw new GoalsError("INVALID_INPUT", invalidInputMessage);
+  if (parsed.success) {
+    return parsed.data;
   }
 
-  const resolvedToday =
-    today ?? getLocalIsoDate(parsed.data.studySchedule.timezone);
-  if (parsed.data.targetDate <= resolvedToday) {
+  const errorCode = resolveGoalValidationErrorCode(parsed.error.issues);
+  if (errorCode === "INVALID_TARGET_DATE") {
     throw new GoalsError(
       "INVALID_TARGET_DATE",
-      "Target date must be in the future",
+      "Target date must be a valid future YYYY-MM-DD date",
     );
   }
-
-  return parsed.data;
+  if (errorCode === "ZERO_WEEKLY_MINUTES") {
+    throw new GoalsError(
+      "ZERO_WEEKLY_MINUTES",
+      "Weekly study minutes must be greater than 0",
+    );
+  }
+  throw new GoalsError("INVALID_INPUT", invalidInputMessage);
 }
 
 async function upsertStudyScheduleInTx(
@@ -272,10 +273,9 @@ export async function createLearningGoalForUser({
   today,
 }: CreateLearningGoalParams): Promise<LearningGoalDTO> {
   const data = parseGoalMutationInput(
-    createLearningGoalInputSchema,
+    createLearningGoalInputSchemaForToday(today),
     input,
     "Invalid learning goal input",
-    today,
   );
   const weeklyMinutes = calculateWeeklyMinutes(data.studySchedule);
   const resolvedToday = today ?? getLocalIsoDate(data.studySchedule.timezone);
@@ -284,13 +284,6 @@ export async function createLearningGoalForUser({
     weeklyMinutes,
     today: resolvedToday,
   });
-
-  if (feasibility.reasonCode === "ZERO_WEEKLY_MINUTES") {
-    throw new GoalsError(
-      "ZERO_WEEKLY_MINUTES",
-      "Weekly study minutes must be greater than 0",
-    );
-  }
 
   const baselinePending = data.baselineStatus === "pending";
 
@@ -346,10 +339,9 @@ export async function updateLearningGoalForUser({
   studySchedule: StudyScheduleDTO;
 }> {
   const data = parseGoalMutationInput(
-    updateLearningGoalInputSchema,
+    updateLearningGoalInputSchemaForToday(today),
     input,
     "Invalid learning goal update input",
-    today,
   );
   const weeklyMinutes = calculateWeeklyMinutes(data.studySchedule);
   const resolvedToday = today ?? getLocalIsoDate(data.studySchedule.timezone);
@@ -358,13 +350,6 @@ export async function updateLearningGoalForUser({
     weeklyMinutes,
     today: resolvedToday,
   });
-
-  if (feasibility.reasonCode === "ZERO_WEEKLY_MINUTES") {
-    throw new GoalsError(
-      "ZERO_WEEKLY_MINUTES",
-      "Weekly study minutes must be greater than 0",
-    );
-  }
 
   return withSpan(
     "goals.updateLearningGoal",

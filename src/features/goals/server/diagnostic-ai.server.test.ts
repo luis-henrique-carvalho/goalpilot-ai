@@ -1,3 +1,5 @@
+import { trace, type Span, type Tracer } from "@opentelemetry/api";
+import type * as AiModule from "ai";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
@@ -12,6 +14,15 @@ import {
 
 vi.mock("server-only", () => ({}));
 
+const mockGenerateText = vi.hoisted(() => vi.fn());
+vi.mock("ai", async () => {
+  const actual = await vi.importActual<typeof AiModule>("ai");
+  return {
+    ...actual,
+    generateText: (...args: unknown[]) => mockGenerateText(...args),
+  };
+});
+
 import {
   learningAnalyticsEvent,
   learningGoal,
@@ -22,6 +33,8 @@ import { AiConfigurationError } from "@/lib/ai/ai-models.server";
 import { logger } from "@/lib/observability/logger.server";
 import { createTestDb } from "@/test-utils/postgres-db";
 import {
+  DIAGNOSTIC_INFERENCE_TIMEOUT_MS,
+  estimateDiagnosticCostUsd,
   runDiagnosticCoachTurn,
   type DiagnosticInferenceInput,
   type DiagnosticInferenceRunner,
@@ -179,6 +192,7 @@ describe("diagnostic-ai.server (postgres-test)", () => {
       inputTokens: 210,
       outputTokens: 95,
       totalTokens: 305,
+      estimatedCostUsd: null,
       readyToConfirm: false,
       feasibilityReasonCode: "DEADLINE_TOO_SHORT",
     });
@@ -189,6 +203,7 @@ describe("diagnostic-ai.server (postgres-test)", () => {
         locale: "pt-BR",
         provider: "openai",
         model: "gpt-4o-mini",
+        estimatedCostUsd: null,
       }),
       expect.any(String),
     );
@@ -362,6 +377,174 @@ describe("diagnostic-ai.server (postgres-test)", () => {
         eventType: "ai_diagnostic_turn",
       }),
       "Failed to persist diagnostic analytics event",
+    );
+  });
+
+  it("aborts stalled default inference via abortSignal timeout and records ai_diagnostic_error", async () => {
+    expect(DIAGNOSTIC_INFERENCE_TIMEOUT_MS).toBe(25_000);
+    const userId = await seedUser("TimeoutUser");
+    const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
+
+    mockGenerateText.mockImplementationOnce(
+      async (options: { abortSignal?: AbortSignal }) => {
+        expect(options.abortSignal).toBeInstanceOf(AbortSignal);
+        const signal = options.abortSignal!;
+        return new Promise((_resolve, reject) => {
+          if (signal.aborted) {
+            reject(signal.reason);
+            return;
+          }
+          signal.addEventListener(
+            "abort",
+            () => {
+              reject(signal.reason);
+            },
+            { once: true },
+          );
+        });
+      },
+    );
+
+    await expect(
+      runDiagnosticCoachTurn(
+        {
+          userId,
+          locale: "en",
+          messages: [{ role: "user", content: "SECRET_TIMEOUT_PROSE" }],
+          draft: {},
+        },
+        {
+          db: ctx.db,
+          timeoutMs: 15,
+        },
+      ),
+    ).rejects.toThrow();
+
+    const events = await ctx.db
+      .select()
+      .from(learningAnalyticsEvent)
+      .where(eq(learningAnalyticsEvent.userId, userId));
+    expect(events).toHaveLength(1);
+    expect(events[0]?.eventType).toBe("ai_diagnostic_error");
+    expect(events[0]?.metadataJson).not.toContain("SECRET_TIMEOUT_PROSE");
+
+    const parsedMeta = JSON.parse(events[0]?.metadataJson ?? "{}") as Record<
+      string,
+      unknown
+    >;
+    expect(parsedMeta).toMatchObject({
+      locale: "en",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      errorType: "inference",
+      errorName: "TimeoutError",
+    });
+
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warnSpy.mock.calls[0]?.[0] ?? {})).not.toContain(
+      "SECRET_TIMEOUT_PROSE",
+    );
+  });
+
+  it("attaches ai.usage.* span attributes and records estimatedCostUsd when pricing is configured or unmapped", async () => {
+    expect(
+      estimateDiagnosticCostUsd("gpt-4o-mini", {
+        inputTokens: 1000,
+        outputTokens: 500,
+        totalTokens: 1500,
+      }),
+    ).toBeNull();
+
+    const setAttribute = vi.fn();
+    const fakeSpan = {
+      setAttribute,
+      setAttributes: vi.fn(),
+      addEvent: vi.fn(),
+      setStatus: vi.fn(),
+      updateName: vi.fn(),
+      end: vi.fn(),
+      isRecording: vi.fn(() => true),
+      recordException: vi.fn(),
+      spanContext: vi.fn(() => ({
+        traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
+        spanId: "00f067aa0ba902b7",
+        traceFlags: 1,
+      })),
+      addLink: vi.fn(),
+      addLinks: vi.fn(),
+    } as unknown as Span;
+
+    const tracerSpy = vi.spyOn(trace, "getTracer").mockReturnValue({
+      startActiveSpan: vi.fn(
+        async (
+          _name: string,
+          _opts: unknown,
+          cb: (span: Span) => Promise<unknown>,
+        ) => cb(fakeSpan),
+      ),
+    } as unknown as Tracer);
+
+    const userId = await seedUser("CostUser");
+    const infoSpy = vi.spyOn(logger, "info").mockImplementation(() => {});
+
+    await runDiagnosticCoachTurn(
+      {
+        userId,
+        locale: "en",
+        messages: [{ role: "user", content: "Learn Go" }],
+        draft: {},
+      },
+      {
+        db: ctx.db,
+        modelPricing: {
+          "gpt-4o-mini": {
+            inputPerMillionUsd: 0.15,
+            outputPerMillionUsd: 0.6,
+          },
+        },
+        runInference: async () => ({
+          output: {
+            reply: "Great! Let's build a small HTTP CLI.",
+            draftUpdates: { outcome: "Learn Go" },
+            readyToConfirm: false,
+          },
+          usage: {
+            inputTokens: 1_000,
+            outputTokens: 500,
+            totalTokens: 1_500,
+          },
+        }),
+      },
+    );
+
+    tracerSpy.mockRestore();
+
+    // (1000 / 1_000_000) * 0.15 + (500 / 1_000_000) * 0.6 = 0.00015 + 0.0003 = 0.00045
+    expect(setAttribute).toHaveBeenCalledWith("ai.usage.input_tokens", 1000);
+    expect(setAttribute).toHaveBeenCalledWith("ai.usage.output_tokens", 500);
+    expect(setAttribute).toHaveBeenCalledWith("ai.usage.total_tokens", 1500);
+    expect(setAttribute).toHaveBeenCalledWith(
+      "ai.usage.estimated_cost_usd",
+      0.00045,
+    );
+
+    const events = await ctx.db
+      .select()
+      .from(learningAnalyticsEvent)
+      .where(eq(learningAnalyticsEvent.userId, userId));
+    expect(events).toHaveLength(1);
+    const parsedMeta = JSON.parse(events[0]?.metadataJson ?? "{}") as Record<
+      string,
+      unknown
+    >;
+    expect(parsedMeta.estimatedCostUsd).toBe(0.00045);
+
+    expect(infoSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId,
+        estimatedCostUsd: 0.00045,
+      }),
+      expect.any(String),
     );
   });
 });

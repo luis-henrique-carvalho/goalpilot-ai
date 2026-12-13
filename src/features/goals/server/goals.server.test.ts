@@ -15,7 +15,6 @@ import {
   createLearningGoalForUser,
   deleteLearningGoalForUser,
   getStudyScheduleForUser,
-  GoalsError,
   listLearningGoalsForUser,
   recordLearningAnalyticsEvent,
   updateLearningGoalForUser,
@@ -177,7 +176,7 @@ describe("goals.server (postgres-test)", () => {
           },
         },
       }),
-    ).rejects.toThrowError(GoalsError);
+    ).rejects.toMatchObject({ code: "INVALID_TARGET_DATE" });
 
     expect(
       await ctx.db
@@ -543,5 +542,111 @@ describe("goals.server (postgres-test)", () => {
     expect(
       await getStudyScheduleForUser(attackerId, { db: ctx.db }),
     ).toBeNull();
+  });
+
+  it("respects injected today for historical dates in createLearningGoalForUser and updateLearningGoalForUser", async () => {
+    const userId = await seedUser("InjectedToday");
+
+    const created = await createLearningGoalForUser({
+      userId,
+      db: ctx.db,
+      today: "2020-01-01",
+      input: {
+        outcome: "Learn Go",
+        targetDate: "2020-06-01",
+        successCriterion: "Build a CLI",
+        firstChallenge: "Write a flag parser",
+        studySchedule: {
+          timezone: "UTC",
+          mondayMinutes: 60,
+          tuesdayMinutes: 60,
+          wednesdayMinutes: 0,
+          thursdayMinutes: 0,
+          fridayMinutes: 0,
+          saturdayMinutes: 0,
+          sundayMinutes: 0,
+        },
+      },
+    });
+    expect(created.targetDate).toBe("2020-06-01");
+
+    const updated = await updateLearningGoalForUser({
+      userId,
+      db: ctx.db,
+      today: "2020-01-01",
+      input: {
+        goalId: created.id,
+        targetDate: "2020-08-01",
+        studySchedule: {
+          timezone: "UTC",
+          mondayMinutes: 90,
+          tuesdayMinutes: 60,
+          wednesdayMinutes: 0,
+          thursdayMinutes: 0,
+          fridayMinutes: 0,
+          saturdayMinutes: 0,
+          sundayMinutes: 0,
+        },
+      },
+    });
+    expect(updated.goal.targetDate).toBe("2020-08-01");
+  });
+
+  it("rejects zero weekly minutes with ZERO_WEEKLY_MINUTES in createLearningGoalForUser and updateLearningGoalForUser", async () => {
+    const userId = await seedUser("ZeroMinutes");
+    const zeroSchedule = {
+      timezone: "UTC",
+      mondayMinutes: 0,
+      tuesdayMinutes: 0,
+      wednesdayMinutes: 0,
+      thursdayMinutes: 0,
+      fridayMinutes: 0,
+      saturdayMinutes: 0,
+      sundayMinutes: 0,
+    };
+
+    await expect(
+      createLearningGoalForUser({
+        userId,
+        db: ctx.db,
+        today: "2099-06-01",
+        input: {
+          outcome: "Learn Rust",
+          targetDate: "2099-09-01",
+          successCriterion: "Build a CLI",
+          firstChallenge: "Write hello world",
+          studySchedule: zeroSchedule,
+        },
+      }),
+    ).rejects.toMatchObject({ code: "ZERO_WEEKLY_MINUTES" });
+
+    const created = await createLearningGoalForUser({
+      userId,
+      db: ctx.db,
+      today: "2099-06-01",
+      input: {
+        outcome: "Learn Rust",
+        targetDate: "2099-09-01",
+        successCriterion: "Build a CLI",
+        firstChallenge: "Write hello world",
+        studySchedule: {
+          ...zeroSchedule,
+          mondayMinutes: 60,
+        },
+      },
+    });
+
+    await expect(
+      updateLearningGoalForUser({
+        userId,
+        db: ctx.db,
+        today: "2099-06-01",
+        input: {
+          goalId: created.id,
+          targetDate: "2099-10-01",
+          studySchedule: zeroSchedule,
+        },
+      }),
+    ).rejects.toMatchObject({ code: "ZERO_WEEKLY_MINUTES" });
   });
 });

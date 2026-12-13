@@ -52,8 +52,8 @@ export function DiagnosticCoachErrorAlert({
       <AlertTitle>{t("errorTitle")}</AlertTitle>
       <AlertDescription className="flex flex-col gap-3">
         <span>{t(descriptionKey)}</span>
-        <div className="flex flex-wrap items-center gap-2">
-          {errorCode === "FORBIDDEN" ? (
+        {errorCode === "FORBIDDEN" ? (
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="outline"
@@ -63,7 +63,9 @@ export function DiagnosticCoachErrorAlert({
               <span>{tGate("upgradeCta")}</span>
               <ArrowRightIcon data-icon="inline-end" aria-hidden="true" />
             </Button>
-          ) : (
+          </div>
+        ) : errorCode !== "INVALID_INPUT" ? (
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               size="sm"
@@ -74,8 +76,8 @@ export function DiagnosticCoachErrorAlert({
               <RefreshCwIcon data-icon="inline-start" aria-hidden="true" />
               <span>{t("retryButton")}</span>
             </Button>
-          )}
-        </div>
+          </div>
+        ) : null}
       </AlertDescription>
     </Alert>
   );

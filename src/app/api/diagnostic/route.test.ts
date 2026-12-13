@@ -248,5 +248,29 @@ describe("POST /api/diagnostic", () => {
       ok: false,
       errorCode: "AI_UNAVAILABLE",
     });
+
+    mockRunDiagnosticCoachTurn.mockRejectedValueOnce(
+      new DOMException(
+        "The operation was aborted due to timeout",
+        "TimeoutError",
+      ),
+    );
+
+    const timeoutErrResponse = await POST(
+      new Request("http://localhost:3000/api/diagnostic", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          messages: [{ role: "user", content: "Learn piano" }],
+          locale: "en",
+        }),
+      }),
+    );
+
+    expect(timeoutErrResponse.status).toBe(503);
+    expect(await timeoutErrResponse.json()).toEqual({
+      ok: false,
+      errorCode: "AI_UNAVAILABLE",
+    });
   });
 });

@@ -29,12 +29,15 @@ import type { AiProvider } from "@/lib/ai/ai.schemas";
 import { logger } from "@/lib/observability/logger.server";
 import { withSpan } from "@/lib/observability/tracer.server";
 
+export const DIAGNOSTIC_INFERENCE_TIMEOUT_MS = 25_000;
+
 export interface DiagnosticInferenceInput {
   provider: AiProvider;
   model: string;
   apiKey: string;
   instructions: string;
   messages: DiagnosticMessage[];
+  timeoutMs?: number;
 }
 
 export interface DiagnosticInferenceUsage {
@@ -59,10 +62,47 @@ export interface RunDiagnosticCoachTurnParams {
   locale: DiagnosticLocale;
 }
 
+export interface ModelTokenPricing {
+  inputPerMillionUsd: number;
+  outputPerMillionUsd: number;
+}
+
+const MODEL_PRICING_USD_PER_MILLION: Readonly<
+  Record<string, ModelTokenPricing>
+> = {};
+
+/**
+ * Estimates turn cost in USD from token counts when model pricing is mapped;
+ * returns `null` when pricing or token counts are unavailable.
+ */
+export function estimateDiagnosticCostUsd(
+  model: string,
+  usage?: DiagnosticInferenceUsage,
+  pricingTable: Readonly<
+    Record<string, ModelTokenPricing>
+  > = MODEL_PRICING_USD_PER_MILLION,
+): number | null {
+  const pricing = pricingTable[model];
+  if (
+    !pricing ||
+    typeof usage?.inputTokens !== "number" ||
+    typeof usage?.outputTokens !== "number"
+  ) {
+    return null;
+  }
+
+  const rawCost =
+    (usage.inputTokens / 1_000_000) * pricing.inputPerMillionUsd +
+    (usage.outputTokens / 1_000_000) * pricing.outputPerMillionUsd;
+  return Number(rawCost.toFixed(8));
+}
+
 export interface RunDiagnosticCoachTurnDeps {
   db?: typeof defaultDb;
   today?: string;
   runInference?: DiagnosticInferenceRunner;
+  timeoutMs?: number;
+  modelPricing?: Readonly<Record<string, ModelTokenPricing>>;
 }
 
 function createDiagnosticLanguageModel(
@@ -86,12 +126,14 @@ async function defaultRunDiagnosticInference({
   apiKey,
   instructions,
   messages,
+  timeoutMs = DIAGNOSTIC_INFERENCE_TIMEOUT_MS,
 }: DiagnosticInferenceInput): Promise<DiagnosticInferenceOutput> {
   const languageModel = createDiagnosticLanguageModel(provider, model, apiKey);
   const result = await generateText({
     model: languageModel,
     instructions,
     messages,
+    abortSignal: AbortSignal.timeout(timeoutMs),
     output: Output.object({ schema: diagnosticCoachModelOutputSchema }),
   });
 
@@ -223,6 +265,25 @@ function buildSuccessResult(params: {
   };
 }
 
+function recordSpanUsageAttributes(
+  setSpanAttribute: (key: string, value: string | number | boolean) => void,
+  usage: DiagnosticInferenceUsage | undefined,
+  estimatedCostUsd: number | null,
+): void {
+  if (typeof usage?.inputTokens === "number") {
+    setSpanAttribute("ai.usage.input_tokens", usage.inputTokens);
+  }
+  if (typeof usage?.outputTokens === "number") {
+    setSpanAttribute("ai.usage.output_tokens", usage.outputTokens);
+  }
+  if (typeof usage?.totalTokens === "number") {
+    setSpanAttribute("ai.usage.total_tokens", usage.totalTokens);
+  }
+  if (estimatedCostUsd !== null) {
+    setSpanAttribute("ai.usage.estimated_cost_usd", estimatedCostUsd);
+  }
+}
+
 async function recordTurnSuccessTelemetry(params: {
   userId: string;
   locale: DiagnosticLocale;
@@ -231,6 +292,7 @@ async function recordTurnSuccessTelemetry(params: {
   durationMs: number;
   messageCount: number;
   usage?: DiagnosticInferenceUsage;
+  estimatedCostUsd: number | null;
   readyToConfirm: boolean;
   feasibility?: GoalFeasibilityResult;
   db?: typeof defaultDb;
@@ -243,6 +305,7 @@ async function recordTurnSuccessTelemetry(params: {
     inputTokens: params.usage?.inputTokens ?? null,
     outputTokens: params.usage?.outputTokens ?? null,
     totalTokens: params.usage?.totalTokens ?? null,
+    estimatedCostUsd: params.estimatedCostUsd,
     readyToConfirm: params.readyToConfirm,
     feasibilityReasonCode: params.feasibility?.reasonCode ?? null,
   };
@@ -305,10 +368,70 @@ async function recordTurnErrorTelemetry(params: {
   });
 }
 
+async function finalizeDiagnosticTurn(params: {
+  request: RunDiagnosticCoachTurnParams;
+  resolvedToday: string;
+  provider: AiProvider;
+  model: string;
+  inferenceResult: DiagnosticInferenceOutput;
+  durationMs: number;
+  modelPricing?: Readonly<Record<string, ModelTokenPricing>>;
+  db?: typeof defaultDb;
+  setSpanAttribute: (key: string, value: string | number | boolean) => void;
+}): Promise<DiagnosticTurnResponse> {
+  const { request, inferenceResult, provider, model, durationMs } = params;
+  const feasibility = computeDraftFeasibility(
+    inferenceResult.output.draftUpdates.targetDate?.trim() ||
+      request.draft.targetDate,
+    request.draft.weeklyMinutes,
+    params.resolvedToday,
+  );
+  const estimatedCostUsd = estimateDiagnosticCostUsd(
+    model,
+    inferenceResult.usage,
+    params.modelPricing,
+  );
+
+  params.setSpanAttribute("goals.diagnostic.duration_ms", durationMs);
+  params.setSpanAttribute(
+    "goals.diagnostic.ready_to_confirm",
+    inferenceResult.output.readyToConfirm,
+  );
+  recordSpanUsageAttributes(
+    params.setSpanAttribute,
+    inferenceResult.usage,
+    estimatedCostUsd,
+  );
+
+  await recordTurnSuccessTelemetry({
+    userId: request.userId,
+    locale: request.locale,
+    provider,
+    model,
+    durationMs,
+    messageCount: request.messages.length,
+    usage: inferenceResult.usage,
+    estimatedCostUsd,
+    readyToConfirm: inferenceResult.output.readyToConfirm,
+    feasibility,
+    db: params.db,
+  });
+
+  return buildSuccessResult({
+    output: inferenceResult.output,
+    feasibility,
+    provider,
+    model,
+    durationMs,
+  });
+}
+
 async function executeDiagnosticTurn(params: {
   request: RunDiagnosticCoachTurnParams;
   resolvedToday: string;
   runInference: DiagnosticInferenceRunner;
+  timeoutMs?: number;
+  modelPricing?: Readonly<Record<string, ModelTokenPricing>>;
   db?: typeof defaultDb;
   startedAt: number;
   setSpanAttribute: (key: string, value: string | number | boolean) => void;
@@ -341,41 +464,21 @@ async function executeDiagnosticTurn(params: {
       apiKey: target.apiKey,
       instructions,
       messages: request.messages,
+      ...(params.timeoutMs !== undefined
+        ? { timeoutMs: params.timeoutMs }
+        : {}),
     });
 
-    const durationMs = Math.max(0, Date.now() - startedAt);
-    const feasibility = computeDraftFeasibility(
-      inferenceResult.output.draftUpdates.targetDate?.trim() ||
-        request.draft.targetDate,
-      request.draft.weeklyMinutes,
+    return await finalizeDiagnosticTurn({
+      request,
       resolvedToday,
-    );
-
-    params.setSpanAttribute("goals.diagnostic.duration_ms", durationMs);
-    params.setSpanAttribute(
-      "goals.diagnostic.ready_to_confirm",
-      inferenceResult.output.readyToConfirm,
-    );
-
-    await recordTurnSuccessTelemetry({
-      userId: request.userId,
-      locale: request.locale,
       provider,
       model,
-      durationMs,
-      messageCount: request.messages.length,
-      usage: inferenceResult.usage,
-      readyToConfirm: inferenceResult.output.readyToConfirm,
-      feasibility,
+      inferenceResult,
+      durationMs: Math.max(0, Date.now() - startedAt),
+      modelPricing: params.modelPricing,
       db,
-    });
-
-    return buildSuccessResult({
-      output: inferenceResult.output,
-      feasibility,
-      provider,
-      model,
-      durationMs,
+      setSpanAttribute: params.setSpanAttribute,
     });
   } catch (error) {
     await recordTurnErrorTelemetry({
@@ -416,6 +519,8 @@ export async function runDiagnosticCoachTurn(
         request: params,
         resolvedToday,
         runInference,
+        timeoutMs: deps.timeoutMs,
+        modelPricing: deps.modelPricing,
         db: deps.db,
         startedAt,
         setSpanAttribute: (key, value) => span.setAttribute(key, value),

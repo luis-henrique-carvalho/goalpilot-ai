@@ -4,6 +4,12 @@ import {
   type DiagnosticTurnResponse,
 } from "@/features/goals/goals.schemas";
 
+export const DIAGNOSTIC_TURN_TIMEOUT_MS = 30_000;
+
+export interface DiagnosticTurnRequestOptions {
+  timeoutMs?: number;
+}
+
 export type DiagnosticCoachErrorCode =
   "AI_UNAVAILABLE" | "FORBIDDEN" | "UNAUTHORIZED" | "INVALID_INPUT" | "NETWORK";
 
@@ -62,13 +68,16 @@ function resolveResponseErrorCode(
  */
 export async function defaultRequestDiagnosticTurn(
   payload: DiagnosticTurnRequest,
+  options?: DiagnosticTurnRequestOptions,
 ): Promise<DiagnosticTurnResponse> {
+  const timeoutMs = options?.timeoutMs ?? DIAGNOSTIC_TURN_TIMEOUT_MS;
   let response: Response;
   try {
     response = await fetch("/api/diagnostic", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new DiagnosticCoachRequestError("NETWORK");
@@ -77,7 +86,14 @@ export async function defaultRequestDiagnosticTurn(
   let body: unknown = null;
   try {
     body = await response.json();
-  } catch {
+  } catch (error) {
+    if (
+      response.ok &&
+      error instanceof Error &&
+      (error.name === "AbortError" || error.name === "TimeoutError")
+    ) {
+      throw new DiagnosticCoachRequestError("NETWORK");
+    }
     body = null;
   }
 

@@ -5,6 +5,7 @@ import { hasActiveProSubscription } from "@/features/billing/server/billing-quer
 import {
   createLearningGoalInputSchema,
   deleteLearningGoalInputSchema,
+  resolveGoalValidationErrorCode,
   updateLearningGoalInputSchema,
   type CreateLearningGoalInput,
   type DeleteLearningGoalInput,
@@ -86,7 +87,10 @@ export async function createLearningGoalAction(
 
   const parsed = createLearningGoalInputSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, errorCode: "INVALID_INPUT" };
+    return {
+      ok: false,
+      errorCode: resolveGoalValidationErrorCode(parsed.error.issues),
+    };
   }
 
   return runServerActionWithCorrelation(
@@ -126,7 +130,10 @@ export async function updateLearningGoalAction(
 
   const parsed = updateLearningGoalInputSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, errorCode: "INVALID_INPUT" };
+    return {
+      ok: false,
+      errorCode: resolveGoalValidationErrorCode(parsed.error.issues),
+    };
   }
 
   return runServerActionWithCorrelation(

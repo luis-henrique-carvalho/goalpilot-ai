@@ -86,10 +86,13 @@ const existingSchedule: StudyScheduleDTO = {
 };
 
 describe("GoalSubscriptionRequiredCard", () => {
-  it("renders a /billing CTA and a link back to /dashboard", () => {
+  it("renders a /billing CTA and a link back to /dashboard without duplicating description", () => {
     renderWithIntl(<GoalSubscriptionRequiredCard />);
 
     expect(screen.getByText("Pro Subscription required")).toBeTruthy();
+    expect(
+      screen.getAllByText(enGoals.subscriptionGate.description),
+    ).toHaveLength(1);
     const upgradeLink = screen.getByText("Upgrade in Billing").closest("a");
     expect(upgradeLink?.getAttribute("href")).toBe("/billing");
 
@@ -456,5 +459,98 @@ describe("GoalCreationWorkspace", () => {
     });
 
     expect(mockPush).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("gates ready-to-confirm badge and hint on required summary fields even when Coach returns readyToConfirm: true", async () => {
+    const validFutureDate = futureIsoDate(90);
+    const requestDiagnosticTurn = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        reply: "Tell me your first Challenge when ready.",
+        draftUpdates: {
+          outcome: "Build a 10-portrait photography portfolio",
+          targetDate: validFutureDate,
+          successCriterion: "10 portraits evaluated by rubric",
+        },
+        readyToConfirm: true,
+        meta: {
+          provider: "openai",
+          model: "gpt-4o-mini",
+          durationMs: 110,
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        reply: "Everything is populated now.",
+        draftUpdates: {
+          firstChallenge: "Take 1 portrait in natural window light",
+        },
+        readyToConfirm: true,
+        meta: {
+          provider: "openai",
+          model: "gpt-4o-mini",
+          durationMs: 90,
+        },
+      });
+
+    renderWithIntl(
+      <GoalCreationWorkspace
+        initialStudySchedule={existingSchedule}
+        requestDiagnosticTurn={requestDiagnosticTurn}
+      />,
+      "en",
+    );
+
+    const coachInput = screen.getByLabelText(enGoals.coach.inputLabel);
+    fireEvent.change(coachInput, {
+      target: { value: "I want a photography portfolio" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: enGoals.coach.sendButton }),
+    );
+
+    expect(
+      await screen.findByText("Tell me your first Challenge when ready."),
+    ).toBeTruthy();
+    expect(screen.queryByText(enGoals.coach.readyToConfirmBadge)).toBeNull();
+    expect(screen.queryByText(enGoals.coach.readyToConfirmHint)).toBeNull();
+
+    fireEvent.change(coachInput, {
+      target: { value: "My first step is taking 1 portrait" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: enGoals.coach.sendButton }),
+    );
+
+    expect(
+      await screen.findByText("Everything is populated now."),
+    ).toBeTruthy();
+    expect(
+      screen.getAllByText(enGoals.coach.readyToConfirmBadge).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText(enGoals.coach.readyToConfirmHint)).toBeTruthy();
+
+    // Clearing a required field removes the ready-to-confirm badge and hint immediately.
+    const outcomeInput = screen.getByLabelText(
+      enGoals.summary.outcomeLabel,
+    ) as HTMLTextAreaElement;
+    fireEvent.change(outcomeInput, { target: { value: "" } });
+    expect(screen.queryByText(enGoals.coach.readyToConfirmBadge)).toBeNull();
+    expect(screen.queryByText(enGoals.coach.readyToConfirmHint)).toBeNull();
+
+    // Restoring outcome brings it back, and zeroing weekly minutes removes it again.
+    fireEvent.change(outcomeInput, {
+      target: { value: "Build a 10-portrait photography portfolio" },
+    });
+    expect(
+      screen.getAllByText(enGoals.coach.readyToConfirmBadge).length,
+    ).toBeGreaterThan(0);
+
+    for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri"]) {
+      fireEvent.change(screen.getByLabelText(day), { target: { value: "0" } });
+    }
+    expect(screen.queryByText(enGoals.coach.readyToConfirmBadge)).toBeNull();
+    expect(screen.queryByText(enGoals.coach.readyToConfirmHint)).toBeNull();
   });
 });

@@ -65,6 +65,7 @@ export function DiagnosticCoachComposer({
               id="diagnostic-coach-input"
               name="diagnosticMessage"
               rows={2}
+              maxLength={4000}
               value={value}
               placeholder={t("inputPlaceholder")}
               disabled={isLoading}

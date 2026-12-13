@@ -103,6 +103,12 @@ export function calculateWeeklyMinutes(schedule: DailyMinutesFields): number {
   );
 }
 
+export const ZERO_WEEKLY_MINUTES_MESSAGE =
+  "Weekly study minutes must be greater than 0";
+
+export type GoalValidationErrorCode =
+  "INVALID_INPUT" | "INVALID_TARGET_DATE" | "ZERO_WEEKLY_MINUTES";
+
 const dailyMinutesSchema = z.number().int().min(0).max(MAX_DAILY_MINUTES);
 
 export const studyScheduleInputSchema = z
@@ -121,7 +127,7 @@ export const studyScheduleInputSchema = z
     sundayMinutes: dailyMinutesSchema,
   })
   .refine((data) => calculateWeeklyMinutes(data) > 0, {
-    message: "Weekly study minutes must be greater than 0",
+    message: ZERO_WEEKLY_MINUTES_MESSAGE,
     path: ["mondayMinutes"],
   });
 
@@ -146,8 +152,9 @@ function validateTargetDateInTimezone(
   targetDate: string,
   timezone: string,
   ctx: z.RefinementCtx,
+  todayOverride?: string,
 ): void {
-  const today = getLocalIsoDate(timezone);
+  const today = todayOverride ?? getLocalIsoDate(timezone);
   if (isValidIsoCalendarDate(targetDate) && targetDate <= today) {
     ctx.addIssue({
       code: "custom",
@@ -157,61 +164,92 @@ function validateTargetDateInTimezone(
   }
 }
 
-export const createLearningGoalInputSchema = z
-  .object({
-    outcome: z.string().trim().min(1, "Outcome is required").max(500),
-    targetDate: targetDateSchema,
-    currentLevel: z.string().trim().max(300).optional().nullable(),
-    successCriterion: z
-      .string()
-      .trim()
-      .min(1, "Success criterion is required")
-      .max(500),
-    targetValue: z.string().trim().max(200).optional().nullable(),
-    baselineValue: z.string().trim().max(200).optional().nullable(),
-    baselineStatus: z.enum(BASELINE_STATUSES).optional(),
-    firstChallenge: z
-      .string()
-      .trim()
-      .min(1, "First challenge is required")
-      .max(500),
-    studySchedule: studyScheduleInputSchema,
-  })
-  .superRefine((data, ctx) => {
-    validateTargetDateInTimezone(
-      data.targetDate,
-      data.studySchedule.timezone,
-      ctx,
-    );
+export function resolveGoalValidationErrorCode(
+  issues: readonly {
+    code?: string;
+    path: readonly PropertyKey[];
+    message?: string;
+  }[],
+): GoalValidationErrorCode {
+  const firstIssue = issues[0];
+  if (!firstIssue) {
+    return "INVALID_INPUT";
+  }
+  if (firstIssue.path[0] === "targetDate") {
+    return "INVALID_TARGET_DATE";
+  }
+  if (
+    firstIssue.path[0] === "studySchedule" &&
+    firstIssue.code === "custom" &&
+    firstIssue.message === ZERO_WEEKLY_MINUTES_MESSAGE
+  ) {
+    return "ZERO_WEEKLY_MINUTES";
+  }
+  return "INVALID_INPUT";
+}
 
-    const normalizedBaseline = normalizeOptionalText(data.baselineValue);
-    if (data.baselineStatus === "recorded" && !normalizedBaseline) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["baselineValue"],
-        message: "Baseline value is required when baseline status is recorded",
-      });
-    }
-  })
-  .transform((data) => {
-    const rawBaselineValue = normalizeOptionalText(data.baselineValue);
-    const baselineStatus: BaselineStatus =
-      data.baselineStatus ?? (rawBaselineValue ? "recorded" : "pending");
-    const baselineValue =
-      baselineStatus === "pending" ? null : rawBaselineValue;
+export function createLearningGoalInputSchemaForToday(today?: string) {
+  return z
+    .object({
+      outcome: z.string().trim().min(1, "Outcome is required").max(500),
+      targetDate: targetDateSchema,
+      currentLevel: z.string().trim().max(300).optional().nullable(),
+      successCriterion: z
+        .string()
+        .trim()
+        .min(1, "Success criterion is required")
+        .max(500),
+      targetValue: z.string().trim().max(200).optional().nullable(),
+      baselineValue: z.string().trim().max(200).optional().nullable(),
+      baselineStatus: z.enum(BASELINE_STATUSES).optional(),
+      firstChallenge: z
+        .string()
+        .trim()
+        .min(1, "First challenge is required")
+        .max(500),
+      studySchedule: studyScheduleInputSchema,
+    })
+    .superRefine((data, ctx) => {
+      validateTargetDateInTimezone(
+        data.targetDate,
+        data.studySchedule.timezone,
+        ctx,
+        today,
+      );
 
-    return {
-      outcome: data.outcome,
-      targetDate: data.targetDate,
-      currentLevel: normalizeOptionalText(data.currentLevel),
-      successCriterion: data.successCriterion,
-      targetValue: normalizeOptionalText(data.targetValue),
-      baselineValue,
-      baselineStatus,
-      firstChallenge: data.firstChallenge,
-      studySchedule: data.studySchedule,
-    };
-  });
+      const normalizedBaseline = normalizeOptionalText(data.baselineValue);
+      if (data.baselineStatus === "recorded" && !normalizedBaseline) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["baselineValue"],
+          message:
+            "Baseline value is required when baseline status is recorded",
+        });
+      }
+    })
+    .transform((data) => {
+      const rawBaselineValue = normalizeOptionalText(data.baselineValue);
+      const baselineStatus: BaselineStatus =
+        data.baselineStatus ?? (rawBaselineValue ? "recorded" : "pending");
+      const baselineValue =
+        baselineStatus === "pending" ? null : rawBaselineValue;
+
+      return {
+        outcome: data.outcome,
+        targetDate: data.targetDate,
+        currentLevel: normalizeOptionalText(data.currentLevel),
+        successCriterion: data.successCriterion,
+        targetValue: normalizeOptionalText(data.targetValue),
+        baselineValue,
+        baselineStatus,
+        firstChallenge: data.firstChallenge,
+        studySchedule: data.studySchedule,
+      };
+    });
+}
+
+export const createLearningGoalInputSchema =
+  createLearningGoalInputSchemaForToday();
 
 export type CreateLearningGoalInput = z.input<
   typeof createLearningGoalInputSchema
@@ -220,19 +258,25 @@ export type ParsedLearningGoalInput = z.output<
   typeof createLearningGoalInputSchema
 >;
 
-export const updateLearningGoalInputSchema = z
-  .object({
-    goalId: z.string().trim().min(1, "Goal ID is required"),
-    targetDate: targetDateSchema,
-    studySchedule: studyScheduleInputSchema,
-  })
-  .superRefine((data, ctx) => {
-    validateTargetDateInTimezone(
-      data.targetDate,
-      data.studySchedule.timezone,
-      ctx,
-    );
-  });
+export function updateLearningGoalInputSchemaForToday(today?: string) {
+  return z
+    .object({
+      goalId: z.string().trim().min(1, "Goal ID is required"),
+      targetDate: targetDateSchema,
+      studySchedule: studyScheduleInputSchema,
+    })
+    .superRefine((data, ctx) => {
+      validateTargetDateInTimezone(
+        data.targetDate,
+        data.studySchedule.timezone,
+        ctx,
+        today,
+      );
+    });
+}
+
+export const updateLearningGoalInputSchema =
+  updateLearningGoalInputSchemaForToday();
 
 export type UpdateLearningGoalInput = z.input<
   typeof updateLearningGoalInputSchema
