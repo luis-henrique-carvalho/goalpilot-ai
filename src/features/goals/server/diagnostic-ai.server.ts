@@ -6,10 +6,12 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, Output, type LanguageModel } from "ai";
 import type { db as defaultDb } from "@/db";
 import {
-  diagnosticCoachModelOutputSchema,
+  diagnosticCoachRawModelOutputSchema,
   evaluateGoalFeasibility,
   getLocalIsoDate,
+  isValidIanaTimeZone,
   isValidIsoCalendarDate,
+  normalizeCoachModelOutput,
   resolveEffectiveDiagnosticWeeklyMinutes,
   type DiagnosticCoachModelOutput,
   type DiagnosticDraft,
@@ -135,11 +137,11 @@ async function defaultRunDiagnosticInference({
     instructions,
     messages,
     abortSignal: AbortSignal.timeout(timeoutMs),
-    output: Output.object({ schema: diagnosticCoachModelOutputSchema }),
+    output: Output.object({ schema: diagnosticCoachRawModelOutputSchema }),
   });
 
   return {
-    output: result.output,
+    output: normalizeCoachModelOutput(result.output),
     usage: {
       inputTokens: result.usage.inputTokens,
       outputTokens: result.usage.outputTokens,
@@ -189,7 +191,8 @@ function buildDiagnosticCoachInstructions(params: {
     baselineValue: params.draft.baselineValue ?? null,
     baselineStatus: params.draft.baselineStatus ?? null,
     firstChallenge: params.draft.firstChallenge ?? null,
-    weeklyMinutes: params.draft.weeklyMinutes ?? null,
+    weeklyMinutes:
+      resolveEffectiveDiagnosticWeeklyMinutes(params.draft) ?? null,
     timezone: params.draft.timezone ?? null,
     ...(params.draft.studySchedule
       ? { studySchedule: params.draft.studySchedule }
@@ -381,15 +384,38 @@ function hasMergedText(
   return Boolean(merged && merged.length > 0);
 }
 
+function resolveExplicitDiagnosticTimezone(
+  draft: DiagnosticDraft,
+  draftUpdates?: DiagnosticCoachModelOutput["draftUpdates"],
+): string | null {
+  const candidates = [
+    draftUpdates?.studySchedule?.timezone,
+    draft.studySchedule?.timezone,
+    draft.timezone,
+  ];
+
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && isValidIanaTimeZone(candidate)) {
+      return candidate.trim();
+    }
+  }
+
+  return null;
+}
+
 function isDiagnosticReadyToConfirm(params: {
   modelReadyToConfirm: boolean;
   draft: DiagnosticDraft;
   draftUpdates: DiagnosticCoachModelOutput["draftUpdates"];
   effectiveWeeklyMinutes: number | undefined;
+  effectiveTimezone: string | null;
+  effectiveToday: string;
 }): boolean {
   if (
     !params.modelReadyToConfirm ||
-    (params.effectiveWeeklyMinutes ?? 0) <= 0
+    (params.effectiveWeeklyMinutes ?? 0) <= 0 ||
+    !params.effectiveTimezone ||
+    !isValidIanaTimeZone(params.effectiveTimezone)
   ) {
     return false;
   }
@@ -402,6 +428,7 @@ function isDiagnosticReadyToConfirm(params: {
   return (
     hasMergedText(params.draft.outcome, params.draftUpdates.outcome) &&
     isValidIsoCalendarDate(mergedTargetDate) &&
+    mergedTargetDate > params.effectiveToday &&
     hasMergedText(
       params.draft.successCriterion,
       params.draftUpdates.successCriterion,
@@ -415,7 +442,7 @@ function isDiagnosticReadyToConfirm(params: {
 
 async function finalizeDiagnosticTurn(params: {
   request: RunDiagnosticCoachTurnParams;
-  resolvedToday: string;
+  todayOverride?: string;
   provider: AiProvider;
   model: string;
   inferenceResult: DiagnosticInferenceOutput;
@@ -425,6 +452,13 @@ async function finalizeDiagnosticTurn(params: {
   setSpanAttribute: (key: string, value: string | number | boolean) => void;
 }): Promise<DiagnosticTurnResponse> {
   const { request, inferenceResult, provider, model, durationMs } = params;
+  const explicitTimezone = resolveExplicitDiagnosticTimezone(
+    request.draft,
+    inferenceResult.output.draftUpdates,
+  );
+  const effectiveTimezone = explicitTimezone ?? "UTC";
+  const effectiveToday =
+    params.todayOverride ?? getLocalIsoDate(effectiveTimezone);
   const effectiveWeeklyMinutes = resolveEffectiveDiagnosticWeeklyMinutes(
     request.draft,
     inferenceResult.output.draftUpdates,
@@ -433,13 +467,15 @@ async function finalizeDiagnosticTurn(params: {
     inferenceResult.output.draftUpdates.targetDate?.trim() ||
       request.draft.targetDate,
     effectiveWeeklyMinutes,
-    params.resolvedToday,
+    effectiveToday,
   );
   const readyToConfirm = isDiagnosticReadyToConfirm({
     modelReadyToConfirm: inferenceResult.output.readyToConfirm,
     draft: request.draft,
     draftUpdates: inferenceResult.output.draftUpdates,
     effectiveWeeklyMinutes,
+    effectiveTimezone: explicitTimezone,
+    effectiveToday,
   });
   const estimatedCostUsd = estimateDiagnosticCostUsd(
     model,
@@ -483,7 +519,7 @@ async function finalizeDiagnosticTurn(params: {
 
 async function executeDiagnosticTurn(params: {
   request: RunDiagnosticCoachTurnParams;
-  resolvedToday: string;
+  todayOverride?: string;
   runInference: DiagnosticInferenceRunner;
   timeoutMs?: number;
   modelPricing?: Readonly<Record<string, ModelTokenPricing>>;
@@ -491,7 +527,7 @@ async function executeDiagnosticTurn(params: {
   startedAt: number;
   setSpanAttribute: (key: string, value: string | number | boolean) => void;
 }): Promise<DiagnosticTurnResponse> {
-  const { request, resolvedToday, runInference, db, startedAt } = params;
+  const { request, todayOverride, runInference, db, startedAt } = params;
   let provider: AiProvider | undefined;
   let model: string | undefined;
 
@@ -502,14 +538,18 @@ async function executeDiagnosticTurn(params: {
     params.setSpanAttribute("ai.provider", provider);
     params.setSpanAttribute("ai.model", model);
 
+    const initialTimezone =
+      resolveExplicitDiagnosticTimezone(request.draft) ?? "UTC";
+    const initialToday = todayOverride ?? getLocalIsoDate(initialTimezone);
+
     const instructions = buildDiagnosticCoachInstructions({
       locale: request.locale,
       draft: request.draft,
-      today: resolvedToday,
+      today: initialToday,
       currentFeasibility: computeDraftFeasibility(
         request.draft.targetDate,
         resolveEffectiveDiagnosticWeeklyMinutes(request.draft),
-        resolvedToday,
+        initialToday,
       ),
     });
 
@@ -526,7 +566,7 @@ async function executeDiagnosticTurn(params: {
 
     return await finalizeDiagnosticTurn({
       request,
-      resolvedToday,
+      todayOverride,
       provider,
       model,
       inferenceResult,
@@ -558,8 +598,6 @@ export async function runDiagnosticCoachTurn(
   deps: RunDiagnosticCoachTurnDeps = {},
 ): Promise<DiagnosticTurnResponse> {
   const startedAt = Date.now();
-  const resolvedToday =
-    deps.today ?? getLocalIsoDate(params.draft.timezone ?? "UTC");
   const runInference = deps.runInference ?? defaultRunDiagnosticInference;
 
   return withSpan(
@@ -572,7 +610,7 @@ export async function runDiagnosticCoachTurn(
     (span) =>
       executeDiagnosticTurn({
         request: params,
-        resolvedToday,
+        todayOverride: deps.today,
         runInference,
         timeoutMs: deps.timeoutMs,
         modelPricing: deps.modelPricing,

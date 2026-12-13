@@ -535,6 +535,123 @@ export type DiagnosticCoachModelOutput = z.infer<
   typeof diagnosticCoachModelOutputSchema
 >;
 
+const diagnosticRawStudyScheduleUpdatesSchema = z.object({
+  mondayMinutes: z.number().nullable(),
+  tuesdayMinutes: z.number().nullable(),
+  wednesdayMinutes: z.number().nullable(),
+  thursdayMinutes: z.number().nullable(),
+  fridayMinutes: z.number().nullable(),
+  saturdayMinutes: z.number().nullable(),
+  sundayMinutes: z.number().nullable(),
+  timezone: z.string().nullable(),
+});
+
+const diagnosticCoachRawDraftUpdatesSchema = z.object({
+  outcome: z.string().nullable(),
+  targetDate: z.string().nullable(),
+  currentLevel: z.string().nullable(),
+  successCriterion: z.string().nullable(),
+  targetValue: z.string().nullable(),
+  baselineValue: z.string().nullable(),
+  baselineStatus: z.enum(BASELINE_STATUSES).nullable(),
+  firstChallenge: z.string().nullable(),
+  studySchedule: diagnosticRawStudyScheduleUpdatesSchema.nullable(),
+});
+
+/**
+ * OpenAI strict-JSON-Schema-compatible structured output schema for LLM turns.
+ * Every object property is required and `.nullable()` instead of `.optional()`,
+ * and numeric schedule minutes avoid integer/range constraints so provider decoding
+ * cannot fail on floats before `normalizeCoachModelOutput` sanitizes them.
+ */
+export const diagnosticCoachRawModelOutputSchema = z.object({
+  reply: z.string().min(1),
+  draftUpdates: diagnosticCoachRawDraftUpdatesSchema,
+  feasibilityNote: z.string().nullable(),
+  readyToConfirm: z.boolean(),
+});
+
+export type DiagnosticCoachRawModelOutput = z.infer<
+  typeof diagnosticCoachRawModelOutputSchema
+>;
+
+type DiagnosticRawStudyScheduleUpdates = z.infer<
+  typeof diagnosticRawStudyScheduleUpdatesSchema
+>;
+
+function normalizeCoachStudySchedule(
+  rawSchedule: DiagnosticRawStudyScheduleUpdates | null,
+): DiagnosticStudyScheduleUpdates | undefined {
+  if (!rawSchedule) {
+    return undefined;
+  }
+
+  const normalized: DiagnosticStudyScheduleUpdates = {};
+  for (const key of DAILY_MINUTE_KEYS) {
+    const rawValue = rawSchedule[key];
+    if (typeof rawValue === "number" && Number.isFinite(rawValue)) {
+      normalized[key] = Math.min(
+        MAX_DAILY_MINUTES,
+        Math.max(0, Math.round(rawValue)),
+      );
+    }
+  }
+
+  const timezone = normalizeOptionalText(rawSchedule.timezone);
+  if (timezone) {
+    normalized.timezone = timezone;
+  }
+
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
+}
+
+const DRAFT_UPDATE_TEXT_KEYS = [
+  "outcome",
+  "targetDate",
+  "currentLevel",
+  "successCriterion",
+  "targetValue",
+  "baselineValue",
+  "firstChallenge",
+] as const;
+
+/**
+ * Sanitizes raw strict-JSON-Schema LLM output into `DiagnosticCoachModelOutput`:
+ * omits `null`/blank fields, trims strings, and rounds/clamps daily study minutes
+ * into `0..MAX_DAILY_MINUTES`.
+ */
+export function normalizeCoachModelOutput(
+  raw: DiagnosticCoachRawModelOutput,
+): DiagnosticCoachModelOutput {
+  const draftUpdates: DiagnosticCoachDraftUpdates = {};
+  for (const key of DRAFT_UPDATE_TEXT_KEYS) {
+    const normalizedText = normalizeOptionalText(raw.draftUpdates[key]);
+    if (normalizedText) {
+      draftUpdates[key] = normalizedText;
+    }
+  }
+
+  if (raw.draftUpdates.baselineStatus !== null) {
+    draftUpdates.baselineStatus = raw.draftUpdates.baselineStatus;
+  }
+
+  const studySchedule = normalizeCoachStudySchedule(
+    raw.draftUpdates.studySchedule,
+  );
+  if (studySchedule) {
+    draftUpdates.studySchedule = studySchedule;
+  }
+
+  const feasibilityNote = normalizeOptionalText(raw.feasibilityNote);
+
+  return {
+    reply: raw.reply,
+    draftUpdates,
+    ...(feasibilityNote ? { feasibilityNote } : {}),
+    readyToConfirm: raw.readyToConfirm,
+  };
+}
+
 export const diagnosticTurnResponseSchema = z.object({
   ok: z.literal(true),
   reply: z.string().min(1),

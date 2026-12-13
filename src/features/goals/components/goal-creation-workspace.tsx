@@ -3,6 +3,8 @@
 import {
   type FormEvent,
   type ReactNode,
+  useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -107,47 +109,12 @@ function resolveCoachOutcome(
   };
 }
 
-export interface GoalCreationWorkspaceProps {
-  initialStudySchedule: StudyScheduleDTO | null;
-  coachPanel?: ReactNode;
-  requestDiagnosticTurn?: DiagnosticTurnFetcher;
-}
-
-/**
- * Interactive Diagnostic Coach + live editable Learning Goal and Study Schedule workspace.
- */
-export function GoalCreationWorkspace({
-  initialStudySchedule,
-  coachPanel,
-  requestDiagnosticTurn,
-}: GoalCreationWorkspaceProps) {
-  const router = useRouter();
-  const locale = resolveAppLocale(useLocale());
-  const tErrors = useTranslations("Goals.errors");
-  const tToast = useTranslations("Goals.toast");
-
-  const browserTimezone = useSyncExternalStore(
-    emptySubscribe,
-    getBrowserTimezoneSnapshot,
-    () => "",
-  );
-  const [draft, setDraft] = useState<GoalDraftValues>(() =>
-    buildInitialDraft(initialStudySchedule),
-  );
-  const [timezoneEdited, setTimezoneEdited] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<GoalFormErrors>({});
-  const [serverError, setServerError] = useState<{
-    message: string;
-    isForbidden: boolean;
-  } | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitAttempted, setSubmitAttempted] = useState(false);
-  const [hasCoachSynced, setHasCoachSynced] = useState(false);
-  const [coachFeasibilityNote, setCoachFeasibilityNote] = useState<
-    string | null
-  >(null);
-
-  const hasPrefilledSchedule = Boolean(initialStudySchedule);
+function deriveWorkspaceState(
+  draft: GoalDraftValues,
+  browserTimezone: string,
+  timezoneEdited: boolean,
+  submitAttempted: boolean,
+) {
   const resolvedTimezone = timezoneEdited
     ? draft.studySchedule.timezone
     : draft.studySchedule.timezone || browserTimezone;
@@ -175,6 +142,86 @@ export function GoalCreationWorkspace({
     resolvedTimezone,
   );
 
+  return {
+    resolvedTimezone,
+    effectiveSchedule,
+    weeklyMinutes,
+    feasibility,
+    showFeasibilityAlert,
+    isSummaryReady,
+    diagnosticDraft,
+  };
+}
+
+export interface GoalCreationWorkspaceProps {
+  initialStudySchedule: StudyScheduleDTO | null;
+  coachPanel?: ReactNode;
+  requestDiagnosticTurn?: DiagnosticTurnFetcher;
+}
+
+/**
+ * Interactive Diagnostic Coach + live editable Learning Goal and Study Schedule workspace.
+ */
+export function GoalCreationWorkspace({
+  initialStudySchedule,
+  coachPanel,
+  requestDiagnosticTurn,
+}: GoalCreationWorkspaceProps) {
+  const router = useRouter();
+  const locale = resolveAppLocale(useLocale());
+  const tErrors = useTranslations("Goals.errors");
+  const tToast = useTranslations("Goals.toast");
+
+  const browserTimezone = useSyncExternalStore(
+    emptySubscribe,
+    getBrowserTimezoneSnapshot,
+    () => "",
+  );
+  const [draft, setDraft] = useState<GoalDraftValues>(() =>
+    buildInitialDraft(initialStudySchedule),
+  );
+  const draftRef = useRef<GoalDraftValues>(draft);
+  const [timezoneEdited, setTimezoneEdited] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<GoalFormErrors>({});
+  const [serverError, setServerError] = useState<{
+    message: string;
+    isForbidden: boolean;
+  } | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [hasCoachSynced, setHasCoachSynced] = useState(false);
+  const [coachFeasibilityNote, setCoachFeasibilityNote] = useState<
+    string | null
+  >(null);
+
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  const hasPrefilledSchedule = Boolean(initialStudySchedule);
+  const {
+    resolvedTimezone,
+    effectiveSchedule,
+    feasibility,
+    showFeasibilityAlert,
+    isSummaryReady,
+    diagnosticDraft,
+  } = deriveWorkspaceState(
+    draft,
+    browserTimezone,
+    timezoneEdited,
+    submitAttempted,
+  );
+
+  function setDraftAndRef(
+    updater: (prev: GoalDraftValues) => GoalDraftValues,
+  ): GoalDraftValues {
+    const nextDraft = updater(draftRef.current);
+    draftRef.current = nextDraft;
+    setDraft(nextDraft);
+    return nextDraft;
+  }
+
   function clearFieldError(key: keyof GoalFormErrors) {
     setFieldErrors((prev) =>
       prev[key] ? { ...prev, [key]: undefined } : prev,
@@ -182,21 +229,23 @@ export function GoalCreationWorkspace({
   }
 
   function handleExtendDeadline() {
-    const nextDate = addDaysToCalendarDate(
-      draft.targetDate,
-      28,
-      resolvedTimezone || "UTC",
-    );
-    setDraft((prev) => ({ ...prev, targetDate: nextDate }));
+    setDraftAndRef((prev) => ({
+      ...prev,
+      targetDate: addDaysToCalendarDate(
+        prev.targetDate,
+        28,
+        prev.studySchedule.timezone || resolvedTimezone || "UTC",
+      ),
+    }));
     clearFieldError("targetDate");
   }
 
   function handleApplyBalancedSchedule() {
-    setDraft((prev) => ({
+    setDraftAndRef((prev) => ({
       ...prev,
       studySchedule: applyBalancedWeekdaySchedule(
         prev.studySchedule,
-        weeklyMinutes,
+        calculateWeeklyMinutes(prev.studySchedule),
       ),
     }));
     clearFieldError("weeklyMinutes");
@@ -205,7 +254,7 @@ export function GoalCreationWorkspace({
   function handleFieldChange<
     K extends keyof Omit<GoalDraftValues, "studySchedule">,
   >(field: K, value: GoalDraftValues[K]) {
-    setDraft((prev) => ({ ...prev, [field]: value }));
+    setDraftAndRef((prev) => ({ ...prev, [field]: value }));
     if (
       field === "outcome" ||
       field === "targetDate" ||
@@ -226,13 +275,14 @@ export function GoalCreationWorkspace({
     if (calculateWeeklyMinutes(nextSchedule) > 0) {
       clearFieldError("weeklyMinutes");
     }
-    setDraft((prev) => ({ ...prev, studySchedule: nextSchedule }));
+    setDraftAndRef((prev) => ({ ...prev, studySchedule: nextSchedule }));
   }
 
   function handleCoachResult(outcome: DiagnosticCoachTurnOutcome) {
     const { nextDraft, hasValidTargetDateUpdate, hasValidTimezoneUpdate } =
-      resolveCoachOutcome(draft, outcome);
-    setDraft((prev) => mergeCoachDraftUpdates(prev, outcome.draftUpdates));
+      resolveCoachOutcome(draftRef.current, outcome);
+    draftRef.current = nextDraft;
+    setDraft(nextDraft);
     if (hasValidTimezoneUpdate) {
       setTimezoneEdited(true);
     }

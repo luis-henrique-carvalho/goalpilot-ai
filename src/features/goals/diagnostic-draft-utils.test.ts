@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDiagnosticDraftPayload,
+  hasRequiredGoalSummaryFields,
   mergeCoachDraftUpdates,
 } from "@/features/goals/diagnostic-draft-utils";
+import { getLocalIsoDate } from "@/features/goals/goals.schemas";
 import type { GoalDraftValues } from "@/features/goals/goal-date-utils";
 
 function makeBaseDraft(
@@ -160,6 +162,81 @@ describe("diagnostic-draft-utils", () => {
         saturdayMinutes: 0,
         sundayMinutes: 0,
       });
+    });
+  });
+
+  describe("hasRequiredGoalSummaryFields", () => {
+    function makeCompleteDraft(
+      overrides: Partial<GoalDraftValues> = {},
+    ): GoalDraftValues {
+      return makeBaseDraft({
+        outcome: "Speak conversational Spanish",
+        targetDate: "2026-12-14",
+        successCriterion: "Hold a 15-minute unscripted conversation",
+        firstChallenge: "Record a 2-minute self-introduction",
+        ...overrides,
+      });
+    }
+
+    it("returns false for past or today targetDate and true for future targetDate", () => {
+      const today = "2026-12-13";
+      const tz = "America/Sao_Paulo";
+
+      expect(
+        hasRequiredGoalSummaryFields(
+          makeCompleteDraft({ targetDate: "2026-12-12" }),
+          90,
+          tz,
+          today,
+        ),
+      ).toBe(false);
+
+      expect(
+        hasRequiredGoalSummaryFields(
+          makeCompleteDraft({ targetDate: "2026-12-13" }),
+          90,
+          tz,
+          today,
+        ),
+      ).toBe(false);
+
+      expect(
+        hasRequiredGoalSummaryFields(
+          makeCompleteDraft({ targetDate: "2026-12-14" }),
+          90,
+          tz,
+          today,
+        ),
+      ).toBe(true);
+    });
+
+    it("uses getLocalIsoDate(timezone) when today override is omitted and rejects invalid timezone", () => {
+      const tz = "America/Sao_Paulo";
+      const localToday = getLocalIsoDate(tz);
+
+      expect(
+        hasRequiredGoalSummaryFields(
+          makeCompleteDraft({ targetDate: localToday }),
+          90,
+          tz,
+        ),
+      ).toBe(false);
+
+      expect(
+        hasRequiredGoalSummaryFields(
+          makeCompleteDraft({ targetDate: "2099-01-01" }),
+          90,
+          tz,
+        ),
+      ).toBe(true);
+
+      expect(
+        hasRequiredGoalSummaryFields(
+          makeCompleteDraft({ targetDate: "2099-01-01" }),
+          90,
+          "Invalid/Timezone",
+        ),
+      ).toBe(false);
     });
   });
 });

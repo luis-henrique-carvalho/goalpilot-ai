@@ -1,12 +1,17 @@
+import { Output } from "ai";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   createLearningGoalInputSchema,
   deleteLearningGoalInputSchema,
   diagnosticCoachModelOutputSchema,
+  diagnosticCoachRawModelOutputSchema,
   diagnosticTurnRequestSchema,
   diagnosticTurnResponseSchema,
   evaluateGoalFeasibility,
   getLocalIsoDate,
+  MAX_DAILY_MINUTES,
+  normalizeCoachModelOutput,
   resolveEffectiveDiagnosticWeeklyMinutes,
   studyScheduleInputSchema,
   updateLearningGoalInputSchema,
@@ -410,6 +415,210 @@ describe("goals.schemas", () => {
           readyToConfirm: false,
         }).success,
       ).toBe(false);
+    });
+  });
+
+  describe("diagnosticCoachRawModelOutputSchema", () => {
+    function assertEveryObjectHasAllPropertiesRequired(
+      node: unknown,
+      path = "$",
+    ): void {
+      if (Array.isArray(node)) {
+        node.forEach((item, index) =>
+          assertEveryObjectHasAllPropertiesRequired(item, `${path}[${index}]`),
+        );
+        return;
+      }
+
+      if (node === null || typeof node !== "object") {
+        return;
+      }
+
+      const record = node as Record<string, unknown>;
+      if (
+        record.type === "object" &&
+        record.properties &&
+        typeof record.properties === "object"
+      ) {
+        const propertyKeys = Object.keys(
+          record.properties as Record<string, unknown>,
+        );
+        const requiredKeys = Array.isArray(record.required)
+          ? (record.required as string[])
+          : [];
+        expect(
+          requiredKeys.slice().sort(),
+          `Expected all properties at ${path} to be in required`,
+        ).toEqual(propertyKeys.slice().sort());
+        expect(
+          record.additionalProperties,
+          `Expected additionalProperties: false at ${path}`,
+        ).toBe(false);
+      }
+
+      for (const [key, value] of Object.entries(record)) {
+        assertEveryObjectHasAllPropertiesRequired(value, `${path}.${key}`);
+      }
+    }
+
+    it("generates an OpenAI strict-compatible JSON Schema where every object lists all properties in required", async () => {
+      const zodJsonSchema = z.toJSONSchema(diagnosticCoachRawModelOutputSchema);
+      assertEveryObjectHasAllPropertiesRequired(zodJsonSchema, "zod");
+
+      const aiResponseFormat = await Output.object({
+        schema: diagnosticCoachRawModelOutputSchema,
+      }).responseFormat;
+      expect(aiResponseFormat?.type).toBe("json");
+      if (aiResponseFormat?.type === "json") {
+        expect(aiResponseFormat.schema).toBeDefined();
+        assertEveryObjectHasAllPropertiesRequired(
+          aiResponseFormat.schema,
+          "ai",
+        );
+      }
+    });
+
+    it("accepts nullable fields and unvalidated numbers for studySchedule minutes", () => {
+      const parsed = diagnosticCoachRawModelOutputSchema.safeParse({
+        reply: "Let's refine your schedule.",
+        feasibilityNote: null,
+        readyToConfirm: false,
+        draftUpdates: {
+          outcome: null,
+          targetDate: null,
+          currentLevel: null,
+          successCriterion: null,
+          targetValue: null,
+          baselineValue: null,
+          baselineStatus: null,
+          firstChallenge: null,
+          studySchedule: {
+            mondayMinutes: 44.6,
+            tuesdayMinutes: 900,
+            wednesdayMinutes: -10,
+            thursdayMinutes: null,
+            fridayMinutes: null,
+            saturdayMinutes: null,
+            sundayMinutes: null,
+            timezone: "  America/Sao_Paulo  ",
+          },
+        },
+      });
+
+      expect(parsed.success).toBe(true);
+    });
+  });
+
+  describe("normalizeCoachModelOutput", () => {
+    it("omits null keys and feasibilityNote, rounds floats, clamps out-of-range minutes, and trims timezone", () => {
+      const normalized = normalizeCoachModelOutput({
+        reply: "Let's lock in your schedule.",
+        feasibilityNote: null,
+        readyToConfirm: false,
+        draftUpdates: {
+          outcome: "  Build a Go API  ",
+          targetDate: null,
+          currentLevel: null,
+          successCriterion: "Pass all integration tests",
+          targetValue: null,
+          baselineValue: null,
+          baselineStatus: "pending",
+          firstChallenge: null,
+          studySchedule: {
+            mondayMinutes: 44.6,
+            tuesdayMinutes: 900,
+            wednesdayMinutes: -10,
+            thursdayMinutes: null,
+            fridayMinutes: 0,
+            saturdayMinutes: Number.NaN,
+            sundayMinutes: Number.POSITIVE_INFINITY,
+            timezone: "  America/Sao_Paulo  ",
+          },
+        },
+      });
+
+      expect(normalized).toEqual({
+        reply: "Let's lock in your schedule.",
+        readyToConfirm: false,
+        draftUpdates: {
+          outcome: "Build a Go API",
+          successCriterion: "Pass all integration tests",
+          baselineStatus: "pending",
+          studySchedule: {
+            mondayMinutes: 45,
+            tuesdayMinutes: MAX_DAILY_MINUTES,
+            wednesdayMinutes: 0,
+            fridayMinutes: 0,
+            timezone: "America/Sao_Paulo",
+          },
+        },
+      });
+      expect("feasibilityNote" in normalized).toBe(false);
+      expect("targetDate" in normalized.draftUpdates).toBe(false);
+      expect(
+        "thursdayMinutes" in (normalized.draftUpdates.studySchedule ?? {}),
+      ).toBe(false);
+      expect(
+        diagnosticCoachModelOutputSchema.safeParse(normalized).success,
+      ).toBe(true);
+    });
+
+    it("omits studySchedule when null or when all studySchedule fields are null/blank, and preserves non-empty feasibilityNote", () => {
+      const withNullSchedule = normalizeCoachModelOutput({
+        reply: "How many hours can you study?",
+        feasibilityNote: "  Extend targetDate by 2 weeks.  ",
+        readyToConfirm: false,
+        draftUpdates: {
+          outcome: null,
+          targetDate: null,
+          currentLevel: null,
+          successCriterion: null,
+          targetValue: null,
+          baselineValue: null,
+          baselineStatus: null,
+          firstChallenge: null,
+          studySchedule: null,
+        },
+      });
+
+      expect(withNullSchedule).toEqual({
+        reply: "How many hours can you study?",
+        feasibilityNote: "Extend targetDate by 2 weeks.",
+        readyToConfirm: false,
+        draftUpdates: {},
+      });
+
+      const withEmptyScheduleFields = normalizeCoachModelOutput({
+        reply: "Still need your days.",
+        feasibilityNote: "   ",
+        readyToConfirm: false,
+        draftUpdates: {
+          outcome: "",
+          targetDate: null,
+          currentLevel: null,
+          successCriterion: null,
+          targetValue: null,
+          baselineValue: null,
+          baselineStatus: null,
+          firstChallenge: null,
+          studySchedule: {
+            mondayMinutes: null,
+            tuesdayMinutes: null,
+            wednesdayMinutes: null,
+            thursdayMinutes: null,
+            fridayMinutes: null,
+            saturdayMinutes: null,
+            sundayMinutes: null,
+            timezone: "   ",
+          },
+        },
+      });
+
+      expect(withEmptyScheduleFields).toEqual({
+        reply: "Still need your days.",
+        readyToConfirm: false,
+        draftUpdates: {},
+      });
     });
   });
 

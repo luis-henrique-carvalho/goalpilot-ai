@@ -1,4 +1,5 @@
 import { trace, type Span, type Tracer } from "@opentelemetry/api";
+import { Output } from "ai";
 import type * as AiModule from "ai";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -29,6 +30,10 @@ import {
   studySchedule,
   user,
 } from "@/db/schema";
+import {
+  diagnosticCoachRawModelOutputSchema,
+  diagnosticTurnResponseSchema,
+} from "@/features/goals/goals.schemas";
 import { AiConfigurationError } from "@/lib/ai/ai-models.server";
 import { logger } from "@/lib/observability/logger.server";
 import { createTestDb } from "@/test-utils/postgres-db";
@@ -52,6 +57,7 @@ describe("diagnostic-ai.server (postgres-test)", () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     process.env = { ...originalEnv };
     vi.restoreAllMocks();
     for (const userId of createdUserIds.splice(0)) {
@@ -688,5 +694,326 @@ describe("diagnostic-ai.server (postgres-test)", () => {
       }),
       expect.any(String),
     );
+  });
+
+  it("uses diagnosticCoachRawModelOutputSchema and normalizes raw LLM output in defaultRunDiagnosticInference", async () => {
+    const userId = await seedUser("RawNormalizeUser");
+    let capturedOutputSpec: { responseFormat?: Promise<unknown> } | undefined;
+
+    mockGenerateText.mockImplementationOnce(
+      async (options: { output?: { responseFormat?: Promise<unknown> } }) => {
+        capturedOutputSpec = options.output;
+        return {
+          output: {
+            reply: "Your schedule is ready!",
+            feasibilityNote: null,
+            readyToConfirm: true,
+            draftUpdates: {
+              outcome: "  Build a TypeScript CLI  ",
+              targetDate: "2026-07-06",
+              currentLevel: null,
+              successCriterion: "Pass all Vitest suites",
+              targetValue: null,
+              baselineValue: null,
+              baselineStatus: "pending",
+              firstChallenge: "Write a strict Zod parser",
+              studySchedule: {
+                mondayMinutes: 44.6,
+                tuesdayMinutes: 900,
+                wednesdayMinutes: -10,
+                thursdayMinutes: null,
+                fridayMinutes: null,
+                saturdayMinutes: null,
+                sundayMinutes: null,
+                timezone: "  America/Sao_Paulo  ",
+              },
+            },
+          },
+          usage: {
+            inputTokens: 150,
+            outputTokens: 60,
+            totalTokens: 210,
+          },
+        };
+      },
+    );
+
+    const result = await runDiagnosticCoachTurn(
+      {
+        userId,
+        locale: "en",
+        messages: [{ role: "user", content: "I can study Mon/Tue/Wed." }],
+        draft: {},
+      },
+      {
+        db: ctx.db,
+        today: "2026-06-01",
+      },
+    );
+
+    const expectedResponseFormat = await Output.object({
+      schema: diagnosticCoachRawModelOutputSchema,
+    }).responseFormat;
+    const actualResponseFormat = await capturedOutputSpec?.responseFormat;
+    expect(actualResponseFormat).toEqual(expectedResponseFormat);
+
+    expect(result.draftUpdates).toEqual({
+      outcome: "Build a TypeScript CLI",
+      targetDate: "2026-07-06",
+      successCriterion: "Pass all Vitest suites",
+      baselineStatus: "pending",
+      firstChallenge: "Write a strict Zod parser",
+      studySchedule: {
+        mondayMinutes: 45,
+        tuesdayMinutes: 720,
+        wednesdayMinutes: 0,
+        timezone: "America/Sao_Paulo",
+      },
+    });
+    expect("feasibilityNote" in result).toBe(false);
+    expect(result.readyToConfirm).toBe(true);
+    expect(diagnosticTurnResponseSchema.safeParse(result).success).toBe(true);
+  });
+
+  it("forces readyToConfirm to false when targetDate <= effectiveToday or when no valid IANA timezone exists", async () => {
+    const userSameDay = await seedUser("SameDayGate");
+    const sameDayResult = await runDiagnosticCoachTurn(
+      {
+        userId: userSameDay,
+        locale: "en",
+        messages: [{ role: "user", content: "Ready!" }],
+        draft: {
+          outcome: "Learn TypeScript",
+          targetDate: "2026-06-01",
+          successCriterion: "Ship a CLI tool",
+          firstChallenge: "Write a typed parser",
+          weeklyMinutes: 180,
+          timezone: "UTC",
+        },
+      },
+      {
+        db: ctx.db,
+        today: "2026-06-01",
+        runInference: async () => ({
+          output: {
+            reply: "Confirmed!",
+            draftUpdates: {},
+            readyToConfirm: true,
+          },
+        }),
+      },
+    );
+    expect(sameDayResult.readyToConfirm).toBe(false);
+
+    const userPastDay = await seedUser("PastDayGate");
+    const pastDayResult = await runDiagnosticCoachTurn(
+      {
+        userId: userPastDay,
+        locale: "en",
+        messages: [{ role: "user", content: "Ready!" }],
+        draft: {
+          outcome: "Learn TypeScript",
+          targetDate: "2026-05-31",
+          successCriterion: "Ship a CLI tool",
+          firstChallenge: "Write a typed parser",
+          weeklyMinutes: 180,
+          timezone: "UTC",
+        },
+      },
+      {
+        db: ctx.db,
+        today: "2026-06-01",
+        runInference: async () => ({
+          output: {
+            reply: "Confirmed!",
+            draftUpdates: {},
+            readyToConfirm: true,
+          },
+        }),
+      },
+    );
+    expect(pastDayResult.readyToConfirm).toBe(false);
+
+    const userMissingTz = await seedUser("MissingTzGate");
+    const missingTzResult = await runDiagnosticCoachTurn(
+      {
+        userId: userMissingTz,
+        locale: "en",
+        messages: [{ role: "user", content: "Ready!" }],
+        draft: {
+          outcome: "Learn TypeScript",
+          targetDate: "2026-07-06",
+          successCriterion: "Ship a CLI tool",
+          firstChallenge: "Write a typed parser",
+          weeklyMinutes: 180,
+        },
+      },
+      {
+        db: ctx.db,
+        today: "2026-06-01",
+        runInference: async () => ({
+          output: {
+            reply: "Confirmed!",
+            draftUpdates: {},
+            readyToConfirm: true,
+          },
+        }),
+      },
+    );
+    expect(missingTzResult.readyToConfirm).toBe(false);
+
+    const userInvalidTz = await seedUser("InvalidTzGate");
+    const invalidTzResult = await runDiagnosticCoachTurn(
+      {
+        userId: userInvalidTz,
+        locale: "en",
+        messages: [{ role: "user", content: "Ready!" }],
+        draft: {
+          outcome: "Learn TypeScript",
+          targetDate: "2026-07-06",
+          successCriterion: "Ship a CLI tool",
+          firstChallenge: "Write a typed parser",
+          weeklyMinutes: 180,
+          timezone: "Mars/Olympus",
+        },
+      },
+      {
+        db: ctx.db,
+        today: "2026-06-01",
+        runInference: async () => ({
+          output: {
+            reply: "Confirmed!",
+            draftUpdates: {
+              studySchedule: {
+                timezone: "Invalid/Zone",
+              },
+            },
+            readyToConfirm: true,
+          },
+        }),
+      },
+    );
+    expect(invalidTzResult.readyToConfirm).toBe(false);
+  });
+
+  it("derives effectiveToday from studySchedule.timezone priority order when deps.today is omitted", async () => {
+    // 2026-06-02T01:30:00Z -> UTC is 2026-06-02, America/Sao_Paulo (-03:00) is 2026-06-01
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-06-02T01:30:00.000Z"),
+    });
+
+    const userSaoPaulo = await seedUser("SaoPauloTodayUser");
+    const saoPauloResult = await runDiagnosticCoachTurn(
+      {
+        userId: userSaoPaulo,
+        locale: "en",
+        messages: [{ role: "user", content: "Let's aim for June 2." }],
+        draft: {
+          outcome: "Learn TypeScript",
+          targetDate: "2026-06-02",
+          successCriterion: "Ship a CLI tool",
+          firstChallenge: "Write a typed parser",
+          weeklyMinutes: 180,
+          timezone: "UTC",
+        },
+      },
+      {
+        db: ctx.db,
+        runInference: async () => ({
+          output: {
+            reply: "Confirmed for tomorrow in your timezone!",
+            draftUpdates: {
+              studySchedule: {
+                timezone: "America/Sao_Paulo",
+              },
+            },
+            readyToConfirm: true,
+          },
+        }),
+      },
+    );
+    expect(saoPauloResult.readyToConfirm).toBe(true);
+
+    // 2026-06-01T23:00:00Z -> UTC is 2026-06-01, Asia/Tokyo (+09:00) is 2026-06-02
+    vi.setSystemTime(new Date("2026-06-01T23:00:00.000Z"));
+    const userTokyo = await seedUser("TokyoTodayUser");
+    const tokyoResult = await runDiagnosticCoachTurn(
+      {
+        userId: userTokyo,
+        locale: "en",
+        messages: [{ role: "user", content: "Let's aim for June 2." }],
+        draft: {
+          outcome: "Learn TypeScript",
+          targetDate: "2026-06-02",
+          successCriterion: "Ship a CLI tool",
+          firstChallenge: "Write a typed parser",
+          weeklyMinutes: 180,
+          timezone: "UTC",
+          studySchedule: {
+            timezone: "Asia/Tokyo",
+          },
+        },
+      },
+      {
+        db: ctx.db,
+        runInference: async () => ({
+          output: {
+            reply: "Confirmed!",
+            draftUpdates: {},
+            readyToConfirm: true,
+          },
+        }),
+      },
+    );
+    expect(tokyoResult.readyToConfirm).toBe(false);
+  });
+
+  it("reports effective weeklyMinutes in buildDiagnosticCoachInstructions summary when draft.studySchedule is populated", async () => {
+    const userId = await seedUser("SummaryWeeklyMinutesUser");
+    let capturedInstructions = "";
+
+    await runDiagnosticCoachTurn(
+      {
+        userId,
+        locale: "en",
+        messages: [{ role: "user", content: "Is my plan feasible?" }],
+        draft: {
+          outcome: "Learn TypeScript",
+          targetDate: "2026-07-06",
+          weeklyMinutes: 0,
+          timezone: "UTC",
+          studySchedule: {
+            mondayMinutes: 60,
+            wednesdayMinutes: 60,
+            fridayMinutes: 60,
+            timezone: "UTC",
+          },
+        },
+      },
+      {
+        db: ctx.db,
+        today: "2026-06-01",
+        runInference: async (input) => {
+          capturedInstructions = input.instructions;
+          return {
+            output: {
+              reply: "Yes, 180 minutes per week is feasible.",
+              draftUpdates: {},
+              readyToConfirm: false,
+            },
+          };
+        },
+      },
+    );
+
+    const summaryLine = capturedInstructions
+      .split("\n")
+      .find((line) => line.startsWith("Current summary card state: "));
+    expect(summaryLine).toBeDefined();
+    const summaryJson = JSON.parse(
+      summaryLine!.replace("Current summary card state: ", ""),
+    ) as Record<string, unknown>;
+    expect(summaryJson.weeklyMinutes).toBe(180);
   });
 });
