@@ -8,6 +8,14 @@ Canonical terms for learning and the services that support it.
 The outcome a **User** aims to achieve by an agreed date through learning, such as building a photography portfolio.
 _Avoid_: Task, Topic
 
+**Diagnostic** (diagnóstico):
+The initial guided conversation with the **Coach** that turns a vague intention into a confirmed **Learning Goal** with a target date, **Study Schedule** availability, success criterion, optional **Baseline**, and first **Challenge**.
+_Avoid_: Onboarding quiz, Course intake
+
+**Baseline** (linha de base):
+The starting measurement or initial reference point for a **Learning Goal**'s success criterion, which may remain pending until the **User** completes an initial **Challenge**.
+_Avoid_: Final target, Practice count
+
 **Learning Roadmap** (roteiro de aprendizagem):
 The sequence of milestones leading to a **Learning Goal**, with detailed **Challenges** for the current week.
 _Avoid_: Plan (reserved for billing)
