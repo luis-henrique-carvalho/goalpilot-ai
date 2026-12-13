@@ -1,4 +1,4 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -6,6 +6,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
@@ -158,6 +159,35 @@ export const learningGoal = pgTable(
       .notNull(),
   },
   (table) => [index("learning_goal_userId_idx").on(table.userId)],
+);
+
+export const learningRoadmapProposal = pgTable(
+  "learning_roadmap_proposal",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    goalId: text("goal_id")
+      .notNull()
+      .references(() => learningGoal.id, { onDelete: "cascade" }),
+    status: text("status").notNull().default("pending"),
+    locale: text("locale").notNull(),
+    weekStart: text("week_start").notNull(),
+    timezone: text("timezone").notNull(),
+    contentJson: text("content_json"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("learning_roadmap_proposal_goal_idx").on(table.goalId),
+    uniqueIndex("learning_roadmap_proposal_pending_goal_idx")
+      .on(table.goalId)
+      .where(sql`${table.status} = 'pending'`),
+  ],
 );
 
 export const learningAnalyticsEvent = pgTable(

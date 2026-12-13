@@ -140,7 +140,8 @@
     "timezoneLabel": "Timezone",
     "weeklyTotalLabel": "Weekly total",
     "cardReadOnlyLabel": "Read-only mode",
-    "cardUpgradeCta": "Upgrade to edit"
+    "cardUpgradeCta": "Upgrade to edit",
+    "openRoadmap": "View roadmap"
   },
   "editDialog": {
     "triggerButton": "Edit",
@@ -183,5 +184,38 @@
     "created": "Learning Goal saved.",
     "updated": "Learning Goal updated.",
     "deleted": "Learning Goal deleted."
+  },
+  "roadmap": {
+    "openRoadmap": "View roadmap",
+    "title": "Learning roadmap",
+    "emptyTitle": "Your roadmap starts here",
+    "emptyDescription": "Generate milestones toward your goal and practical challenges for this week. You can return while it is being prepared.",
+    "generate": "Generate roadmap",
+    "starting": "Starting…",
+    "pendingTitle": "Preparing your roadmap",
+    "pendingDescription": "Your roadmap is being generated in the background. You can leave this page and come back later.",
+    "failedTitle": "Your roadmap could not be generated",
+    "failedDescription": "Please try again. Your existing data remains safe.",
+    "retry": "Try again",
+    "requestError": "The request could not be started. Check your connection and try again.",
+    "readOnlyTitle": "Read-only access",
+    "readOnlyDescription": "Your saved roadmap stays available. An active subscription is required to generate one.",
+    "manageSubscription": "Manage subscription",
+    "milestonesTitle": "Milestones",
+    "milestonesDescription": "Your path to your learning goal.",
+    "targetDate": "Target: {date}",
+    "challengesTitle": "This week’s challenges",
+    "weekOf": "Week of {date} · {timezone}",
+    "challengeTime": "{date} · {minutes} min",
+    "milestoneLabel": "Milestone: {title}",
+    "criterionLabel": "Completion criterion:",
+    "noChallenges": "No challenges are scheduled for this week.",
+    "availabilityTitle": "Study availability",
+    "availabilityDescription": "Your shared schedule across all your goals.",
+    "loadSummary": "{planned} min planned · {available} min available for the rest of this week",
+    "minutes": "{minutes} min",
+    "subscriptionError": "Your subscription must be active to generate a roadmap. Check your subscription and try again.",
+    "availableSummary": "{available} min available for the rest of this week",
+    "staleWeek": "This proposal is from a different week; the availability shown is for the current week."
   }
 }
