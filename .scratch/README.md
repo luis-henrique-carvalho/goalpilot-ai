@@ -20,7 +20,7 @@ Each stage starts as a `draft` spec under `.scratch/goalpilot/` for refinement w
 
 | Order | Spec | Branch | Depends On | Status | Summary |
 |---|---|---|---|---|---|
-| 01 | [goalpilot-01-diagnostico](./goalpilot/goalpilot-01-diagnostico/spec.md) | `feat/goalpilot-01-diagnostico` | — | `draft` | Transformar uma intenção vaga em uma meta com prazo e critério de sucesso |
+| 01 | [goalpilot-01-diagnostico](./goalpilot/goalpilot-01-diagnostico/spec.md) | `feat/goalpilot-01-diagnostico` | — | `done` | Transformar uma intenção vaga em uma meta com prazo e critério de sucesso |
 | 02 | [goalpilot-02-roadmap](./goalpilot/goalpilot-02-roadmap/spec.md) | `feat/goalpilot-02-roadmap` | `01` | `draft` | Aprovar um roteiro de marcos até a meta com desafios detalhados para a semana atual |
 | 03 | [goalpilot-03-hoje](./goalpilot/goalpilot-03-hoje/spec.md) | `feat/goalpilot-03-hoje` | `02` | `draft` | Executar o desafio do dia com orientação contextual e acesso à agenda |
 | 04 | [goalpilot-04-progresso](./goalpilot/goalpilot-04-progresso/spec.md) | `feat/goalpilot-04-progresso` | `03` | `draft` | Confirmar um relato livre e comparar tentativas sem confundir prática com melhora |

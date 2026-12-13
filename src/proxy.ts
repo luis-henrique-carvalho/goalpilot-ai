@@ -9,6 +9,7 @@ export const PROTECTED_ROUTE_PREFIXES = [
   "/dashboard",
   "/profile",
   "/billing",
+  "/goals",
 ] as const;
 
 export const GUEST_ONLY_ROUTES = [

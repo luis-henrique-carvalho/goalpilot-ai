@@ -7,6 +7,7 @@ import {
   CreditCardIcon,
   HomeIcon,
   LayoutDashboardIcon,
+  TargetIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { NavMain } from "@/components/nav-main";
@@ -43,6 +44,12 @@ export function AppSidebar({ user, ...props }: AppSidebarProps) {
       url: "/dashboard",
       icon: <LayoutDashboardIcon aria-hidden="true" />,
       isActive: pathname === "/dashboard",
+    },
+    {
+      title: tCommon("nav.goalsNew"),
+      url: "/goals/new",
+      icon: <TargetIcon aria-hidden="true" />,
+      isActive: pathname === "/goals/new",
     },
     {
       title: tCommon("nav.profile"),

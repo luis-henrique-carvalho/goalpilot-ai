@@ -1,7 +1,15 @@
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { account, session, user, verification } from "@/db/schema";
+import {
+  account,
+  learningAnalyticsEvent,
+  learningGoal,
+  session,
+  studySchedule,
+  user,
+  verification,
+} from "@/db/schema";
 import { createTestDb } from "@/test-utils/postgres-db";
 
 describe("database schema (Better Auth Postgres)", () => {
@@ -174,5 +182,88 @@ describe("database schema (Better Auth Postgres)", () => {
 
     expect(remainingSessions).toHaveLength(0);
     expect(remainingAccounts).toHaveLength(0);
+  });
+
+  it("persists studySchedule, learningGoal, and learningAnalyticsEvent with cascade and set null rules", async () => {
+    if (!ctx) throw new Error("Test DB not initialized");
+
+    const userId = `user_${randomUUID()}`;
+    createdUserIds.push(userId);
+
+    await ctx.db.insert(user).values({
+      id: userId,
+      name: "Learner",
+      email: `learner-${randomUUID()}@example.com`,
+    });
+
+    await ctx.db.insert(studySchedule).values({
+      id: `sched_${randomUUID()}`,
+      userId,
+      timezone: "America/Sao_Paulo",
+      mondayMinutes: 45,
+      tuesdayMinutes: 45,
+      wednesdayMinutes: 45,
+      thursdayMinutes: 45,
+      fridayMinutes: 45,
+      saturdayMinutes: 60,
+      sundayMinutes: 0,
+    });
+
+    await expect(
+      ctx.db.insert(studySchedule).values({
+        id: `sched_${randomUUID()}`,
+        userId,
+        timezone: "UTC",
+      }),
+    ).rejects.toThrow();
+
+    const goalId = `goal_${randomUUID()}`;
+    const [insertedGoal] = await ctx.db
+      .insert(learningGoal)
+      .values({
+        id: goalId,
+        userId,
+        outcome: "Build a natural-light portrait portfolio",
+        targetDate: "2027-06-01",
+        successCriterion: "10 curated portraits reviewed",
+        firstChallenge: "Take one portrait in natural window light",
+      })
+      .returning();
+
+    expect(insertedGoal?.baselineStatus).toBe("pending");
+
+    const eventId = `evt_${randomUUID()}`;
+    await ctx.db.insert(learningAnalyticsEvent).values({
+      id: eventId,
+      userId,
+      goalId,
+      eventType: "diagnostic_completed",
+      metadataJson: JSON.stringify({
+        baselinePending: true,
+        weeklyMinutes: 285,
+      }),
+    });
+
+    await ctx.db.delete(learningGoal).where(eq(learningGoal.id, goalId));
+
+    const [survivingEvent] = await ctx.db
+      .select()
+      .from(learningAnalyticsEvent)
+      .where(eq(learningAnalyticsEvent.id, eventId));
+    expect(survivingEvent?.goalId).toBeNull();
+
+    await ctx.db.delete(user).where(eq(user.id, userId));
+
+    const remainingSchedules = await ctx.db
+      .select()
+      .from(studySchedule)
+      .where(eq(studySchedule.userId, userId));
+    const remainingEvents = await ctx.db
+      .select()
+      .from(learningAnalyticsEvent)
+      .where(eq(learningAnalyticsEvent.userId, userId));
+
+    expect(remainingSchedules).toHaveLength(0);
+    expect(remainingEvents).toHaveLength(0);
   });
 });

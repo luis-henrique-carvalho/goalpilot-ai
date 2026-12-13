@@ -3,9 +3,6 @@ import { CheckCircle2Icon, ClockIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { ChartAreaInteractive } from "@/components/chart-area-interactive";
-import { DataTable } from "@/components/data-table";
-import { SectionCards } from "@/components/section-cards";
 import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -17,8 +14,8 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { CurrentPlanCard } from "@/features/billing/components/current-plan-card";
-import { getUserEntitlement } from "@/features/billing/server/billing-queries.server";
-import dashboardData from "@/features/dashboard/data/dashboard-data.json";
+import { LearningGoalsDashboard } from "@/features/goals/components/learning-goals-dashboard";
+import { getUserGoalsDashboardData } from "@/features/goals/server/goals-queries.server";
 import { resolveAppLocale, routing } from "@/i18n/routing";
 import { requireAuthenticatedSession } from "@/lib/auth/session.server";
 import { getAppConfig } from "@/lib/shared/app-config";
@@ -44,7 +41,8 @@ export async function generateMetadata({
 }
 
 /**
- * Localized protected dashboard page backed by the global server session DAL.
+ * Localized protected dashboard page displaying Learning Goals, Study Schedule,
+ * account session details, and current Subscription plan.
  */
 export default async function DashboardPage({
   params,
@@ -60,14 +58,15 @@ export default async function DashboardPage({
   setRequestLocale(locale);
 
   const session = await requireAuthenticatedSession(locale);
-  const [tDashboard, tCommon, entitlement] = await Promise.all([
-    getTranslations("Dashboard"),
-    getTranslations("Common"),
-    getUserEntitlement(session.user.id),
-  ]);
+  const [tDashboard, tCommon, { goals, studySchedule, entitlement }] =
+    await Promise.all([
+      getTranslations("Dashboard"),
+      getTranslations("Common"),
+      getUserGoalsDashboardData(),
+    ]);
 
   return (
-    <main className="flex flex-1 flex-col gap-4 py-4 md:gap-6 md:py-6">
+    <main className="flex flex-1 flex-col gap-6 py-4 md:py-6">
       <div className="px-4 lg:px-6">
         <PageHeader
           title={tDashboard("welcome", { name: session.user.name })}
@@ -75,13 +74,12 @@ export default async function DashboardPage({
         />
       </div>
 
-      <div className="@container/main flex flex-col gap-4 md:gap-6">
-        <SectionCards />
-        <div className="px-4 lg:px-6">
-          <ChartAreaInteractive />
-        </div>
-        <DataTable data={dashboardData} />
-      </div>
+      <LearningGoalsDashboard
+        goals={goals}
+        studySchedule={studySchedule}
+        entitlement={entitlement}
+        locale={locale}
+      />
 
       <div className="grid grid-cols-1 gap-6 px-4 lg:grid-cols-12 lg:px-6">
         <Card className="lg:col-span-5">

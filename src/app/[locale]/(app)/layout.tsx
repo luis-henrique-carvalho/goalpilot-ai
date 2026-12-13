@@ -30,6 +30,7 @@ export default async function AppGroupLayout({
   const messages = pickMessages(await loadMessages(locale), [
     "Common",
     "Dashboard",
+    "Goals",
     "Profile",
     "Billing",
     "Auth",
