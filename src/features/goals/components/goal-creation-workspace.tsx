@@ -6,23 +6,19 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import { Spinner } from "@/components/ui/spinner";
+import { useLocale, useTranslations } from "next-intl";
 import { toast } from "@/components/ui/toast";
-import { GoalFeasibilityAlert } from "@/features/goals/components/goal-feasibility-alert";
-import { GoalServerErrorAlert } from "@/features/goals/components/goal-server-error-alert";
-import { GoalSummaryFields } from "@/features/goals/components/goal-summary-fields";
-import { StudyScheduleFields } from "@/features/goals/components/study-schedule-fields";
+import {
+  DiagnosticCoachPanel,
+  type DiagnosticCoachTurnOutcome,
+} from "@/features/goals/components/diagnostic-coach-panel";
+import { GoalSummaryCard } from "@/features/goals/components/goal-summary-card";
+import type { DiagnosticTurnFetcher } from "@/features/goals/diagnostic-coach-client";
+import {
+  buildDiagnosticDraftPayload,
+  hasRequiredGoalSummaryFields,
+  mergeCoachDraftUpdates,
+} from "@/features/goals/diagnostic-draft-utils";
 import {
   addDaysToCalendarDate,
   applyBalancedWeekdaySchedule,
@@ -42,7 +38,7 @@ import {
 } from "@/features/goals/goals.schemas";
 import { createLearningGoalAction } from "@/features/goals/server/goals.actions";
 import { useRouter } from "@/i18n/navigation";
-import { cn } from "@/lib/utils";
+import { resolveAppLocale } from "@/i18n/routing";
 
 const emptySubscribe = () => () => {};
 
@@ -93,18 +89,19 @@ function buildInitialDraft(
 export interface GoalCreationWorkspaceProps {
   initialStudySchedule: StudyScheduleDTO | null;
   coachPanel?: ReactNode;
+  requestDiagnosticTurn?: DiagnosticTurnFetcher;
 }
 
 /**
- * Interactive Learning Goal and Study Schedule summary builder workspace.
- * Supports mounting an adjacent AI Coach panel in subsequent stages.
+ * Interactive Diagnostic Coach + live editable Learning Goal and Study Schedule workspace.
  */
 export function GoalCreationWorkspace({
   initialStudySchedule,
   coachPanel,
+  requestDiagnosticTurn,
 }: GoalCreationWorkspaceProps) {
   const router = useRouter();
-  const tSummary = useTranslations("Goals.summary");
+  const locale = resolveAppLocale(useLocale());
   const tErrors = useTranslations("Goals.errors");
   const tToast = useTranslations("Goals.toast");
 
@@ -124,6 +121,11 @@ export function GoalCreationWorkspace({
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [hasCoachSynced, setHasCoachSynced] = useState(false);
+  const [coachReadyToConfirm, setCoachReadyToConfirm] = useState(false);
+  const [coachFeasibilityNote, setCoachFeasibilityNote] = useState<
+    string | null
+  >(null);
 
   const resolvedTimezone = timezoneEdited
     ? draft.studySchedule.timezone
@@ -141,6 +143,14 @@ export function GoalCreationWorkspace({
   const showFeasibilityAlert =
     !feasibility.isFeasible &&
     (isValidIsoCalendarDate(draft.targetDate) || submitAttempted);
+  const isSummaryReady =
+    coachReadyToConfirm ||
+    hasRequiredGoalSummaryFields(draft, weeklyMinutes, resolvedTimezone);
+  const diagnosticDraft = buildDiagnosticDraftPayload(
+    draft,
+    weeklyMinutes,
+    resolvedTimezone,
+  );
 
   function clearFieldError(key: keyof GoalFormErrors) {
     setFieldErrors((prev) =>
@@ -196,6 +206,26 @@ export function GoalCreationWorkspace({
     setDraft((prev) => ({ ...prev, studySchedule: nextSchedule }));
   }
 
+  function handleCoachResult(outcome: DiagnosticCoachTurnOutcome) {
+    setDraft((prev) => mergeCoachDraftUpdates(prev, outcome.draftUpdates));
+    setHasCoachSynced(true);
+    setCoachReadyToConfirm(outcome.readyToConfirm);
+    setCoachFeasibilityNote(outcome.feasibilityNote?.trim() || null);
+    setFieldErrors((prev) => ({
+      ...prev,
+      outcome: outcome.draftUpdates.outcome?.trim() ? undefined : prev.outcome,
+      targetDate: outcome.draftUpdates.targetDate?.trim()
+        ? undefined
+        : prev.targetDate,
+      successCriterion: outcome.draftUpdates.successCriterion?.trim()
+        ? undefined
+        : prev.successCriterion,
+      firstChallenge: outcome.draftUpdates.firstChallenge?.trim()
+        ? undefined
+        : prev.firstChallenge,
+    }));
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitAttempted(true);
@@ -237,64 +267,37 @@ export function GoalCreationWorkspace({
   }
 
   return (
-    <div
-      className={cn(
-        "w-full",
-        coachPanel
-          ? "grid grid-cols-1 gap-6 xl:grid-cols-12"
-          : "mx-auto max-w-3xl",
-      )}
-    >
-      {coachPanel ? <div className="xl:col-span-5">{coachPanel}</div> : null}
+    <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+      <div className="min-w-0 lg:col-span-5">
+        {coachPanel ?? (
+          <DiagnosticCoachPanel
+            locale={locale}
+            draft={diagnosticDraft}
+            feasibilityNote={coachFeasibilityNote}
+            readyToConfirm={isSummaryReady}
+            onCoachResult={handleCoachResult}
+            requestTurn={requestDiagnosticTurn}
+          />
+        )}
+      </div>
 
-      <Card className={coachPanel ? "xl:col-span-7" : undefined}>
-        <CardHeader>
-          <CardTitle>{tSummary("title")}</CardTitle>
-          <CardDescription>{tSummary("description")}</CardDescription>
-        </CardHeader>
-        <Separator />
-        <form onSubmit={handleSubmit} noValidate>
-          <CardContent className="flex flex-col gap-6 pt-6">
-            <GoalServerErrorAlert error={serverError} />
-
-            <GoalSummaryFields
-              draft={draft}
-              errors={fieldErrors}
-              onFieldChange={handleFieldChange}
-            />
-
-            <Separator />
-
-            <StudyScheduleFields
-              schedule={effectiveSchedule}
-              errors={{
-                timezone: fieldErrors.timezone,
-                weeklyMinutes: fieldErrors.weeklyMinutes,
-              }}
-              onChange={handleScheduleChange}
-            />
-
-            {showFeasibilityAlert ? (
-              <GoalFeasibilityAlert
-                feasibility={feasibility}
-                onExtendDeadline={handleExtendDeadline}
-                onApplyBalancedSchedule={handleApplyBalancedSchedule}
-              />
-            ) : null}
-          </CardContent>
-
-          <CardFooter className="mt-6 justify-end">
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? <Spinner data-icon="inline-start" /> : null}
-              <span>
-                {isSubmitting
-                  ? tSummary("submittingButton")
-                  : tSummary("submitButton")}
-              </span>
-            </Button>
-          </CardFooter>
-        </form>
-      </Card>
+      <GoalSummaryCard
+        className="min-w-0 lg:col-span-7"
+        draft={draft}
+        effectiveSchedule={effectiveSchedule}
+        fieldErrors={fieldErrors}
+        serverError={serverError}
+        feasibility={feasibility}
+        showFeasibilityAlert={showFeasibilityAlert}
+        isSubmitting={isSubmitting}
+        hasCoachSynced={hasCoachSynced}
+        isSummaryReady={isSummaryReady}
+        onFieldChange={handleFieldChange}
+        onScheduleChange={handleScheduleChange}
+        onExtendDeadline={handleExtendDeadline}
+        onApplyBalancedSchedule={handleApplyBalancedSchedule}
+        onSubmit={handleSubmit}
+      />
     </div>
   );
 }

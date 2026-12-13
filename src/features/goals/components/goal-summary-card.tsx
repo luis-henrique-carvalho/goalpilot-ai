@@ -1,0 +1,139 @@
+"use client";
+
+import type { FormEvent } from "react";
+import { CheckCircle2Icon, SparklesIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Spinner } from "@/components/ui/spinner";
+import { GoalFeasibilityAlert } from "@/features/goals/components/goal-feasibility-alert";
+import { GoalServerErrorAlert } from "@/features/goals/components/goal-server-error-alert";
+import { GoalSummaryFields } from "@/features/goals/components/goal-summary-fields";
+import { StudyScheduleFields } from "@/features/goals/components/study-schedule-fields";
+import type {
+  GoalDraftValues,
+  GoalFormErrors,
+} from "@/features/goals/goal-date-utils";
+import type { GoalFeasibilityResult } from "@/features/goals/goals.schemas";
+import { cn } from "@/lib/utils";
+
+interface GoalSummaryCardProps {
+  draft: GoalDraftValues;
+  effectiveSchedule: GoalDraftValues["studySchedule"];
+  fieldErrors: GoalFormErrors;
+  serverError: { message: string; isForbidden: boolean } | null;
+  feasibility: GoalFeasibilityResult;
+  showFeasibilityAlert: boolean;
+  isSubmitting: boolean;
+  hasCoachSynced: boolean;
+  isSummaryReady: boolean;
+  onFieldChange: <K extends keyof Omit<GoalDraftValues, "studySchedule">>(
+    field: K,
+    value: GoalDraftValues[K],
+  ) => void;
+  onScheduleChange: (nextSchedule: GoalDraftValues["studySchedule"]) => void;
+  onExtendDeadline: () => void;
+  onApplyBalancedSchedule: () => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  className?: string;
+}
+
+/**
+ * Editable Learning Goal and Study Schedule summary card paired alongside the Diagnostic Coach.
+ */
+export function GoalSummaryCard({
+  draft,
+  effectiveSchedule,
+  fieldErrors,
+  serverError,
+  feasibility,
+  showFeasibilityAlert,
+  isSubmitting,
+  hasCoachSynced,
+  isSummaryReady,
+  onFieldChange,
+  onScheduleChange,
+  onExtendDeadline,
+  onApplyBalancedSchedule,
+  onSubmit,
+  className,
+}: GoalSummaryCardProps) {
+  const tSummary = useTranslations("Goals.summary");
+  const tCoach = useTranslations("Goals.coach");
+
+  return (
+    <Card className={cn(isSummaryReady && "border-primary/40", className)}>
+      <CardHeader>
+        <CardTitle>{tSummary("title")}</CardTitle>
+        {isSummaryReady ? (
+          <CardAction>
+            <Badge variant="secondary">
+              <CheckCircle2Icon data-icon="inline-start" aria-hidden="true" />
+              <span>{tCoach("readyToConfirmBadge")}</span>
+            </Badge>
+          </CardAction>
+        ) : hasCoachSynced ? (
+          <CardAction>
+            <Badge variant="outline">
+              <SparklesIcon data-icon="inline-start" aria-hidden="true" />
+              <span>{tCoach("draftSyncedHint")}</span>
+            </Badge>
+          </CardAction>
+        ) : null}
+        <CardDescription>{tSummary("description")}</CardDescription>
+      </CardHeader>
+      <Separator />
+      <form onSubmit={onSubmit} noValidate>
+        <CardContent className="flex flex-col gap-6 pt-6">
+          <GoalServerErrorAlert error={serverError} />
+
+          <GoalSummaryFields
+            draft={draft}
+            errors={fieldErrors}
+            onFieldChange={onFieldChange}
+          />
+
+          <Separator />
+
+          <StudyScheduleFields
+            schedule={effectiveSchedule}
+            errors={{
+              timezone: fieldErrors.timezone,
+              weeklyMinutes: fieldErrors.weeklyMinutes,
+            }}
+            onChange={onScheduleChange}
+          />
+
+          {showFeasibilityAlert ? (
+            <GoalFeasibilityAlert
+              feasibility={feasibility}
+              onExtendDeadline={onExtendDeadline}
+              onApplyBalancedSchedule={onApplyBalancedSchedule}
+            />
+          ) : null}
+        </CardContent>
+
+        <CardFooter className="mt-6 justify-end">
+          <Button type="submit" disabled={isSubmitting}>
+            {isSubmitting ? <Spinner data-icon="inline-start" /> : null}
+            <span>
+              {isSubmitting
+                ? tSummary("submittingButton")
+                : tSummary("submitButton")}
+            </span>
+          </Button>
+        </CardFooter>
+      </form>
+    </Card>
+  );
+}

@@ -18,6 +18,7 @@ import {
   getLocalIsoDate,
   type BaselineStatus,
   type CreateLearningGoalInput,
+  type LearningAnalyticsEventType,
   type LearningGoalDTO,
   type ParsedLearningGoalInput,
   type StudyScheduleDTO,
@@ -285,4 +286,50 @@ export async function listLearningGoalsForUser(
     .orderBy(desc(learningGoal.createdAt));
 
   return rows.map(mapLearningGoalToDTO);
+}
+
+export type AnalyticsMetadataValue = string | number | boolean | null;
+
+export interface RecordLearningAnalyticsEventParams extends GoalsDeps {
+  userId: string;
+  goalId?: string | null;
+  eventType: LearningAnalyticsEventType;
+  metadata?: Record<string, AnalyticsMetadataValue | undefined>;
+}
+
+function serializeAnalyticsMetadata(
+  metadata?: Record<string, AnalyticsMetadataValue | undefined>,
+): string | null {
+  if (!metadata) {
+    return null;
+  }
+
+  const cleanEntries = Object.entries(metadata).filter(
+    (entry): entry is [string, AnalyticsMetadataValue] =>
+      entry[1] !== undefined,
+  );
+  if (cleanEntries.length === 0) {
+    return null;
+  }
+
+  return JSON.stringify(Object.fromEntries(cleanEntries));
+}
+
+/**
+ * Appends a free-text-free analytics event with numeric/categorical metadata.
+ */
+export async function recordLearningAnalyticsEvent({
+  userId,
+  goalId = null,
+  eventType,
+  metadata,
+  db = defaultDb,
+}: RecordLearningAnalyticsEventParams): Promise<void> {
+  await db.insert(learningAnalyticsEvent).values({
+    id: randomUUID(),
+    userId,
+    goalId,
+    eventType,
+    metadataJson: serializeAnalyticsMetadata(metadata),
+  });
 }

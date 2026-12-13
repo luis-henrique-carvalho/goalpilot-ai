@@ -16,6 +16,7 @@ import {
   getStudyScheduleForUser,
   GoalsError,
   listLearningGoalsForUser,
+  recordLearningAnalyticsEvent,
 } from "./goals.server";
 
 describe("goals.server (postgres-test)", () => {
@@ -238,5 +239,53 @@ describe("goals.server (postgres-test)", () => {
     expect(ownerGoals).toHaveLength(1);
     expect(otherSchedule).toBeNull();
     expect(otherGoals).toEqual([]);
+  });
+
+  it("persists numeric/categorical learning_analytics_event rows via recordLearningAnalyticsEvent", async () => {
+    const userId = await seedUser("Telemetry");
+
+    await recordLearningAnalyticsEvent({
+      userId,
+      goalId: null,
+      eventType: "ai_diagnostic_turn",
+      metadata: {
+        provider: "openai",
+        model: "gpt-4o-mini",
+        durationMs: 312,
+        inputTokens: 120,
+        outputTokens: 45,
+        totalTokens: 165,
+        readyToConfirm: false,
+        ignoredUndefined: undefined,
+      },
+      db: ctx.db,
+    });
+
+    const rows = await ctx.db
+      .select()
+      .from(learningAnalyticsEvent)
+      .where(eq(learningAnalyticsEvent.userId, userId));
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      userId,
+      goalId: null,
+      eventType: "ai_diagnostic_turn",
+    });
+
+    const meta = JSON.parse(rows[0]?.metadataJson ?? "{}") as Record<
+      string,
+      unknown
+    >;
+    expect(meta).toEqual({
+      provider: "openai",
+      model: "gpt-4o-mini",
+      durationMs: 312,
+      inputTokens: 120,
+      outputTokens: 45,
+      totalTokens: 165,
+      readyToConfirm: false,
+    });
+    expect("ignoredUndefined" in meta).toBe(false);
   });
 });

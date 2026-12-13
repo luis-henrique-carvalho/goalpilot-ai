@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   createLearningGoalInputSchema,
+  diagnosticCoachModelOutputSchema,
+  diagnosticTurnRequestSchema,
+  diagnosticTurnResponseSchema,
   evaluateGoalFeasibility,
   studyScheduleInputSchema,
 } from "./goals.schemas";
@@ -204,6 +207,164 @@ describe("goals.schemas", () => {
         minimumRecommendedHours: 10,
         reasonCode: "OK",
       });
+    });
+  });
+
+  describe("diagnosticTurnRequestSchema", () => {
+    it("accepts valid messages, nullable draft fields, and supported locales", () => {
+      const parsed = diagnosticTurnRequestSchema.safeParse({
+        messages: [
+          { role: "user", content: "  I want to learn portrait photography  " },
+          { role: "assistant", content: "What kind of portraits?" },
+        ],
+        draft: {
+          outcome: "Build a portrait portfolio",
+          targetDate: null,
+          currentLevel: "Beginner",
+          successCriterion: null,
+          targetValue: null,
+          baselineValue: null,
+          baselineStatus: "pending",
+          firstChallenge: null,
+          weeklyMinutes: 180,
+          timezone: "America/Sao_Paulo",
+        },
+        locale: "pt-BR",
+      });
+
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.messages[0]?.content).toBe(
+          "I want to learn portrait photography",
+        );
+        expect(parsed.data.locale).toBe("pt-BR");
+        expect(parsed.data.draft.weeklyMinutes).toBe(180);
+      }
+    });
+
+    it("defaults draft to empty object when omitted", () => {
+      const parsed = diagnosticTurnRequestSchema.safeParse({
+        messages: [{ role: "user", content: "Learn English" }],
+        locale: "en",
+      });
+
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.draft).toEqual({});
+      }
+    });
+
+    it("rejects empty messages, >40 messages, blank content, >4000 chars, and invalid locale", () => {
+      expect(
+        diagnosticTurnRequestSchema.safeParse({
+          messages: [],
+          locale: "en",
+        }).success,
+      ).toBe(false);
+
+      const fortyOneMessages = Array.from({ length: 41 }, () => ({
+        role: "user",
+        content: "hi",
+      }));
+      expect(
+        diagnosticTurnRequestSchema.safeParse({
+          messages: fortyOneMessages,
+          locale: "en",
+        }).success,
+      ).toBe(false);
+
+      expect(
+        diagnosticTurnRequestSchema.safeParse({
+          messages: [{ role: "user", content: "   " }],
+          locale: "en",
+        }).success,
+      ).toBe(false);
+
+      expect(
+        diagnosticTurnRequestSchema.safeParse({
+          messages: [{ role: "user", content: "a".repeat(4001) }],
+          locale: "en",
+        }).success,
+      ).toBe(false);
+
+      expect(
+        diagnosticTurnRequestSchema.safeParse({
+          messages: [{ role: "user", content: "Hola" }],
+          locale: "es",
+        }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe("diagnosticCoachModelOutputSchema", () => {
+    it("accepts structured coach reply with partial draftUpdates and readiness flag", () => {
+      const parsed = diagnosticCoachModelOutputSchema.safeParse({
+        reply: "Great goal! Let's start with one natural-light portrait.",
+        draftUpdates: {
+          outcome: "Build a 10-portrait natural-light portfolio",
+          successCriterion: "10 curated portraits with balanced exposure",
+          baselineStatus: "pending",
+          firstChallenge: "Shoot 1 portrait near a window in natural light",
+        },
+        feasibilityNote: "With 90 min/week, consider extending your deadline.",
+        readyToConfirm: false,
+      });
+
+      expect(parsed.success).toBe(true);
+    });
+
+    it("rejects empty reply, invalid baselineStatus, or missing readyToConfirm", () => {
+      expect(
+        diagnosticCoachModelOutputSchema.safeParse({
+          reply: "",
+          draftUpdates: {},
+          readyToConfirm: false,
+        }).success,
+      ).toBe(false);
+
+      expect(
+        diagnosticCoachModelOutputSchema.safeParse({
+          reply: "Ok",
+          draftUpdates: { baselineStatus: "unknown" },
+          readyToConfirm: false,
+        }).success,
+      ).toBe(false);
+
+      expect(
+        diagnosticCoachModelOutputSchema.safeParse({
+          reply: "Ok",
+          draftUpdates: {},
+        }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe("diagnosticTurnResponseSchema", () => {
+    it("validates the complete diagnostic turn API response", () => {
+      const parsed = diagnosticTurnResponseSchema.safeParse({
+        ok: true,
+        reply: "Sounds realistic!",
+        draftUpdates: {
+          outcome: "Speak conversational English",
+          targetDate: "2027-06-01",
+        },
+        readyToConfirm: true,
+        feasibility: {
+          isFeasible: true,
+          weeksRemaining: 12,
+          weeklyMinutes: 180,
+          totalAvailableHours: 36,
+          minimumRecommendedHours: 10,
+          reasonCode: "OK",
+        },
+        meta: {
+          provider: "openai",
+          model: "gpt-4o-mini",
+          durationMs: 420,
+        },
+      });
+
+      expect(parsed.success).toBe(true);
     });
   });
 });

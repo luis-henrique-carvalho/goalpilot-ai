@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: Learning Goal & Study Schedule Creation + Dashboard Persistence
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Authenticated **Diagnostic** POST endpoint enforces session authentication and `hasActiveProSubscription` (`403` when inactive), returning structured **Coach** replies and partial summary card updates in the active **Locale** (`pt-BR` or `en`)
-- [ ] **Diagnostic** conversation guides vague intentions (e.g., learning photography) into a clear long-term outcome, an agreed first **Challenge**, an observable success criterion (with **Baseline** optionally `"Pending"`), and feasibility feedback when routine and target date conflict
-- [ ] Incomplete **Diagnostic** chat messages and draft state remain strictly in browser memory and are never persisted to PostgreSQL prior to confirmation
-- [ ] On AI provider error, missing key, or timeout, the UI displays a clear retry control in the chat while keeping all summary card fields manually editable and submittable
-- [ ] Every AI **Diagnostic** turn records structured logs and OpenTelemetry spans (provider, model, tokens/estimated cost, latency, error outcome) and persists free-text-free AI usage/failure analytics events
-- [ ] Boundary tests for the **Diagnostic** Route Handler verify `401`/`403` enforcement, active **Locale** propagation, structured output handling, error fallback, and telemetry emission (mocking only the external AI SDK model call), and component tests verify live card synchronization and AI-failure manual completion
+- [x] Authenticated **Diagnostic** POST endpoint enforces session authentication and `hasActiveProSubscription` (`403` when inactive), returning structured **Coach** replies and partial summary card updates in the active **Locale** (`pt-BR` or `en`)
+- [x] **Diagnostic** conversation guides vague intentions (e.g., learning photography) into a clear long-term outcome, an agreed first **Challenge**, an observable success criterion (with **Baseline** optionally `"Pending"`), and feasibility feedback when routine and target date conflict
+- [x] Incomplete **Diagnostic** chat messages and draft state remain strictly in browser memory and are never persisted to PostgreSQL prior to confirmation
+- [x] On AI provider error, missing key, or timeout, the UI displays a clear retry control in the chat while keeping all summary card fields manually editable and submittable
+- [x] Every AI **Diagnostic** turn records structured logs and OpenTelemetry spans (provider, model, tokens/estimated cost, latency, error outcome) and persists free-text-free AI usage/failure analytics events
+- [x] Boundary tests for the **Diagnostic** Route Handler verify `401`/`403` enforcement, active **Locale** propagation, structured output handling, error fallback, and telemetry emission (mocking only the external AI SDK model call), and component tests verify live card synchronization and AI-failure manual completion

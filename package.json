@@ -24,6 +24,9 @@
     "inngest:dev": "npx inngest-cli@latest dev -u http://localhost:3000/api/inngest"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.120",
+    "@ai-sdk/google": "^4.0.139",
+    "@ai-sdk/openai": "^4.0.134",
     "@aws-sdk/client-s3": "^3.1189.0",
     "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@base-ui/react": "^1.7.0",
@@ -38,6 +41,7 @@
     "@stripe/stripe-js": "^6.1.0",
     "@tanstack/react-table": "^9.3.1",
     "@vercel/otel": "^2.3.0",
+    "ai": "^7.1.5",
     "better-auth": "^1.1.18",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

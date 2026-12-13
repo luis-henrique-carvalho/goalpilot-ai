@@ -1,7 +1,14 @@
 import { z } from "zod";
+import { aiProviderSchema } from "@/lib/ai/ai.schemas";
 
 export const BASELINE_STATUSES = ["pending", "recorded"] as const;
 export type BaselineStatus = (typeof BASELINE_STATUSES)[number];
+
+export const DIAGNOSTIC_LOCALES = ["en", "pt-BR"] as const;
+export type DiagnosticLocale = (typeof DIAGNOSTIC_LOCALES)[number];
+
+export const DIAGNOSTIC_MESSAGE_ROLES = ["user", "assistant"] as const;
+export type DiagnosticMessageRole = (typeof DIAGNOSTIC_MESSAGE_ROLES)[number];
 
 export const FEASIBILITY_REASON_CODES = [
   "OK",
@@ -306,3 +313,100 @@ export function evaluateGoalFeasibility({
     reasonCode: "OK",
   };
 }
+
+export const goalFeasibilityResultSchema = z.object({
+  isFeasible: z.boolean(),
+  weeksRemaining: z.number().nonnegative(),
+  weeklyMinutes: z.number().int().nonnegative(),
+  totalAvailableHours: z.number().nonnegative(),
+  minimumRecommendedHours: z.number().nonnegative(),
+  reasonCode: z.enum(FEASIBILITY_REASON_CODES),
+});
+
+export const diagnosticMessageSchema = z.object({
+  role: z.enum(DIAGNOSTIC_MESSAGE_ROLES),
+  content: z.string().trim().min(1, "Message cannot be empty").max(4000),
+});
+
+export type DiagnosticMessage = z.infer<typeof diagnosticMessageSchema>;
+
+export const diagnosticDraftSchema = z.object({
+  outcome: z.string().trim().max(500).optional().nullable(),
+  targetDate: z.string().trim().max(32).optional().nullable(),
+  currentLevel: z.string().trim().max(300).optional().nullable(),
+  successCriterion: z.string().trim().max(500).optional().nullable(),
+  targetValue: z.string().trim().max(200).optional().nullable(),
+  baselineValue: z.string().trim().max(200).optional().nullable(),
+  baselineStatus: z.enum(BASELINE_STATUSES).optional().nullable(),
+  firstChallenge: z.string().trim().max(500).optional().nullable(),
+  weeklyMinutes: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_DAILY_MINUTES * 7)
+    .optional()
+    .nullable(),
+  timezone: z.string().trim().max(100).optional().nullable(),
+});
+
+export type DiagnosticDraft = z.infer<typeof diagnosticDraftSchema>;
+
+export const diagnosticTurnRequestSchema = z.object({
+  messages: z
+    .array(diagnosticMessageSchema)
+    .min(1, "At least one message is required")
+    .max(40, "Conversation exceeds maximum turn limit"),
+  draft: diagnosticDraftSchema.optional().default({}),
+  locale: z.enum(DIAGNOSTIC_LOCALES),
+});
+
+export type DiagnosticTurnRequestInput = z.input<
+  typeof diagnosticTurnRequestSchema
+>;
+export type DiagnosticTurnRequest = z.output<
+  typeof diagnosticTurnRequestSchema
+>;
+
+export const diagnosticCoachDraftUpdatesSchema = z.object({
+  outcome: z.string().optional(),
+  targetDate: z.string().optional(),
+  currentLevel: z.string().optional(),
+  successCriterion: z.string().optional(),
+  targetValue: z.string().optional(),
+  baselineValue: z.string().optional(),
+  baselineStatus: z.enum(BASELINE_STATUSES).optional(),
+  firstChallenge: z.string().optional(),
+});
+
+export type DiagnosticCoachDraftUpdates = z.infer<
+  typeof diagnosticCoachDraftUpdatesSchema
+>;
+
+export const diagnosticCoachModelOutputSchema = z.object({
+  reply: z.string().min(1),
+  draftUpdates: diagnosticCoachDraftUpdatesSchema,
+  feasibilityNote: z.string().optional(),
+  readyToConfirm: z.boolean(),
+});
+
+export type DiagnosticCoachModelOutput = z.infer<
+  typeof diagnosticCoachModelOutputSchema
+>;
+
+export const diagnosticTurnResponseSchema = z.object({
+  ok: z.literal(true),
+  reply: z.string().min(1),
+  draftUpdates: diagnosticCoachDraftUpdatesSchema,
+  feasibilityNote: z.string().optional(),
+  readyToConfirm: z.boolean(),
+  feasibility: goalFeasibilityResultSchema.optional(),
+  meta: z.object({
+    provider: aiProviderSchema,
+    model: z.string().min(1),
+    durationMs: z.number().int().nonnegative(),
+  }),
+});
+
+export type DiagnosticTurnResponse = z.infer<
+  typeof diagnosticTurnResponseSchema
+>;
