@@ -18,7 +18,13 @@ import {
 
 export class RoadmapError extends Error {
   constructor(
-    public readonly code: "NOT_FOUND" | "IN_PROGRESS",
+    public readonly code:
+      | "NOT_FOUND"
+      | "IN_PROGRESS"
+      | "NOT_READY"
+      | "STALE_WEEK"
+      | "INVALID_ROADMAP"
+      | "CAPACITY_EXCEEDED",
     message: string,
   ) {
     super(message);
@@ -107,7 +113,11 @@ export async function getLatestRoadmapForUser(
   return {
     id: proposal.id,
     goalId: proposal.goalId,
-    status: proposal.status as RoadmapProposalDTO["status"],
+    status:
+      proposal.status === "active" || proposal.status === "archived"
+        ? "completed"
+        : (proposal.status as RoadmapProposalDTO["status"]),
+    isActive: proposal.status === "active",
     weekStart: proposal.weekStart,
     timezone: proposal.timezone,
     ...content,

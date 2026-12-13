@@ -13,72 +13,83 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Link } from "@/i18n/navigation";
-import { STUDY_SCHEDULE_DAYS } from "@/features/goals/goal-date-utils";
 import type { AppLocale } from "@/i18n/routing";
 import { CompletedRoadmap } from "@/features/roadmap/components/completed-roadmap";
+import { GenerationStatus } from "@/features/roadmap/components/generation-status";
+import {
+  RoadmapAvailability,
+  type OtherGoalChallenge,
+} from "@/features/roadmap/components/roadmap-availability";
 import {
   getLocalIsoDate,
   type StudyScheduleDTO,
 } from "@/features/goals/goals.schemas";
+import { type RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 import {
-  getRemainingAvailability,
-  getWeekStart,
-  type RoadmapProposalDTO,
-} from "@/features/roadmap/roadmap.schemas";
-import { generateRoadmapAction } from "@/features/roadmap/server/roadmap.actions";
+  approveRoadmapAction,
+  generateRoadmapAction,
+} from "@/features/roadmap/server/roadmap.actions";
 
 interface RoadmapWorkspaceProps {
   goalId: string;
+  goalTargetDate: string;
   locale: AppLocale;
   proposal: RoadmapProposalDTO | null;
+  activeRoadmap?: RoadmapProposalDTO | null;
+  otherGoalChallenges?: OtherGoalChallenge[];
   schedule: StudyScheduleDTO | null;
   localToday: string | null;
   isPro: boolean;
 }
 
-function getWeekSummary(
-  proposal: RoadmapProposalDTO | null,
-  schedule: StudyScheduleDTO | null,
-  localToday: string | null,
-) {
-  const challenges =
-    proposal?.status === "completed" ? proposal.challenges : [];
-  const isCurrentWeek =
-    !proposal ||
-    (localToday !== null && proposal.weekStart === getWeekStart(localToday));
-  const totalMinutes = challenges.reduce(
-    (sum, challenge) =>
-      sum +
-      (localToday && challenge.date >= localToday
-        ? challenge.durationMinutes
-        : 0),
-    0,
-  );
-  const availableMinutes =
-    schedule && localToday
-      ? getRemainingAvailability(localToday, schedule).reduce(
-          (sum, day) => sum + day.minutes,
-          0,
-        )
-      : 0;
-  return { isCurrentWeek, totalMinutes, availableMinutes };
+function getApprovalError(code: string) {
+  switch (code) {
+    case "STALE_WEEK":
+      return "approvalStaleWeek";
+    case "CAPACITY_EXCEEDED":
+      return "approvalCapacityExceeded";
+    case "INVALID_ROADMAP":
+    case "INVALID_INPUT":
+      return "approvalInvalidRoadmap";
+    case "NOT_READY":
+      return "approvalNotReady";
+    case "NOT_FOUND":
+      return "approvalNotFound";
+    case "UNAUTHORIZED":
+      return "approvalUnauthorized";
+    case "FORBIDDEN":
+      return "subscriptionError";
+    default:
+      return "approvalError";
+  }
 }
 
 /** Displays a saved proposal and tracks a durable generation while the page is open. */
 export function RoadmapWorkspace({
   goalId,
+  goalTargetDate,
   locale,
   proposal,
+  activeRoadmap = null,
+  otherGoalChallenges = [],
   schedule,
   localToday,
   isPro,
 }: RoadmapWorkspaceProps) {
   const t = useTranslations("Goals.roadmap");
-  const tDays = useTranslations("Goals.schedule.days");
   const router = useRouter();
   const [isSubmitting, startTransition] = useTransition();
   const [error, setError] = useState<
-    "requestError" | "subscriptionError" | null
+    | "requestError"
+    | "subscriptionError"
+    | "approvalStaleWeek"
+    | "approvalCapacityExceeded"
+    | "approvalInvalidRoadmap"
+    | "approvalNotReady"
+    | "approvalNotFound"
+    | "approvalUnauthorized"
+    | "approvalError"
+    | null
   >(null);
   const isPending = proposal?.status === "pending";
 
@@ -124,11 +135,29 @@ export function RoadmapWorkspace({
     });
   }
 
-  const { isCurrentWeek, totalMinutes, availableMinutes } = getWeekSummary(
-    proposal,
-    schedule,
-    localToday,
-  );
+  function approve() {
+    if (!proposal) return;
+    setError(null);
+    startTransition(async () => {
+      try {
+        const result = await approveRoadmapAction({
+          goalId,
+          proposalId: proposal.id,
+        });
+        if (!result.ok) {
+          setError(getApprovalError(result.errorCode));
+          return;
+        }
+        router.refresh();
+      } catch {
+        setError("approvalError");
+      }
+    });
+  }
+
+  const active = activeRoadmap ?? (proposal?.isActive ? proposal : null);
+  const showProposal =
+    proposal?.status === "completed" && proposal.id !== active?.id;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)]">
@@ -151,7 +180,19 @@ export function RoadmapWorkspace({
             </CardContent>
           </Card>
         ) : null}
-        {!proposal ? (
+        {active ? (
+          <div className="space-y-4">
+            <Typography
+              variant="unstyled"
+              as="h2"
+              className="text-lg font-semibold"
+            >
+              {t("activeRoadmap")}
+            </Typography>
+            <CompletedRoadmap proposal={active} locale={locale} />
+          </div>
+        ) : null}
+        {!proposal && !active ? (
           <Card>
             <CardHeader>
               <CardTitle role="heading" aria-level={2}>
@@ -168,37 +209,12 @@ export function RoadmapWorkspace({
             ) : null}
           </Card>
         ) : null}
-        {proposal?.status === "pending" ? (
-          <Card>
-            <CardHeader>
-              <CardTitle role="heading" aria-level={2}>
-                {t("pendingTitle")}
-              </CardTitle>
-              <CardDescription role="status" aria-live="polite">
-                {t("pendingDescription")}
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        ) : null}
-        {proposal?.status === "failed" ? (
-          <Card>
-            <CardHeader>
-              <CardTitle role="heading" aria-level={2}>
-                {t("failedTitle")}
-              </CardTitle>
-              <CardDescription role="status">
-                {t("failedDescription")}
-              </CardDescription>
-            </CardHeader>
-            {isPro ? (
-              <CardContent>
-                <Button onClick={generate} disabled={isSubmitting}>
-                  {isSubmitting ? t("starting") : t("retry")}
-                </Button>
-              </CardContent>
-            ) : null}
-          </Card>
-        ) : null}
+        <GenerationStatus
+          proposal={proposal}
+          isPro={isPro}
+          isSubmitting={isSubmitting}
+          onRetry={generate}
+        />
         {error ? (
           <Typography
             variant="unstyled"
@@ -208,55 +224,32 @@ export function RoadmapWorkspace({
             {t(error)}
           </Typography>
         ) : null}
-        {proposal?.status === "completed" ? (
-          <CompletedRoadmap proposal={proposal} locale={locale} />
+        {showProposal && proposal ? (
+          <div className="space-y-4">
+            <Typography
+              variant="unstyled"
+              as="h2"
+              className="text-lg font-semibold"
+            >
+              {t("proposedRoadmap")}
+            </Typography>
+            <CompletedRoadmap proposal={proposal} locale={locale} />
+            {isPro ? (
+              <Button onClick={approve} disabled={isSubmitting}>
+                {isSubmitting ? t("approving") : t("approve")}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </section>
-      <aside className="min-w-0">
-        <Card>
-          <CardHeader>
-            <CardTitle role="heading" aria-level={2}>
-              {t("availabilityTitle")}
-            </CardTitle>
-            <CardDescription>{t("availabilityDescription")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <Typography variant="unstyled" className="font-medium tabular-nums">
-              {proposal?.status === "completed" && isCurrentWeek
-                ? t("loadSummary", {
-                    planned: totalMinutes,
-                    available: availableMinutes,
-                  })
-                : t("availableSummary", { available: availableMinutes })}
-            </Typography>
-            {proposal?.status === "completed" && !isCurrentWeek ? (
-              <Typography variant="unstyled" className="text-muted-foreground">
-                {t("staleWeek")}
-              </Typography>
-            ) : null}
-            {schedule ? (
-              <dl className="space-y-1">
-                {STUDY_SCHEDULE_DAYS.map(({ field, dayKey }) => (
-                  <div key={field} className="flex justify-between gap-3">
-                    <dt>{tDays(dayKey)}</dt>
-                    <dd className="tabular-nums">
-                      {t("minutes", { minutes: schedule[field] })}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-            {schedule ? (
-              <Typography
-                variant="unstyled"
-                className="break-words text-muted-foreground"
-              >
-                {schedule.timezone}
-              </Typography>
-            ) : null}
-          </CardContent>
-        </Card>
-      </aside>
+      <RoadmapAvailability
+        goalTargetDate={goalTargetDate}
+        proposal={proposal}
+        schedule={schedule}
+        localToday={localToday}
+        otherGoalChallenges={otherGoalChallenges}
+        locale={locale}
+      />
     </div>
   );
 }

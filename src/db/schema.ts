@@ -184,6 +184,9 @@ export const learningRoadmapProposal = pgTable(
   },
   (table) => [
     index("learning_roadmap_proposal_goal_idx").on(table.goalId),
+    uniqueIndex("learning_roadmap_proposal_active_goal_idx")
+      .on(table.goalId)
+      .where(sql`${table.status} = 'active'`),
     uniqueIndex("learning_roadmap_proposal_pending_goal_idx")
       .on(table.goalId)
       .where(sql`${table.status} = 'pending'`),

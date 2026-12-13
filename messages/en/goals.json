@@ -199,7 +199,7 @@
     "retry": "Try again",
     "requestError": "The request could not be started. Check your connection and try again.",
     "readOnlyTitle": "Read-only access",
-    "readOnlyDescription": "Your saved roadmap stays available. An active subscription is required to generate one.",
+    "readOnlyDescription": "Your saved roadmap stays available. An active subscription is required to generate or approve one.",
     "manageSubscription": "Manage subscription",
     "milestonesTitle": "Milestones",
     "milestonesDescription": "Your path to your learning goal.",
@@ -214,8 +214,21 @@
     "availabilityDescription": "Your shared schedule across all your goals.",
     "loadSummary": "{planned} min planned · {available} min available for the rest of this week",
     "minutes": "{minutes} min",
-    "subscriptionError": "Your subscription must be active to generate a roadmap. Check your subscription and try again.",
+    "subscriptionError": "An active subscription is required to generate or approve a roadmap. Check your subscription and try again.",
     "availableSummary": "{available} min available for the rest of this week",
-    "staleWeek": "This proposal is from a different week; the availability shown is for the current week."
+    "staleWeek": "This proposal is from a different week; the availability shown is for the current week.",
+    "activeRoadmap": "Active roadmap",
+    "proposedRoadmap": "Roadmap proposal",
+    "approve": "Approve roadmap",
+    "approving": "Approving…",
+    "approvalStaleWeek": "This proposal is from a previous week. Request a new proposal for the current week.",
+    "approvalCapacityExceeded": "The challenges exceed your available study time. Adjust your shared schedule or request a new proposal.",
+    "approvalInvalidRoadmap": "This proposal is no longer valid. Request a new proposal and review its dates and challenges.",
+    "approvalNotReady": "This proposal is not ready to approve. Wait for generation or try again.",
+    "approvalNotFound": "This proposal could not be found. Refresh the page and try again.",
+    "approvalUnauthorized": "Sign in again to approve your roadmap.",
+    "approvalError": "Could not approve your roadmap. Try again.",
+    "otherGoalChallenges": "Other goals this week",
+    "otherGoalChallengeDetail": "{goal} · {date} · {minutes} min"
   }
 }

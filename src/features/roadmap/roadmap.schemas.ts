@@ -42,6 +42,7 @@ export type RoadmapProposalDTO = RoadmapContent & {
   id: string;
   goalId: string;
   status: "pending" | "completed" | "failed";
+  isActive: boolean;
   weekStart: string;
   timezone: string;
 };

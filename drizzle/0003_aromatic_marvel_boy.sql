@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "learning_roadmap_proposal_active_goal_idx" ON "learning_roadmap_proposal" USING btree ("goal_id") WHERE "learning_roadmap_proposal"."status" = 'active';

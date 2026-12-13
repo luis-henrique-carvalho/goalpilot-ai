@@ -8,9 +8,11 @@ import type { StudyScheduleDTO } from "@/features/goals/goals.schemas";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 
 const generate = vi.fn();
+const approve = vi.fn();
 const refresh = vi.fn();
 vi.mock("@/features/roadmap/server/roadmap.actions", () => ({
   generateRoadmapAction: (...args: unknown[]) => generate(...args),
+  approveRoadmapAction: (...args: unknown[]) => approve(...args),
 }));
 vi.mock("@/i18n/navigation", () => ({
   Link: ({
@@ -49,6 +51,7 @@ const proposal: RoadmapProposalDTO = {
   id: "proposal-1",
   goalId: "goal-1",
   status: "completed",
+  isActive: false,
   weekStart: "2026-12-07",
   timezone: "America/Sao_Paulo",
   milestones: [
@@ -83,6 +86,7 @@ function show(
     >
       <RoadmapWorkspace
         goalId="goal-1"
+        goalTargetDate="2027-06-30"
         locale={locale}
         proposal={null}
         schedule={schedule}
@@ -97,6 +101,7 @@ function show(
 describe("RoadmapWorkspace", () => {
   beforeEach(() => {
     generate.mockReset();
+    approve.mockReset();
     refresh.mockReset();
   });
 
@@ -149,6 +154,22 @@ describe("RoadmapWorkspace", () => {
     ).toBeTruthy();
   });
 
+  it("excludes availability after the goal deadline", () => {
+    show({
+      goalTargetDate: "2026-12-08",
+      schedule: {
+        ...schedule,
+        mondayMinutes: 0,
+        wednesdayMinutes: 0,
+        fridayMinutes: 60,
+        weeklyMinutes: 60,
+      },
+    });
+    expect(
+      screen.getByText("0 min available for the rest of this week"),
+    ).toBeTruthy();
+  });
+
   it("does not compare a past week's proposal to current availability", () => {
     show({ proposal, localToday: "2026-12-14" });
     expect(
@@ -176,6 +197,83 @@ describe("RoadmapWorkspace", () => {
     ).toBe("/billing");
   });
 
+  it("approves a completed proposal and refreshes its persisted state", async () => {
+    approve.mockResolvedValue({ ok: true });
+    show({ proposal });
+    fireEvent.click(screen.getByRole("button", { name: "Approve roadmap" }));
+    await waitFor(() =>
+      expect(approve).toHaveBeenCalledWith({
+        goalId: "goal-1",
+        proposalId: "proposal-1",
+      }),
+    );
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it.each([
+    ["STALE_WEEK", "This proposal is from a previous week"],
+    ["CAPACITY_EXCEEDED", "available study time"],
+    ["INVALID_ROADMAP", "proposal is no longer valid"],
+    ["FORBIDDEN", "active subscription"],
+  ])("explains approval failure %s", async (code, message) => {
+    approve.mockResolvedValue({ ok: false, errorCode: code });
+    show({ proposal });
+    fireEvent.click(screen.getByRole("button", { name: "Approve roadmap" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(message);
+  });
+
+  it("explains capacity conflicts in Portuguese", async () => {
+    approve.mockResolvedValue({ ok: false, errorCode: "CAPACITY_EXCEEDED" });
+    show({ proposal }, "pt-BR");
+    fireEvent.click(screen.getByRole("button", { name: "Aprovar roteiro" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "tempo disponível de estudo",
+    );
+  });
+
+  it("shows other goals’ commitments and subtracts them from the remaining availability", () => {
+    show({
+      proposal,
+      otherGoalChallenges: [
+        {
+          id: "challenge-2",
+          date: "2026-12-07",
+          durationMinutes: 45,
+          title: "Practice portrait",
+          goalId: "goal-2",
+          goalOutcome: "Learn photography",
+        },
+      ],
+    });
+    expect(
+      screen.getByText(
+        "45 min planned · 135 min available for the rest of this week",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Practice portrait")).toBeTruthy();
+    expect(screen.getByText(/Learn photography/)).toBeTruthy();
+  });
+
+  it("shows the approved roadmap while a later proposal is processing and in read-only mode", () => {
+    show({
+      proposal: {
+        ...proposal,
+        id: "proposal-2",
+        status: "pending",
+        milestones: [],
+        challenges: [],
+      },
+      activeRoadmap: { ...proposal, isActive: true },
+      isPro: false,
+    });
+    expect(screen.getByText("Active roadmap")).toBeTruthy();
+    expect(screen.getByText("Tell a story")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("background");
+    expect(
+      screen.queryByRole("button", { name: "Approve roadmap" }),
+    ).toBeNull();
+  });
+
   it("shows pending and failure states and permits a retry", async () => {
     generate.mockResolvedValue({ ok: true });
     const { rerender } = show({
@@ -191,6 +289,7 @@ describe("RoadmapWorkspace", () => {
       <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
         <RoadmapWorkspace
           goalId="goal-1"
+          goalTargetDate="2027-06-30"
           locale="en"
           proposal={{
             ...proposal,

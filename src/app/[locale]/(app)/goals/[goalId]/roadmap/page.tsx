@@ -6,7 +6,11 @@ import { PageHeader } from "@/components/shared/page-header";
 import { getLocalIsoDate } from "@/features/goals/goals.schemas";
 import { getUserGoalsDashboardData } from "@/features/goals/server/goals-queries.server";
 import { RoadmapWorkspace } from "@/features/roadmap/components/roadmap-workspace";
-import { getRoadmapProposalForGoal } from "@/features/roadmap/server/roadmap-queries.server";
+import {
+  getActiveRoadmapForGoal,
+  getOtherGoalChallengesForGoal,
+  getRoadmapProposalForGoal,
+} from "@/features/roadmap/server/roadmap-queries.server";
 import { routing } from "@/i18n/routing";
 import { requireAuthenticatedSession } from "@/lib/auth/session.server";
 
@@ -19,12 +23,19 @@ export default async function RoadmapPage({
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
   await requireAuthenticatedSession(locale);
-  const [{ goals, studySchedule, entitlement }, proposal, t] =
-    await Promise.all([
-      getUserGoalsDashboardData(),
-      getRoadmapProposalForGoal(goalId),
-      getTranslations("Goals.roadmap"),
-    ]);
+  const [
+    { goals, studySchedule, entitlement },
+    proposal,
+    activeRoadmap,
+    otherGoalChallenges,
+    t,
+  ] = await Promise.all([
+    getUserGoalsDashboardData(),
+    getRoadmapProposalForGoal(goalId),
+    getActiveRoadmapForGoal(goalId),
+    getOtherGoalChallengesForGoal(goalId),
+    getTranslations("Goals.roadmap"),
+  ]);
   const goal = goals.find((item) => item.id === goalId);
   if (!goal) notFound();
   return (
@@ -32,8 +43,11 @@ export default async function RoadmapPage({
       <PageHeader title={t("title")} description={goal.outcome} />
       <RoadmapWorkspace
         goalId={goalId}
+        goalTargetDate={goal.targetDate}
         locale={locale}
         proposal={proposal}
+        activeRoadmap={activeRoadmap}
+        otherGoalChallenges={otherGoalChallenges}
         schedule={studySchedule}
         localToday={
           studySchedule ? getLocalIsoDate(studySchedule.timezone) : null

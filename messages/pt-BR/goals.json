@@ -199,7 +199,7 @@
     "retry": "Tentar novamente",
     "requestError": "Não foi possível iniciar a solicitação. Verifique sua conexão e tente novamente.",
     "readOnlyTitle": "Acesso somente para leitura",
-    "readOnlyDescription": "Seu roteiro salvo continua disponível. Para gerar um roteiro, é necessária uma assinatura ativa.",
+    "readOnlyDescription": "Seu roteiro salvo continua disponível. Uma assinatura ativa é necessária para gerar ou aprovar roteiros.",
     "manageSubscription": "Gerenciar assinatura",
     "milestonesTitle": "Marcos",
     "milestonesDescription": "Seu caminho até a meta de aprendizagem.",
@@ -214,8 +214,21 @@
     "availabilityDescription": "Sua agenda compartilhada entre todas as metas.",
     "loadSummary": "{planned} min planejados · {available} min disponíveis no restante desta semana",
     "minutes": "{minutes} min",
-    "subscriptionError": "É necessário ter uma assinatura ativa para gerar um roteiro. Verifique sua assinatura e tente novamente.",
+    "subscriptionError": "É necessária uma assinatura ativa para gerar ou aprovar um roteiro. Verifique sua assinatura e tente novamente.",
     "availableSummary": "{available} min disponíveis no restante desta semana",
-    "staleWeek": "Esta proposta é de outra semana; a disponibilidade exibida é da semana atual."
+    "staleWeek": "Esta proposta é de outra semana; a disponibilidade exibida é da semana atual.",
+    "activeRoadmap": "Roteiro ativo",
+    "proposedRoadmap": "Proposta de roteiro",
+    "approve": "Aprovar roteiro",
+    "approving": "Aprovando…",
+    "approvalStaleWeek": "Esta proposta é de uma semana anterior. Solicite uma nova proposta para a semana atual.",
+    "approvalCapacityExceeded": "Os desafios ultrapassam seu tempo disponível de estudo. Ajuste sua agenda compartilhada ou solicite uma nova proposta.",
+    "approvalInvalidRoadmap": "Esta proposta não é mais válida. Solicite uma nova proposta e revise as datas e os desafios.",
+    "approvalNotReady": "Esta proposta ainda não está pronta para aprovação. Aguarde a geração ou tente novamente.",
+    "approvalNotFound": "Esta proposta não foi encontrada. Atualize a página e tente novamente.",
+    "approvalUnauthorized": "Entre novamente para aprovar o roteiro.",
+    "approvalError": "Não foi possível aprovar o roteiro. Tente novamente.",
+    "otherGoalChallenges": "Outras metas nesta semana",
+    "otherGoalChallengeDetail": "{goal} · {date} · {minutes} min"
   }
 }
