@@ -6,6 +6,7 @@ import { db as defaultDb } from "@/db";
 import {
   learningGoal,
   learningRoadmapProposal,
+  learningRoadmapMasteredTopic,
   studySchedule,
 } from "@/db/schema";
 import { getLocalIsoDate } from "@/features/goals/goals.schemas";
@@ -130,6 +131,7 @@ export async function loadRoadmapGenerationContext(
   proposal: typeof learningRoadmapProposal.$inferSelect;
   goal: typeof learningGoal.$inferSelect;
   schedule: typeof studySchedule.$inferSelect;
+  masteredTopics: string[];
 } | null> {
   const database = params.db ?? defaultDb;
   const [row] = await database
@@ -155,7 +157,17 @@ export async function loadRoadmapGenerationContext(
       ),
     )
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const topics = await database
+    .select({ topic: learningRoadmapMasteredTopic.topic })
+    .from(learningRoadmapMasteredTopic)
+    .where(
+      and(
+        eq(learningRoadmapMasteredTopic.userId, params.userId),
+        eq(learningRoadmapMasteredTopic.goalId, row.goal.id),
+      ),
+    );
+  return { ...row, masteredTopics: topics.map((item) => item.topic) };
 }
 
 export async function completeRoadmapProposal(

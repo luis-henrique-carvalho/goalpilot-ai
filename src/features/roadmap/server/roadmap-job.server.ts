@@ -37,6 +37,7 @@ type RoadmapContext = {
     | "firstChallenge"
   >;
   proposal: { locale: string };
+  masteredTopics: string[];
 };
 type RoadmapStep = Parameters<typeof executeAiInference>[0]["step"];
 
@@ -59,6 +60,7 @@ async function inferRoadmap(
     },
     today,
     availability,
+    masteredTopics: context.masteredTopics,
   });
   const result = await executeAiInference({
     event: {
@@ -76,6 +78,7 @@ async function inferRoadmap(
           "Each challenge: id (unique string), milestoneId (existing milestone id), title, date (YYYY-MM-DD), durationMinutes (positive integer), instructions, completionCriterion.",
           "Only schedule challenges on availability dates with positive minutes; their durations combined on each day cannot exceed that day's minutes. If all days have zero minutes, challenges must be an empty array; otherwise include at least one challenge.",
           "Use the firstChallenge from the diagnostic where practical, adapting it to available time. Include no detailed future-week challenges.",
+          "Consider masteredTopics as learner declarations, not verified performance, when designing the roadmap.",
         ].join("\n"),
       },
     },

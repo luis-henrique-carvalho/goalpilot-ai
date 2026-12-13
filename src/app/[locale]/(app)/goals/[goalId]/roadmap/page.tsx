@@ -10,6 +10,8 @@ import {
   getActiveRoadmapForGoal,
   getOtherGoalChallengesForGoal,
   getRoadmapProposalForGoal,
+  getRoadmapProposalsForGoal,
+  getMasteredTopicsForGoal,
 } from "@/features/roadmap/server/roadmap-queries.server";
 import { routing } from "@/i18n/routing";
 import { requireAuthenticatedSession } from "@/lib/auth/session.server";
@@ -26,12 +28,16 @@ export default async function RoadmapPage({
   const [
     { goals, studySchedule, entitlement },
     proposal,
+    proposals,
+    masteredTopics,
     activeRoadmap,
     otherGoalChallenges,
     t,
   ] = await Promise.all([
     getUserGoalsDashboardData(),
     getRoadmapProposalForGoal(goalId),
+    getRoadmapProposalsForGoal(goalId),
+    getMasteredTopicsForGoal(goalId),
     getActiveRoadmapForGoal(goalId),
     getOtherGoalChallengesForGoal(goalId),
     getTranslations("Goals.roadmap"),
@@ -46,6 +52,8 @@ export default async function RoadmapPage({
         goalTargetDate={goal.targetDate}
         locale={locale}
         proposal={proposal}
+        proposals={proposals}
+        masteredTopics={masteredTopics}
         activeRoadmap={activeRoadmap}
         otherGoalChallenges={otherGoalChallenges}
         schedule={studySchedule}

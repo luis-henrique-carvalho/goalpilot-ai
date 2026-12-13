@@ -9,10 +9,14 @@ import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 
 const generate = vi.fn();
 const approve = vi.fn();
+const save = vi.fn();
+const mastery = vi.fn();
 const refresh = vi.fn();
 vi.mock("@/features/roadmap/server/roadmap.actions", () => ({
   generateRoadmapAction: (...args: unknown[]) => generate(...args),
   approveRoadmapAction: (...args: unknown[]) => approve(...args),
+  saveRoadmapProposalAction: (...args: unknown[]) => save(...args),
+  setMasteredTopicAction: (...args: unknown[]) => mastery(...args),
 }));
 vi.mock("@/i18n/navigation", () => ({
   Link: ({
@@ -102,6 +106,8 @@ describe("RoadmapWorkspace", () => {
   beforeEach(() => {
     generate.mockReset();
     approve.mockReset();
+    save.mockReset();
+    mastery.mockReset();
     refresh.mockReset();
   });
 
@@ -122,13 +128,15 @@ describe("RoadmapWorkspace", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(
       "could not be started",
     );
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Generate roadmap",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false);
+    await waitFor(() => {
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Generate roadmap",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false);
+    });
   });
 
   it.each(["en", "pt-BR"] as const)(
@@ -305,5 +313,232 @@ describe("RoadmapWorkspace", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(generate).toHaveBeenCalledOnce());
+  });
+
+  it("edits and saves milestone and challenge fields without generating automatically", async () => {
+    save.mockResolvedValue({ ok: true });
+    show({ proposal });
+    fireEvent.click(screen.getByRole("button", { name: "Edit proposal" }));
+    const title = screen.getAllByLabelText("Title");
+    fireEvent.change(title[0], { target: { value: "Revised milestone" } });
+    fireEvent.change(screen.getByLabelText("Duration (minutes)"), {
+      target: { value: "30" },
+    });
+    fireEvent.change(screen.getByLabelText("Instructions"), {
+      target: { value: "Practise once" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          goalId: "goal-1",
+          proposalId: "proposal-1",
+          content: expect.objectContaining({
+            milestones: [
+              expect.objectContaining({ title: "Revised milestone" }),
+            ],
+            challenges: [
+              expect.objectContaining({
+                durationMinutes: 30,
+                instructions: "Practise once",
+              }),
+            ],
+          }),
+        }),
+      ),
+    );
+    expect(generate).not.toHaveBeenCalled();
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("preserves edited content on failed save and leaves the editor open", async () => {
+    save.mockResolvedValue({ ok: false, errorCode: "INVALID_INPUT" });
+    show({ proposal });
+    fireEvent.click(screen.getByRole("button", { name: "Edit proposal" }));
+    fireEvent.change(screen.getAllByLabelText("Title")[0], {
+      target: { value: "Unsaved change" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Could not save",
+    );
+    expect(
+      (screen.getAllByLabelText("Title")[0] as HTMLInputElement).value,
+    ).toBe("Unsaved change");
+  });
+
+  it("selects between preserved drafts and approves the selected proposal", async () => {
+    approve.mockResolvedValue({ ok: true });
+    const next = {
+      ...proposal,
+      id: "proposal-2",
+      milestones: [{ ...proposal.milestones[0], title: "New path" }],
+    };
+    show({ proposal: next, proposals: [next, proposal] });
+    expect(screen.getByText("New path")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Proposal 2" }));
+    expect(screen.getByText("Tell a story")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve roadmap" }));
+    await waitFor(() =>
+      expect(approve).toHaveBeenCalledWith({
+        goalId: "goal-1",
+        proposalId: "proposal-1",
+      }),
+    );
+  });
+
+  it("marks a topic as mastered without automatically generating a proposal", async () => {
+    mastery.mockResolvedValue({ ok: true });
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Speaking.*Already mastered/ }),
+    );
+    await waitFor(() =>
+      expect(mastery).toHaveBeenCalledWith({
+        goalId: "goal-1",
+        topic: "Speaking",
+        mastered: true,
+      }),
+    );
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the old proposal accessible while another proposal is processing or fails", () => {
+    const running = {
+      ...proposal,
+      id: "proposal-2",
+      status: "pending" as const,
+      milestones: [],
+      challenges: [],
+    };
+    show({ proposal: running, proposals: [running, proposal] });
+    expect(screen.getByText("Tell a story")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("background");
+    expect(
+      screen.queryByRole("button", { name: "Generate another proposal" }),
+    ).toBeNull();
+  });
+
+  it("hides editing and mastery controls in read-only mode", () => {
+    show({
+      proposal,
+      proposals: [proposal],
+      isPro: false,
+      masteredTopics: ["Speaking"],
+    });
+    expect(screen.queryByRole("button", { name: "Edit proposal" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Generate another proposal" }),
+    ).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText(/Speaking.*Already mastered/)).toBeTruthy();
+  });
+
+  it("clears an old failed generation after a later retry succeeds", () => {
+    const failed = {
+      ...proposal,
+      id: "failed-1",
+      status: "failed" as const,
+      milestones: [],
+      challenges: [],
+    };
+    show({ proposal, proposals: [proposal, failed] });
+    expect(screen.getByText("Tell a story")).toBeTruthy();
+    expect(
+      screen.queryByText("Your roadmap could not be generated"),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Generate another proposal" }),
+    ).toBeTruthy();
+  });
+
+  it("removes a challenge so a draft can become an empty week", async () => {
+    save.mockResolvedValue({ ok: true });
+    show({ proposal });
+    fireEvent.click(screen.getByRole("button", { name: "Edit proposal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove challenge 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.objectContaining({ challenges: [] }),
+        }),
+      ),
+    );
+  });
+
+  it("adds a challenge to an empty draft and links it to a milestone", async () => {
+    save.mockResolvedValue({ ok: true });
+    show({ proposal: { ...proposal, challenges: [] } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit proposal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add challenge" }));
+    const title = screen.getAllByLabelText("Title");
+    fireEvent.change(title[1], { target: { value: "New challenge" } });
+    fireEvent.change(screen.getByLabelText("Instructions"), {
+      target: { value: "Do the exercise" },
+    });
+    fireEvent.change(screen.getByLabelText("Completion criterion"), {
+      target: { value: "Finish the exercise" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.objectContaining({
+            challenges: [
+              expect.objectContaining({
+                title: "New challenge",
+                milestoneId: "milestone-1",
+                date: "2026-12-07",
+              }),
+            ],
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("preserves an open editor when a background proposal completes", () => {
+    const running = {
+      ...proposal,
+      id: "proposal-2",
+      status: "pending" as const,
+      milestones: [],
+      challenges: [],
+    };
+    const { rerender } = show({
+      proposal: running,
+      proposals: [running, proposal],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Edit proposal" }));
+    fireEvent.change(screen.getAllByLabelText("Title")[0], {
+      target: { value: "Unsaved change" },
+    });
+    const completed = {
+      ...proposal,
+      id: "proposal-2",
+      milestones: [{ ...proposal.milestones[0], title: "New path" }],
+    };
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <RoadmapWorkspace
+          goalId="goal-1"
+          goalTargetDate="2027-06-30"
+          locale="en"
+          proposal={completed}
+          proposals={[completed, proposal]}
+          schedule={schedule}
+          localToday="2026-12-07"
+          isPro
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(
+      (screen.getAllByLabelText("Title")[0] as HTMLInputElement).value,
+    ).toBe("Unsaved change");
+    expect(
+      (screen.getByRole("button", { name: "Proposal 1" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
   });
 });

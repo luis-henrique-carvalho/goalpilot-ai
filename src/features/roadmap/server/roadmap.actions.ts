@@ -4,7 +4,15 @@ import { revalidatePath } from "next/cache";
 import { hasActiveProSubscription } from "@/features/billing/server/billing-queries.server";
 import { z } from "zod";
 import { approveRoadmapForUser } from "@/features/roadmap/server/roadmap-approval.server";
-import { roadmapGenerationInputSchema } from "@/features/roadmap/roadmap.schemas";
+import {
+  roadmapContentSchema,
+  roadmapGenerationInputSchema,
+  type RoadmapContent,
+} from "@/features/roadmap/roadmap.schemas";
+import {
+  saveRoadmapProposalForUser,
+  setMasteredTopicForUser,
+} from "./roadmap-editing.server";
 import {
   createRoadmapProposalForUser,
   failRoadmapProposal,
@@ -110,6 +118,95 @@ export async function approveRoadmapAction(input: {
         errorName: error instanceof Error ? error.name : "UnknownError",
       },
       "Failed to approve roadmap",
+    );
+    return { ok: false, errorCode: "GENERIC" };
+  }
+}
+
+type EditResult =
+  | { ok: true }
+  | {
+      ok: false;
+      errorCode:
+        | "UNAUTHORIZED"
+        | "FORBIDDEN"
+        | "INVALID_INPUT"
+        | "NOT_FOUND"
+        | "NOT_READY"
+        | "GENERIC";
+    };
+
+export async function saveRoadmapProposalAction(input: {
+  goalId: string;
+  proposalId: string;
+  content: RoadmapContent;
+}): Promise<EditResult> {
+  const session = await getCurrentSession();
+  if (!session) return { ok: false, errorCode: "UNAUTHORIZED" };
+  if (!(await hasActiveProSubscription(session.user.id)))
+    return { ok: false, errorCode: "FORBIDDEN" };
+  const parsed = z
+    .object({
+      goalId: z.string().trim().min(1).max(200),
+      proposalId: z.string().trim().min(1).max(200),
+      content: roadmapContentSchema,
+    })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, errorCode: "INVALID_INPUT" };
+  try {
+    await saveRoadmapProposalForUser({
+      userId: session.user.id,
+      ...parsed.data,
+    });
+    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
+    return { ok: true };
+  } catch (error) {
+    if (
+      error instanceof RoadmapError &&
+      (error.code === "NOT_FOUND" || error.code === "NOT_READY")
+    )
+      return { ok: false, errorCode: error.code };
+    logger.error(
+      {
+        userId: session.user.id,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      },
+      "Failed to save roadmap draft",
+    );
+    return { ok: false, errorCode: "GENERIC" };
+  }
+}
+
+export async function setMasteredTopicAction(input: {
+  goalId: string;
+  topic: string;
+  mastered: boolean;
+}): Promise<EditResult> {
+  const session = await getCurrentSession();
+  if (!session) return { ok: false, errorCode: "UNAUTHORIZED" };
+  if (!(await hasActiveProSubscription(session.user.id)))
+    return { ok: false, errorCode: "FORBIDDEN" };
+  const parsed = z
+    .object({
+      goalId: z.string().trim().min(1).max(200),
+      topic: z.string().trim().min(1).max(2000),
+      mastered: z.boolean(),
+    })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, errorCode: "INVALID_INPUT" };
+  try {
+    await setMasteredTopicForUser({ userId: session.user.id, ...parsed.data });
+    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof RoadmapError && error.code === "NOT_FOUND")
+      return { ok: false, errorCode: error.code };
+    logger.error(
+      {
+        userId: session.user.id,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      },
+      "Failed to update mastered topic",
     );
     return { ok: false, errorCode: "GENERIC" };
   }

@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import { Typography } from "@/components/ui/typography";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Card,
   CardContent,
@@ -13,9 +14,15 @@ import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 export function CompletedRoadmap({
   proposal,
   locale,
+  masteredTopics = [],
+  onToggleMastery,
+  masteryPending = false,
 }: {
   proposal: RoadmapProposalDTO;
   locale: string;
+  masteredTopics?: string[];
+  onToggleMastery?: (topic: string, mastered: boolean) => void;
+  masteryPending?: boolean;
 }) {
   const t = useTranslations("Goals.roadmap");
   return (
@@ -59,7 +66,30 @@ export function CompletedRoadmap({
                   <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-muted-foreground">
                     {[...new Set(milestone.topics)].map((topic) => (
                       <li key={topic} className="break-words">
-                        {topic}
+                        {onToggleMastery ? (
+                          <label className="inline-flex items-start gap-2">
+                            <Checkbox
+                              checked={masteredTopics.includes(topic)}
+                              disabled={masteryPending}
+                              onCheckedChange={(checked) =>
+                                onToggleMastery(topic, checked)
+                              }
+                            />
+                            <span>
+                              {topic}{" "}
+                              <span className="text-muted-foreground">
+                                ({t("alreadyMastered")})
+                              </span>
+                            </span>
+                          </label>
+                        ) : (
+                          <>
+                            {topic}
+                            {masteredTopics.includes(topic)
+                              ? ` (${t("alreadyMastered")})`
+                              : ""}
+                          </>
+                        )}
                       </li>
                     ))}
                   </ul>

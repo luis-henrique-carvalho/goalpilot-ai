@@ -127,6 +127,7 @@ describe("roadmap background generation", () => {
           sundayMinutes: 60,
         },
         proposal: { locale: "pt-BR" },
+        masteredTopics: ["Apresentação"],
       } as never);
       vi.mocked(executeAiInference).mockResolvedValue({
         text: JSON.stringify({
@@ -175,6 +176,11 @@ describe("roadmap background generation", () => {
           },
         }),
       );
+      const inferenceRequest = vi.mocked(executeAiInference).mock.calls[0][0];
+      expect(
+        JSON.parse((inferenceRequest.event.data as { prompt: string }).prompt)
+          .masteredTopics,
+      ).toEqual(["Apresentação"]);
       expect(recordLearningAnalyticsEvent).toHaveBeenCalledWith(
         expect.objectContaining({
           eventType: "ai_roadmap_generated",

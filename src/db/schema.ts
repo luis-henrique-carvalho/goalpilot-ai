@@ -193,6 +193,27 @@ export const learningRoadmapProposal = pgTable(
   ],
 );
 
+export const learningRoadmapMasteredTopic = pgTable(
+  "learning_roadmap_mastered_topic",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    goalId: text("goal_id")
+      .notNull()
+      .references(() => learningGoal.id, { onDelete: "cascade" }),
+    topic: text("topic").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("learning_roadmap_mastered_topic_goal_topic_idx").on(
+      table.goalId,
+      table.topic,
+    ),
+  ],
+);
+
 export const learningAnalyticsEvent = pgTable(
   "learning_analytics_event",
   {

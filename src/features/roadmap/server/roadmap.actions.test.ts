@@ -9,6 +9,10 @@ vi.mock("@/lib/inngest/client", () => ({ inngest: { send: vi.fn() } }));
 vi.mock("@/lib/observability/logger.server", () => ({
   logger: { error: vi.fn() },
 }));
+vi.mock("@/features/roadmap/server/roadmap-editing.server", () => ({
+  saveRoadmapProposalForUser: vi.fn(),
+  setMasteredTopicForUser: vi.fn(),
+}));
 vi.mock("@/features/roadmap/server/roadmap-approval.server", () => ({
   approveRoadmapForUser: vi.fn(),
 }));
@@ -30,7 +34,16 @@ import {
 } from "@/features/roadmap/server/roadmap.server";
 import { inngest } from "@/lib/inngest/client";
 import { approveRoadmapForUser } from "@/features/roadmap/server/roadmap-approval.server";
-import { approveRoadmapAction, generateRoadmapAction } from "./roadmap.actions";
+import {
+  approveRoadmapAction,
+  generateRoadmapAction,
+  saveRoadmapProposalAction,
+  setMasteredTopicAction,
+} from "./roadmap.actions";
+import {
+  saveRoadmapProposalForUser,
+  setMasteredTopicForUser,
+} from "./roadmap-editing.server";
 
 describe("generateRoadmapAction", () => {
   const input = { goalId: "goal", locale: "en" as const };
@@ -112,5 +125,81 @@ describe("approveRoadmapAction", () => {
       userId: "learner",
       ...input,
     });
+  });
+});
+
+describe("roadmap draft and mastery actions", () => {
+  const content = {
+    milestones: [
+      {
+        id: "m1",
+        title: "Speaking",
+        description: "Present",
+        targetDate: "2099-01-01",
+        topics: ["Introductions"],
+      },
+    ],
+    challenges: [],
+  };
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getCurrentSession).mockResolvedValue({
+      user: { id: "learner" },
+    } as never);
+    vi.mocked(hasActiveProSubscription).mockResolvedValue(true);
+  });
+  it("rejects edits and declarations without an authenticated active subscriber", async () => {
+    vi.mocked(getCurrentSession).mockResolvedValueOnce(null);
+    expect(
+      await saveRoadmapProposalAction({
+        goalId: "goal",
+        proposalId: "p",
+        content,
+      }),
+    ).toEqual({ ok: false, errorCode: "UNAUTHORIZED" });
+    vi.mocked(hasActiveProSubscription).mockResolvedValueOnce(false);
+    expect(
+      await setMasteredTopicAction({
+        goalId: "goal",
+        topic: "Speaking",
+        mastered: true,
+      }),
+    ).toEqual({ ok: false, errorCode: "FORBIDDEN" });
+    expect(saveRoadmapProposalForUser).not.toHaveBeenCalled();
+    expect(setMasteredTopicForUser).not.toHaveBeenCalled();
+  });
+  it("passes session owner to draft edits and propagates ownership failures", async () => {
+    vi.mocked(saveRoadmapProposalForUser).mockRejectedValueOnce(
+      new RoadmapError("NOT_FOUND", "Missing"),
+    );
+    expect(
+      await saveRoadmapProposalAction({
+        goalId: "goal",
+        proposalId: "p",
+        content,
+      }),
+    ).toEqual({ ok: false, errorCode: "NOT_FOUND" });
+    expect(saveRoadmapProposalForUser).toHaveBeenCalledWith({
+      userId: "learner",
+      goalId: "goal",
+      proposalId: "p",
+      content,
+    });
+  });
+  it("updates a mastery declaration without enqueuing inference", async () => {
+    expect(
+      await setMasteredTopicAction({
+        goalId: "goal",
+        topic: "Introductions",
+        mastered: true,
+      }),
+    ).toEqual({ ok: true });
+    expect(setMasteredTopicForUser).toHaveBeenCalledWith({
+      userId: "learner",
+      goalId: "goal",
+      topic: "Introductions",
+      mastered: true,
+    });
+    expect(inngest.send).not.toHaveBeenCalled();
   });
 });
