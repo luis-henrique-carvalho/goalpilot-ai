@@ -5,26 +5,43 @@ import { expect, test } from "@playwright/test";
 import { createEmailVerificationToken } from "better-auth/api";
 import { and, eq, like } from "drizzle-orm";
 import { user, verification } from "../src/db/schema";
+import { getAppConfig } from "../src/lib/shared/app-config";
 import { assertNoHorizontalOverflow, createE2eDb } from "./helpers/e2e-harness";
 
-function resolveBetterAuthSecret(): string {
-  if (process.env.BETTER_AUTH_SECRET) {
-    return process.env.BETTER_AUTH_SECRET;
+function readOptionalEnvVar(key: string): string | undefined {
+  if (process.env[key]) {
+    return process.env[key];
   }
 
   const envPath = path.resolve(process.cwd(), ".env");
   if (fs.existsSync(envPath)) {
     const content = fs.readFileSync(envPath, "utf8");
+    const prefix = `${key}=`;
     for (const line of content.split(/\r?\n/)) {
-      const match = line.match(/^BETTER_AUTH_SECRET=(.*)$/);
-      if (match) {
-        return match[1].trim().replace(/^["']|["']$/g, "");
+      if (line.startsWith(prefix)) {
+        return line
+          .slice(prefix.length)
+          .trim()
+          .replace(/^["']|["']$/g, "");
       }
     }
   }
 
+  return undefined;
+}
+
+function resolveBetterAuthSecret(): string {
+  const secret = readOptionalEnvVar("BETTER_AUTH_SECRET");
+  if (secret) {
+    return secret;
+  }
+
   throw new Error("BETTER_AUTH_SECRET is not set in environment or .env");
 }
+
+const appName = getAppConfig({
+  NEXT_PUBLIC_APP_NAME: readOptionalEnvVar("NEXT_PUBLIC_APP_NAME"),
+}).name;
 
 test.describe("Auth & i18n end-to-end journeys", () => {
   test.use({ locale: "en-US" });
@@ -85,7 +102,7 @@ test.describe("Auth & i18n end-to-end journeys", () => {
 
     await page.goto("/pt-BR/sign-in");
     await expect(
-      page.getByText("Entrar no Next-Boilerplate", { exact: true }),
+      page.getByText(`Entrar no ${appName}`, { exact: true }),
     ).toBeVisible();
 
     await page.getByRole("combobox", { name: "Idioma" }).click();
@@ -93,7 +110,7 @@ test.describe("Auth & i18n end-to-end journeys", () => {
 
     await expect(page).toHaveURL(/\/en\/sign-in$/);
     await expect(
-      page.getByText("Sign in to Next-Boilerplate", { exact: true }),
+      page.getByText(`Sign in to ${appName}`, { exact: true }),
     ).toBeVisible();
   });
 
@@ -106,7 +123,7 @@ test.describe("Auth & i18n end-to-end journeys", () => {
       /\/en\/sign-in\?callbackUrl=%2Fen%2Fdashboard/,
     );
     await expect(
-      page.getByText("Sign in to Next-Boilerplate", { exact: true }),
+      page.getByText(`Sign in to ${appName}`, { exact: true }),
     ).toBeVisible();
   });
 

@@ -28,7 +28,7 @@ export type LearningAnalyticsEventType =
 export const DEFAULT_MINIMUM_RECOMMENDED_HOURS = 10;
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_DAILY_MINUTES = 720;
+export const MAX_DAILY_MINUTES = 720;
 const MS_PER_DAY = 86_400_000;
 
 export function isValidIanaTimeZone(timezone: string): boolean {
@@ -417,6 +417,21 @@ export const diagnosticMessageSchema = z.object({
 
 export type DiagnosticMessage = z.infer<typeof diagnosticMessageSchema>;
 
+export const diagnosticStudyScheduleUpdatesSchema = z.object({
+  mondayMinutes: dailyMinutesSchema.optional(),
+  tuesdayMinutes: dailyMinutesSchema.optional(),
+  wednesdayMinutes: dailyMinutesSchema.optional(),
+  thursdayMinutes: dailyMinutesSchema.optional(),
+  fridayMinutes: dailyMinutesSchema.optional(),
+  saturdayMinutes: dailyMinutesSchema.optional(),
+  sundayMinutes: dailyMinutesSchema.optional(),
+  timezone: z.string().optional(),
+});
+
+export type DiagnosticStudyScheduleUpdates = z.infer<
+  typeof diagnosticStudyScheduleUpdatesSchema
+>;
+
 export const diagnosticDraftSchema = z.object({
   outcome: z.string().trim().max(500).optional().nullable(),
   targetDate: z.string().trim().max(32).optional().nullable(),
@@ -434,6 +449,7 @@ export const diagnosticDraftSchema = z.object({
     .optional()
     .nullable(),
   timezone: z.string().trim().max(100).optional().nullable(),
+  studySchedule: diagnosticStudyScheduleUpdatesSchema.optional().nullable(),
 });
 
 export type DiagnosticDraft = z.infer<typeof diagnosticDraftSchema>;
@@ -463,11 +479,50 @@ export const diagnosticCoachDraftUpdatesSchema = z.object({
   baselineValue: z.string().optional(),
   baselineStatus: z.enum(BASELINE_STATUSES).optional(),
   firstChallenge: z.string().optional(),
+  studySchedule: diagnosticStudyScheduleUpdatesSchema.optional(),
 });
 
 export type DiagnosticCoachDraftUpdates = z.infer<
   typeof diagnosticCoachDraftUpdatesSchema
 >;
+
+export const DAILY_MINUTE_KEYS = [
+  "mondayMinutes",
+  "tuesdayMinutes",
+  "wednesdayMinutes",
+  "thursdayMinutes",
+  "fridayMinutes",
+  "saturdayMinutes",
+  "sundayMinutes",
+] as const;
+
+/**
+ * Resolves effective weekly study minutes by merging `draftUpdates.studySchedule`
+ * over `draft.studySchedule`, falling back to `draft.weeklyMinutes` when neither
+ * supplies daily values.
+ */
+export function resolveEffectiveDiagnosticWeeklyMinutes(
+  draft: DiagnosticDraft,
+  draftUpdates?: DiagnosticCoachDraftUpdates,
+): number | undefined {
+  let hasDailyMinutes = false;
+  let totalMinutes = 0;
+
+  for (const key of DAILY_MINUTE_KEYS) {
+    const dayMinutes =
+      draftUpdates?.studySchedule?.[key] ?? draft.studySchedule?.[key];
+    if (typeof dayMinutes === "number") {
+      hasDailyMinutes = true;
+      totalMinutes += dayMinutes;
+    }
+  }
+
+  if (hasDailyMinutes) {
+    return totalMinutes;
+  }
+
+  return draft.weeklyMinutes ?? undefined;
+}
 
 export const diagnosticCoachModelOutputSchema = z.object({
   reply: z.string().min(1),
@@ -479,6 +534,123 @@ export const diagnosticCoachModelOutputSchema = z.object({
 export type DiagnosticCoachModelOutput = z.infer<
   typeof diagnosticCoachModelOutputSchema
 >;
+
+const diagnosticRawStudyScheduleUpdatesSchema = z.object({
+  mondayMinutes: z.number().nullable(),
+  tuesdayMinutes: z.number().nullable(),
+  wednesdayMinutes: z.number().nullable(),
+  thursdayMinutes: z.number().nullable(),
+  fridayMinutes: z.number().nullable(),
+  saturdayMinutes: z.number().nullable(),
+  sundayMinutes: z.number().nullable(),
+  timezone: z.string().nullable(),
+});
+
+const diagnosticCoachRawDraftUpdatesSchema = z.object({
+  outcome: z.string().nullable(),
+  targetDate: z.string().nullable(),
+  currentLevel: z.string().nullable(),
+  successCriterion: z.string().nullable(),
+  targetValue: z.string().nullable(),
+  baselineValue: z.string().nullable(),
+  baselineStatus: z.enum(BASELINE_STATUSES).nullable(),
+  firstChallenge: z.string().nullable(),
+  studySchedule: diagnosticRawStudyScheduleUpdatesSchema.nullable(),
+});
+
+/**
+ * OpenAI strict-JSON-Schema-compatible structured output schema for LLM turns.
+ * Every object property is required and `.nullable()` instead of `.optional()`,
+ * and numeric schedule minutes avoid integer/range constraints so provider decoding
+ * cannot fail on floats before `normalizeCoachModelOutput` sanitizes them.
+ */
+export const diagnosticCoachRawModelOutputSchema = z.object({
+  reply: z.string().min(1),
+  draftUpdates: diagnosticCoachRawDraftUpdatesSchema,
+  feasibilityNote: z.string().nullable(),
+  readyToConfirm: z.boolean(),
+});
+
+export type DiagnosticCoachRawModelOutput = z.infer<
+  typeof diagnosticCoachRawModelOutputSchema
+>;
+
+type DiagnosticRawStudyScheduleUpdates = z.infer<
+  typeof diagnosticRawStudyScheduleUpdatesSchema
+>;
+
+function normalizeCoachStudySchedule(
+  rawSchedule: DiagnosticRawStudyScheduleUpdates | null,
+): DiagnosticStudyScheduleUpdates | undefined {
+  if (!rawSchedule) {
+    return undefined;
+  }
+
+  const normalized: DiagnosticStudyScheduleUpdates = {};
+  for (const key of DAILY_MINUTE_KEYS) {
+    const rawValue = rawSchedule[key];
+    if (typeof rawValue === "number" && Number.isFinite(rawValue)) {
+      normalized[key] = Math.min(
+        MAX_DAILY_MINUTES,
+        Math.max(0, Math.round(rawValue)),
+      );
+    }
+  }
+
+  const timezone = normalizeOptionalText(rawSchedule.timezone);
+  if (timezone) {
+    normalized.timezone = timezone;
+  }
+
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
+}
+
+const DRAFT_UPDATE_TEXT_KEYS = [
+  "outcome",
+  "targetDate",
+  "currentLevel",
+  "successCriterion",
+  "targetValue",
+  "baselineValue",
+  "firstChallenge",
+] as const;
+
+/**
+ * Sanitizes raw strict-JSON-Schema LLM output into `DiagnosticCoachModelOutput`:
+ * omits `null`/blank fields, trims strings, and rounds/clamps daily study minutes
+ * into `0..MAX_DAILY_MINUTES`.
+ */
+export function normalizeCoachModelOutput(
+  raw: DiagnosticCoachRawModelOutput,
+): DiagnosticCoachModelOutput {
+  const draftUpdates: DiagnosticCoachDraftUpdates = {};
+  for (const key of DRAFT_UPDATE_TEXT_KEYS) {
+    const normalizedText = normalizeOptionalText(raw.draftUpdates[key]);
+    if (normalizedText) {
+      draftUpdates[key] = normalizedText;
+    }
+  }
+
+  if (raw.draftUpdates.baselineStatus !== null) {
+    draftUpdates.baselineStatus = raw.draftUpdates.baselineStatus;
+  }
+
+  const studySchedule = normalizeCoachStudySchedule(
+    raw.draftUpdates.studySchedule,
+  );
+  if (studySchedule) {
+    draftUpdates.studySchedule = studySchedule;
+  }
+
+  const feasibilityNote = normalizeOptionalText(raw.feasibilityNote);
+
+  return {
+    reply: raw.reply,
+    draftUpdates,
+    ...(feasibilityNote ? { feasibilityNote } : {}),
+    readyToConfirm: raw.readyToConfirm,
+  };
+}
 
 export const diagnosticTurnResponseSchema = z.object({
   ok: z.literal(true),

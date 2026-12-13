@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
-    branches: [master]
+    branches: [main]
 
 jobs:
   verify:
@@ -34,6 +34,7 @@ jobs:
       STRIPE_SECRET_KEY: sk_test_ci_placeholder
       STRIPE_WEBHOOK_SECRET: whsec_ci_placeholder
       SKIP_TEST_DB: "1"
+      SKIP_TEST_DOCKER: "1"
 
     steps:
       - name: Checkout

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import enGoals from "../../../../messages/en/goals.json";
 import ptBrGoals from "../../../../messages/pt-BR/goals.json";
 import { DiagnosticCoachRequestError } from "@/features/goals/diagnostic-coach-client";
+import { buildDiagnosticDraftPayload } from "@/features/goals/diagnostic-draft-utils";
 import type { StudyScheduleDTO } from "@/features/goals/goals.schemas";
 
 const mockPush = vi.fn();
@@ -552,5 +553,279 @@ describe("GoalCreationWorkspace", () => {
     }
     expect(screen.queryByText(enGoals.coach.readyToConfirmBadge)).toBeNull();
     expect(screen.queryByText(enGoals.coach.readyToConfirmHint)).toBeNull();
+  });
+
+  it("syncs Coach draftUpdates.studySchedule into the schedule grid, updates weekly total to 150, clears stale schedule errors, and sends studySchedule in diagnostic payload", async () => {
+    const validFutureDate = futureIsoDate(90);
+    const requestDiagnosticTurn = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        reply:
+          "Great — I added Tuesday, Thursday, and Saturday study sessions and set your goal details.",
+        draftUpdates: {
+          outcome: "Build a 10-portrait photography portfolio",
+          targetDate: validFutureDate,
+          successCriterion: "10 portraits evaluated by rubric",
+          firstChallenge: "Take 1 portrait in natural window light",
+          studySchedule: {
+            tuesdayMinutes: 45,
+            thursdayMinutes: 45,
+            saturdayMinutes: 60,
+            timezone: "Europe/Lisbon",
+          },
+        },
+        readyToConfirm: true,
+        meta: {
+          provider: "openai",
+          model: "gpt-4o-mini",
+          durationMs: 120,
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        reply: "Looks solid!",
+        draftUpdates: {},
+        readyToConfirm: true,
+        meta: {
+          provider: "openai",
+          model: "gpt-4o-mini",
+          durationMs: 85,
+        },
+      });
+
+    renderWithIntl(
+      <GoalCreationWorkspace
+        initialStudySchedule={null}
+        requestDiagnosticTurn={requestDiagnosticTurn}
+      />,
+      "en",
+    );
+
+    // Trigger stale validation errors before Coach fills schedule and target date.
+    fireEvent.click(screen.getByRole("button", { name: "Save Learning Goal" }));
+    expect(screen.getByText(enGoals.errors.weeklyMinutesPositive)).toBeTruthy();
+    expect(screen.getByText(enGoals.errors.targetDateInvalid)).toBeTruthy();
+    expect(screen.queryByText(enGoals.coach.readyToConfirmBadge)).toBeNull();
+
+    const coachInput = screen.getByLabelText(enGoals.coach.inputLabel);
+    fireEvent.change(coachInput, {
+      target: {
+        value:
+          "I want a 10-portrait portfolio by 3 months from now, studying 45m Tue/Thu and 60m Sat in Europe/Lisbon.",
+      },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: enGoals.coach.sendButton }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Great — I added Tuesday, Thursday, and Saturday study sessions and set your goal details.",
+      ),
+    ).toBeTruthy();
+
+    expect((screen.getByLabelText("Mon") as HTMLInputElement).value).toBe("0");
+    expect((screen.getByLabelText("Tue") as HTMLInputElement).value).toBe("45");
+    expect((screen.getByLabelText("Wed") as HTMLInputElement).value).toBe("0");
+    expect((screen.getByLabelText("Thu") as HTMLInputElement).value).toBe("45");
+    expect((screen.getByLabelText("Fri") as HTMLInputElement).value).toBe("0");
+    expect((screen.getByLabelText("Sat") as HTMLInputElement).value).toBe("60");
+    expect((screen.getByLabelText("Sun") as HTMLInputElement).value).toBe("0");
+    expect(
+      (screen.getByLabelText("Timezone (IANA)") as HTMLInputElement).value,
+    ).toBe("Europe/Lisbon");
+
+    expect(screen.getByText("2.5h / week (150 min)")).toBeTruthy();
+    expect(screen.queryByText(enGoals.errors.weeklyMinutesPositive)).toBeNull();
+    expect(screen.queryByText(enGoals.errors.targetDateInvalid)).toBeNull();
+
+    expect(
+      screen.getAllByText(enGoals.coach.readyToConfirmBadge).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText(enGoals.coach.readyToConfirmHint)).toBeTruthy();
+
+    // Next Coach turn carries the synced per-day studySchedule in the /api/diagnostic draft payload.
+    fireEvent.change(coachInput, {
+      target: { value: "Can we double-check the schedule?" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: enGoals.coach.sendButton }),
+    );
+
+    await waitFor(() => {
+      expect(requestDiagnosticTurn).toHaveBeenCalledTimes(2);
+    });
+
+    expect(requestDiagnosticTurn).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        draft: expect.objectContaining({
+          weeklyMinutes: 150,
+          timezone: "Europe/Lisbon",
+          studySchedule: {
+            mondayMinutes: 0,
+            tuesdayMinutes: 45,
+            wednesdayMinutes: 0,
+            thursdayMinutes: 45,
+            fridayMinutes: 0,
+            saturdayMinutes: 60,
+            sundayMinutes: 0,
+            timezone: "Europe/Lisbon",
+          },
+        }),
+      }),
+    );
+
+    const payload = buildDiagnosticDraftPayload(
+      {
+        outcome: "Build a 10-portrait photography portfolio",
+        targetDate: validFutureDate,
+        currentLevel: "",
+        successCriterion: "10 portraits evaluated by rubric",
+        targetValue: "",
+        baselineValue: "",
+        firstChallenge: "Take 1 portrait in natural window light",
+        studySchedule: {
+          timezone: "Europe/Lisbon",
+          mondayMinutes: 0,
+          tuesdayMinutes: 45,
+          wednesdayMinutes: 0,
+          thursdayMinutes: 45,
+          fridayMinutes: 0,
+          saturdayMinutes: 60,
+          sundayMinutes: 0,
+        },
+      },
+      150,
+      "Europe/Lisbon",
+    );
+    expect(payload.studySchedule).toEqual({
+      mondayMinutes: 0,
+      tuesdayMinutes: 45,
+      wednesdayMinutes: 0,
+      thursdayMinutes: 45,
+      fridayMinutes: 0,
+      saturdayMinutes: 60,
+      sundayMinutes: 0,
+      timezone: "Europe/Lisbon",
+    });
+  });
+
+  it("preserves learner edits made while a Coach turn is in flight and computes readiness and error clearing from the merged draft", async () => {
+    const validFutureDate = futureIsoDate(90);
+    let resolveTurn!: (value: {
+      ok: true;
+      reply: string;
+      draftUpdates: {
+        targetDate: string;
+        successCriterion: string;
+        firstChallenge: string;
+        studySchedule: {
+          thursdayMinutes: number;
+          timezone: string;
+        };
+      };
+      readyToConfirm: boolean;
+      meta: {
+        provider: "openai";
+        model: string;
+        durationMs: number;
+      };
+    }) => void;
+
+    const requestDiagnosticTurn = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveTurn = resolve;
+        }),
+    );
+
+    renderWithIntl(
+      <GoalCreationWorkspace
+        initialStudySchedule={null}
+        requestDiagnosticTurn={requestDiagnosticTurn}
+      />,
+      "en",
+    );
+
+    // Trigger stale validation errors before starting a Coach turn.
+    fireEvent.click(screen.getByRole("button", { name: "Save Learning Goal" }));
+    expect(screen.getByText(enGoals.errors.outcomeRequired)).toBeTruthy();
+    expect(screen.getByText(enGoals.errors.weeklyMinutesPositive)).toBeTruthy();
+    expect(screen.getByText(enGoals.errors.targetDateInvalid)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(enGoals.coach.inputLabel), {
+      target: { value: "Help me plan my Spanish goal" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: enGoals.coach.sendButton }),
+    );
+
+    expect(requestDiagnosticTurn).toHaveBeenCalledTimes(1);
+
+    // Edit outcome and Tuesday minutes while the Coach request is still in flight.
+    fireEvent.change(screen.getByLabelText(enGoals.summary.outcomeLabel), {
+      target: { value: "Speak conversational Spanish" },
+    });
+    fireEvent.change(screen.getByLabelText("Tue"), {
+      target: { value: "45" },
+    });
+
+    resolveTurn({
+      ok: true,
+      reply:
+        "Added your target date, criterion, first challenge, and Thursday session.",
+      draftUpdates: {
+        targetDate: validFutureDate,
+        successCriterion: "Hold a 10-minute unscripted conversation",
+        firstChallenge: "Record a 2-minute self-introduction",
+        studySchedule: {
+          thursdayMinutes: 45,
+          timezone: "Europe/Lisbon",
+        },
+      },
+      readyToConfirm: true,
+      meta: {
+        provider: "openai",
+        model: "gpt-4o-mini",
+        durationMs: 110,
+      },
+    });
+
+    expect(
+      await screen.findByText(
+        "Added your target date, criterion, first challenge, and Thursday session.",
+      ),
+    ).toBeTruthy();
+
+    expect(
+      (
+        screen.getByLabelText(
+          enGoals.summary.outcomeLabel,
+        ) as HTMLTextAreaElement
+      ).value,
+    ).toBe("Speak conversational Spanish");
+    expect((screen.getByLabelText("Tue") as HTMLInputElement).value).toBe("45");
+    expect((screen.getByLabelText("Thu") as HTMLInputElement).value).toBe("45");
+    expect(
+      (screen.getByLabelText("Timezone (IANA)") as HTMLInputElement).value,
+    ).toBe("Europe/Lisbon");
+    expect(screen.getByText("1.5h / week (90 min)")).toBeTruthy();
+
+    expect(screen.queryByText(enGoals.errors.outcomeRequired)).toBeNull();
+    expect(screen.queryByText(enGoals.errors.weeklyMinutesPositive)).toBeNull();
+    expect(screen.queryByText(enGoals.errors.targetDateInvalid)).toBeNull();
+    expect(
+      screen.queryByText(enGoals.errors.successCriterionRequired),
+    ).toBeNull();
+    expect(
+      screen.queryByText(enGoals.errors.firstChallengeRequired),
+    ).toBeNull();
+
+    expect(
+      screen.getAllByText(enGoals.coach.readyToConfirmBadge).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText(enGoals.coach.readyToConfirmHint)).toBeTruthy();
   });
 });
