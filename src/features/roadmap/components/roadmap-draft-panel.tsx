@@ -1,33 +1,34 @@
 "use client";
 
 import { useState } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { EditTextField } from "./edit-text-field";
-import { ChallengeEditor } from "./challenge-editor";
-import { RemoveDialog } from "./roadmap-remove-dialog";
-import { RoadmapNodeDetails } from "./roadmap-node-details";
-
 import type {
   RoadmapContent,
   RoadmapProposalDTO,
 } from "@/features/roadmap/roadmap.schemas";
+import { RoadmapNodeDetails } from "./roadmap-node-details";
+import { RoadmapNodeForm } from "./roadmap-node-form";
+import { RemoveDialog } from "./roadmap-remove-dialog";
 
 export type NodeSelection = { type: "milestone" | "challenge"; id: string };
+
 export function RoadmapDraftPanel({
   proposal,
   selection,
-  view,
   locale,
   masteredTopics,
   onToggleMastery,
   masteryPending,
   isPro,
+  isViewingActive = false,
   localToday,
   content,
   editing,
   setEditing,
+  error = null,
   onChange,
   onSave,
   onCancelEdit,
@@ -37,16 +38,17 @@ export function RoadmapDraftPanel({
 }: {
   proposal: RoadmapProposalDTO;
   selection: NodeSelection;
-  view: "map" | "list";
   locale: string;
   masteredTopics: string[];
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending: boolean;
   isPro: boolean;
+  isViewingActive?: boolean;
   localToday: string | null;
   content: RoadmapContent;
   editing: boolean;
   setEditing: (value: boolean) => void;
+  error?: string | null;
   onChange: (value: RoadmapContent) => void;
   onSave: () => void;
   onCancelEdit: () => void;
@@ -56,6 +58,14 @@ export function RoadmapDraftPanel({
 }) {
   const t = useTranslations("Goals.roadmap");
   const [removeOpen, setRemoveOpen] = useState(false);
+
+  const sortedMilestones = [...content.milestones].sort((a, b) =>
+    a.targetDate.localeCompare(b.targetDate),
+  );
+  const milestoneIndex =
+    selection.type === "milestone"
+      ? sortedMilestones.findIndex((x) => x.id === selection.id)
+      : -1;
   const m =
     selection.type === "milestone"
       ? content.milestones.find((x) => x.id === selection.id)
@@ -64,7 +74,11 @@ export function RoadmapDraftPanel({
     selection.type === "challenge"
       ? content.challenges.find((x) => x.id === selection.id)
       : undefined;
+
   if (!m && !c) return null;
+
+  const canEditDraft = isPro && !isViewingActive;
+
   const patchMilestone = (values: Partial<NonNullable<typeof m>>) =>
     onChange({
       ...content,
@@ -72,6 +86,7 @@ export function RoadmapDraftPanel({
         x.id === selection.id ? { ...x, ...values } : x,
       ),
     });
+
   const patchChallenge = (_: number, values: Partial<NonNullable<typeof c>>) =>
     onChange({
       ...content,
@@ -79,20 +94,14 @@ export function RoadmapDraftPanel({
         x.id === selection.id ? { ...x, ...values } : x,
       ),
     });
+
   return (
-    <aside
-      className={cn(
-        "fixed inset-x-0 bottom-0 z-40 max-h-[70vh] overflow-y-auto rounded-t-xl border bg-card p-4 shadow-lg md:inset-x-auto md:top-4 md:bottom-auto md:rounded-lg",
-        view === "list"
-          ? "md:sticky md:z-auto md:w-full"
-          : "md:absolute md:right-4 md:w-96",
-      )}
-      aria-label={t("nodeDetails")}
-    >
-      {!editing ? (
+    <div className="space-y-4">
+      {!editing || !canEditDraft ? (
         <>
           <RoadmapNodeDetails
             selectedMilestone={m}
+            milestoneIndex={milestoneIndex >= 0 ? milestoneIndex : 0}
             selectedChallenge={c}
             challengeMilestoneTitle={
               content.milestones.find((x) => x.id === c?.milestoneId)?.title
@@ -104,13 +113,28 @@ export function RoadmapDraftPanel({
             onClose={onClose}
             embedded
           />
-          {isPro && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button onClick={() => setEditing(true)}>
+          {error ? (
+            <Alert variant="destructive" role="alert">
+              <AlertDescription>{t(error)}</AlertDescription>
+            </Alert>
+          ) : null}
+          {isViewingActive && isPro ? (
+            <Alert>
+              <AlertDescription className="text-xs">
+                {t("activeImmutableHint")}
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {canEditDraft ? (
+            <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+              <Button type="button" size="sm" onClick={() => setEditing(true)}>
+                <Pencil data-icon="inline-start" />
                 {m ? t("editMilestoneNode") : t("editChallengeNode")}
               </Button>
-              {m && (
+              {m ? (
                 <Button
+                  type="button"
+                  size="sm"
                   variant="outline"
                   onClick={() => {
                     const id = crypto.randomUUID();
@@ -134,81 +158,42 @@ export function RoadmapDraftPanel({
                   }}
                   disabled={content.challenges.length >= 30}
                 >
+                  <Plus data-icon="inline-start" />
                   {t("addChallenge")}
                 </Button>
-              )}
-              {c && (
-                <Button variant="outline" onClick={() => setRemoveOpen(true)}>
+              ) : null}
+              {c ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => setRemoveOpen(true)}
+                >
+                  <Trash2 data-icon="inline-start" />
                   {t("confirmRemove")}
                 </Button>
-              )}
+              ) : null}
             </div>
-          )}
+          ) : null}
         </>
       ) : (
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSave();
-          }}
-        >
-          {m ? (
-            <>
-              <EditTextField
-                id="panel-title"
-                label={t("fieldTitle")}
-                value={m.title}
-                onChange={(title) => patchMilestone({ title })}
-              />
-              <EditTextField
-                id="panel-description"
-                label={t("fieldDescription")}
-                value={m.description}
-                multiline
-                onChange={(description) => patchMilestone({ description })}
-              />
-              <EditTextField
-                id="panel-date"
-                label={t("fieldTargetDate")}
-                type="date"
-                value={m.targetDate}
-                onChange={(targetDate) => patchMilestone({ targetDate })}
-              />
-              <EditTextField
-                id="panel-topics"
-                label={t("fieldTopics")}
-                multiline
-                required={false}
-                value={m.topics.join("\n")}
-                onChange={(topics) =>
-                  patchMilestone({ topics: topics.split("\n") })
-                }
-              />
-            </>
-          ) : (
-            c && (
-              <ChallengeEditor
-                challenges={[c]}
-                milestones={content.milestones}
-                onChange={patchChallenge}
-                singleMode
-              />
-            )
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={masteryPending}>
-              {t("saveChanges")}
-            </Button>
-            <Button type="button" variant="outline" onClick={onCancelEdit}>
-              {t("cancelEditing")}
-            </Button>
-          </div>
-        </form>
+        <RoadmapNodeForm
+          milestone={m}
+          challenge={c}
+          milestones={content.milestones}
+          saving={masteryPending}
+          error={error}
+          onPatchMilestone={patchMilestone}
+          onPatchChallenge={patchChallenge}
+          onSave={onSave}
+          onCancel={onCancelEdit}
+          onClose={onClose}
+        />
       )}
       <RemoveDialog
         {...{ removeOpen, setRemoveOpen, onRemove, content, selection }}
       />
-    </aside>
+    </div>
   );
 }

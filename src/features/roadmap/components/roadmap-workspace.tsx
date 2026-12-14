@@ -1,31 +1,23 @@
 "use client";
+// shadcn-ignore: workspace orchestrator composing Shadcn subcomponents
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { useRoadmapRefresh } from "./use-roadmap-refresh";
-import { Button } from "@/components/ui/button";
-import type { AppLocale } from "@/i18n/routing";
-import { useRoadmapView } from "@/features/roadmap/components/roadmap-display";
-import { RoadmapMessages } from "@/features/roadmap/components/roadmap-messages";
-import { RoadmapActiveDisplay } from "@/features/roadmap/components/roadmap-active-display";
-import { GuardedControls } from "./roadmap-guarded-controls";
-import { RoadmapIntroduction } from "@/features/roadmap/components/roadmap-introduction";
-import { DraftArea } from "./roadmap-draft-area";
+import type { StudyScheduleDTO } from "@/features/goals/goals.schemas";
 import { GenerationStatus } from "@/features/roadmap/components/generation-status";
-import {
-  RoadmapAvailability,
-  type OtherGoalChallenge,
-} from "@/features/roadmap/components/roadmap-availability";
-import { type StudyScheduleDTO } from "@/features/goals/goals.schemas";
-import {
-  roadmapContentSchema,
-  type RoadmapContent,
-  type RoadmapProposalDTO,
-} from "@/features/roadmap/roadmap.schemas";
+import { type OtherGoalChallenge } from "@/features/roadmap/components/roadmap-availability";
+import { RoadmapDisplay } from "@/features/roadmap/components/roadmap-display";
+import { RoadmapIntroduction } from "@/features/roadmap/components/roadmap-introduction";
+import { RoadmapMessages } from "@/features/roadmap/components/roadmap-messages";
+import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
+import type { AppLocale } from "@/i18n/routing";
+import { RoadmapEditor } from "./roadmap-editor";
+import { GuardedControls } from "./roadmap-guarded-controls";
+import { RoadmapMobileActions } from "./roadmap-mobile-actions";
+import { RoadmapMobileBudgetSheet } from "./roadmap-mobile-budget-sheet";
+import { RoadmapNodeModal } from "./roadmap-node-modal";
+import { RoadmapSidebar } from "./roadmap-sidebar";
 import { UnsavedDialog } from "./roadmap-unsaved-dialog";
-import { type NodeSelection } from "./roadmap-draft-panel";
-
-import { useRoadmapActions } from "@/features/roadmap/hooks/use-roadmap-actions";
+import { useRoadmapWorkspaceController } from "./use-roadmap-workspace-controller";
 
 interface RoadmapWorkspaceProps {
   goalId: string;
@@ -57,317 +49,166 @@ export function RoadmapWorkspace({
   isPro,
 }: RoadmapWorkspaceProps) {
   const t = useTranslations("Goals.roadmap");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [snapshot, setSnapshot] = useState<{
-    id: string;
-    content: RoadmapContent;
-  } | null>(null);
-  const [copyWarning, setCopyWarning] = useState(false);
-  const [showActive, setShowActive] = useState(true);
-  const [view, changeView] = useRoadmapView();
-  const allProposals =
-    proposals ?? (proposal && !proposal.isActive ? [proposal] : []);
-  const drafts = allProposals.filter(
-    (item) => item.status === "completed" && !item.isActive,
-  );
-  const selected =
-    drafts.find((item) => item.id === selectedId) ?? drafts[0] ?? null;
-  const currentDraft =
-    selected && snapshot?.id === selected.id
-      ? { ...selected, ...snapshot.content }
-      : selected;
-  const generation =
-    proposal?.status === "pending" || proposal?.status === "failed"
-      ? proposal
-      : null;
-  const isPending = generation?.status === "pending";
-  const panel = useDraftPanelState();
-  const {
-    isSubmitting,
-    error,
-    setError,
-    generate,
-    copyActive,
-    approve,
-    save,
-    toggleMastery,
-  } = useRoadmapActions({
+  const c = useRoadmapWorkspaceController({
     goalId,
+    goalTargetDate,
     locale,
-    selected,
-    setSelectedId,
-    setEditing,
-    onApproved: () => {
-      panel.resetPanel();
-      setSnapshot(null);
-      setShowActive(true);
-      setCopyWarning(false);
-    },
-    onCopied: (id, removedPastChallenges) => {
-      panel.resetPanel();
-      setSnapshot(null);
-      setSelectedId(id);
-      setShowActive(false);
-      setCopyWarning(removedPastChallenges);
-    },
+    proposal,
+    proposals,
+    activeRoadmap,
+    otherGoalChallenges,
+    schedule,
+    localToday,
+    isPro,
   });
 
-  useRoadmapRefresh(isPending, schedule, localToday);
+  const modalOpen = Boolean(
+    c.displayedProposal && c.panel.node && c.panel.content,
+  );
 
-  const handleGenerate = () => {
-    panel.resetPanel();
-    generate();
-  };
-  const selectNode = (type: "milestone" | "challenge", id: string) =>
-    panel.selectNode(type, id, currentDraft, setSelectedId);
-  const savePanel = (
-    afterSave?: (saved: RoadmapContent) => void,
-    override?: RoadmapContent,
-    onError?: () => void,
-  ) =>
-    panel.savePanel({
-      selected,
-      save,
-      setError,
-      setSnapshot,
-      afterSave,
-      override,
-      onError,
-    });
-  const active = activeRoadmap ?? (proposal?.isActive ? proposal : null);
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)]">
-      <section className="min-w-0 space-y-6" aria-label={t("title")}>
-        <RoadmapIntroduction
-          isPro={isPro}
-          empty={!proposal && !active && !drafts.length && !generation}
-          submitting={isSubmitting}
-          onGenerate={handleGenerate}
-        />
-        <GuardedControls
-          active={active}
-          selected={currentDraft}
-          drafts={drafts}
-          editing={editing}
-          isSubmitting={isSubmitting}
-          showActive={showActive}
-          view={view}
-          guard={panel.guard}
-          resetPanel={panel.resetPanel}
-          changeView={changeView}
-          setShowActive={setShowActive}
-          setCopyWarning={setCopyWarning}
-          setSelectedId={setSelectedId}
-          setError={setError}
-        />
-        {active && showActive && !editing ? (
-          <RoadmapActiveDisplay
-            proposal={active}
-            view={view}
-            goalTitle={goalTitle}
-            locale={locale}
-            masteredTopics={masteredTopics}
-            onToggleMastery={isPro ? toggleMastery : undefined}
+    <div className="space-y-4">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+        <section className="min-w-0 space-y-4" aria-label={t("title")}>
+          <RoadmapIntroduction
             isPro={isPro}
-            isSubmitting={isSubmitting}
-            masteryPending={isSubmitting}
-            onCopy={copyActive}
+            empty={!proposal && !c.active && !c.drafts.length && !c.generation}
+            submitting={c.actions.isSubmitting}
+            onGenerate={c.handleGenerate}
           />
-        ) : null}
-        <GenerationStatus
-          proposal={generation}
-          isPro={isPro}
-          isSubmitting={isSubmitting || editing}
-          onRetry={handleGenerate}
-        />
-        <RoadmapMessages copyWarning={copyWarning} error={error} />
-        <DraftArea
-          selected={currentDraft}
-          active={active}
-          showActive={showActive}
-          editing={editing}
+          <GuardedControls
+            active={c.active}
+            selected={c.currentDraft}
+            drafts={c.drafts}
+            editing={c.editing}
+            isPro={isPro}
+            isSubmitting={c.actions.isSubmitting}
+            showActive={c.showActive}
+            view={c.view}
+            budget={c.budget}
+            guard={c.panel.guard}
+            resetPanel={c.panel.resetPanel}
+            changeView={c.changeView}
+            setShowActive={c.setShowActive}
+            setCopyWarning={c.setCopyWarning}
+            setSelectedId={c.setSelectedId}
+            setError={c.actions.setError}
+            onOpenMobileBudget={() => c.setMobileBudgetOpen(true)}
+            onCopyActive={c.actions.copyActive}
+            onApprove={c.actions.approve}
+          />
+          <GenerationStatus
+            proposal={c.generation}
+            isPro={isPro}
+            isSubmitting={c.actions.isSubmitting || c.editing}
+            onRetry={c.handleGenerate}
+          />
+          <RoadmapMessages
+            copyWarning={c.copyWarning}
+            error={modalOpen ? null : c.actions.error}
+          />
+          {c.editing && c.currentDraft ? (
+            <RoadmapEditor
+              key={c.currentDraft.id}
+              proposal={c.currentDraft}
+              localToday={localToday}
+              saving={c.actions.isSubmitting}
+              onSave={(value) => c.savePanel(undefined, value)}
+              onCancel={() => {
+                c.setEditing(false);
+                c.actions.setError(null);
+              }}
+            />
+          ) : c.displayedProposal ? (
+            <RoadmapDisplay
+              view={c.view}
+              proposal={c.displayedProposal}
+              goalTitle={goalTitle}
+              goalTargetDate={goalTargetDate}
+              locale={locale}
+              masteredTopics={masteredTopics}
+              onToggleMastery={isPro ? c.actions.toggleMastery : undefined}
+              masteryPending={c.actions.isSubmitting}
+              selectedNode={c.panel.node}
+              onSelect={c.selectNode}
+            />
+          ) : null}
+          <RoadmapMobileActions
+            isPro={isPro}
+            editing={c.editing}
+            hasDisplayedProposal={Boolean(c.displayedProposal)}
+            isViewingActive={c.isViewingActive}
+            showGenerateAnother={c.showGenerateAnother}
+            isSubmitting={c.actions.isSubmitting}
+            onEditProposal={c.handleEditProposal}
+            onGenerateAnother={() => c.panel.guard(c.handleGenerate)}
+          />
+        </section>
+
+        <RoadmapSidebar
+          budget={c.budget}
+          displayedProposal={c.displayedProposal}
+          schedule={schedule}
           localToday={localToday}
-          isSubmitting={isSubmitting}
-          setEditing={setEditing}
-          setError={setError}
-          view={view}
-          goalTitle={goalTitle}
+          goalTargetDate={goalTargetDate}
+          otherGoalChallenges={otherGoalChallenges}
           locale={locale}
-          masteredTopics={masteredTopics}
           isPro={isPro}
-          toggleMastery={toggleMastery}
-          {...panel.draftAreaProps}
-          savePanel={savePanel}
-          onCancelEdit={() => panel.cancelPanelEdit(currentDraft)}
-          selectNode={selectNode}
-          approve={approve}
-          setSelectedId={setSelectedId}
+          isViewingActive={c.isViewingActive}
+          isSubmitting={c.actions.isSubmitting}
+          editing={c.editing}
+          showGenerateAnother={c.showGenerateAnother}
+          onCopyActive={c.actions.copyActive}
+          onApprove={() => c.panel.guard(c.actions.approve)}
+          onEditProposal={c.handleEditProposal}
+          onGenerateAnother={() => c.panel.guard(c.handleGenerate)}
         />
-        {isPro &&
-        (active || selected) &&
-        !isPending &&
-        generation?.status !== "failed" ? (
-          <Button
-            variant="outline"
-            onClick={() => panel.guard(handleGenerate)}
-            disabled={isSubmitting || editing}
-          >
-            {t("generateAnother")}
-          </Button>
-        ) : null}
-      </section>
-      <UnsavedDialog
-        pending={panel.pending}
-        setPending={panel.setPending}
-        setDirty={panel.setDirty}
-        isSubmitting={isSubmitting}
-        savePanel={savePanel}
-      />
-      <RoadmapAvailability
-        {...{
-          goalTargetDate,
-          schedule,
-          localToday,
-          otherGoalChallenges,
-          locale,
+      </div>
+
+      <RoadmapNodeModal
+        proposal={c.displayedProposal}
+        selection={c.panel.node}
+        content={c.panel.content}
+        locale={locale}
+        masteredTopics={masteredTopics}
+        onToggleMastery={isPro ? c.actions.toggleMastery : undefined}
+        masteryPending={c.actions.isSubmitting}
+        isPro={isPro}
+        isViewingActive={c.isViewingActive}
+        localToday={localToday}
+        editing={c.panel.panelEditing}
+        setEditing={c.panel.setPanelEditing}
+        error={c.actions.error}
+        onChange={(value) => {
+          c.panel.setContent(value);
+          c.panel.setDirty(true);
         }}
-        proposal={active && showActive && !editing ? active : currentDraft}
+        onSave={() => c.savePanel()}
+        onCancelEdit={() => c.panel.cancelPanelEdit(c.displayedProposal)}
+        onClose={() => c.panel.guard(c.panel.resetPanel)}
+        onAdd={(id) => c.panel.setNode({ type: "challenge", id })}
+        onRemove={(value) => c.savePanel(undefined, value)}
+      />
+
+      <UnsavedDialog
+        pending={c.panel.pending}
+        setPending={c.panel.setPending}
+        setDirty={c.panel.setDirty}
+        isSubmitting={c.actions.isSubmitting}
+        savePanel={c.savePanel}
+      />
+
+      <RoadmapMobileBudgetSheet
+        open={c.mobileBudgetOpen}
+        onOpenChange={c.setMobileBudgetOpen}
+        budget={c.budget}
+        proposal={c.displayedProposal}
+        schedule={schedule}
+        localToday={localToday}
+        goalTargetDate={goalTargetDate}
+        otherGoalChallenges={otherGoalChallenges}
+        locale={locale}
       />
     </div>
   );
-}
-
-function useDraftPanelState() {
-  const [node, setNode] = useState<NodeSelection | null>(null);
-  const [panelEditing, setPanelEditing] = useState(false);
-  const [content, setContent] = useState<RoadmapContent | null>(null);
-  const [dirty, setDirty] = useState(false);
-  const [pending, setPending] = useState<
-    ((saved?: RoadmapContent) => void) | null
-  >(null);
-  const resetPanel = () => {
-    setNode(null);
-    setContent(null);
-    setPanelEditing(false);
-    setDirty(false);
-  };
-  const guard = (action: (saved?: RoadmapContent) => void) =>
-    dirty ? setPending(() => action) : action();
-  function selectNode(
-    type: "milestone" | "challenge",
-    id: string,
-    currentDraft: RoadmapProposalDTO | null,
-    setSelectedId: React.Dispatch<React.SetStateAction<string | null>>,
-  ) {
-    guard((saved) => {
-      if (!currentDraft) return;
-      const source = saved ?? currentDraft;
-      setSelectedId(currentDraft.id);
-      setContent(
-        structuredClone({
-          milestones: source.milestones,
-          challenges: source.challenges,
-        }),
-      );
-      setNode({ type, id });
-      setPanelEditing(false);
-      setDirty(false);
-    });
-  }
-  function savePanel({
-    selected,
-    save,
-    setError,
-    setSnapshot,
-    afterSave,
-    override,
-    onError,
-  }: {
-    selected: RoadmapProposalDTO | null;
-    save: (
-      content: RoadmapContent,
-      afterSave?: () => void,
-      onError?: () => void,
-    ) => void;
-    setError: (error: "saveError") => void;
-    setSnapshot: React.Dispatch<
-      React.SetStateAction<{ id: string; content: RoadmapContent } | null>
-    >;
-    afterSave?: (saved: RoadmapContent) => void;
-    override?: RoadmapContent;
-    onError?: () => void;
-  }) {
-    const value = override ?? content;
-    if (!value) return onError?.();
-    const normalized = normalizeContent(value);
-    if (!roadmapContentSchema.safeParse(normalized).success) {
-      setError("saveError");
-      return onError?.();
-    }
-    save(
-      normalized,
-      () => {
-        if (selected) setSnapshot({ id: selected.id, content: normalized });
-        if (override) {
-          resetPanel();
-        } else {
-          setDirty(false);
-          setPanelEditing(false);
-        }
-        afterSave?.(normalized);
-      },
-      onError,
-    );
-  }
-  function cancelPanelEdit(currentDraft: RoadmapProposalDTO | null) {
-    guard((saved) => {
-      const source = saved ?? currentDraft;
-      if (!source || !node) return resetPanel();
-      const exists =
-        node.type === "milestone"
-          ? source.milestones.some((m) => m.id === node.id)
-          : source.challenges.some((c) => c.id === node.id);
-      if (!exists) return resetPanel();
-      setContent(
-        structuredClone({
-          milestones: source.milestones,
-          challenges: source.challenges,
-        }),
-      );
-      setPanelEditing(false);
-      setDirty(false);
-    });
-  }
-  return {
-    draftAreaProps: {
-      node,
-      content,
-      panelEditing,
-      setPanelEditing,
-      setContent,
-      setDirty,
-      resetPanel,
-      setNode,
-      guard,
-    },
-    setDirty,
-    pending,
-    setPending,
-    resetPanel,
-    guard,
-    selectNode,
-    savePanel,
-    cancelPanelEdit,
-  };
-}
-
-function normalizeContent(content: RoadmapContent): RoadmapContent {
-  return {
-    ...content,
-    milestones: content.milestones.map((m) => ({
-      ...m,
-      topics: m.topics.map((t) => t.trim()).filter(Boolean),
-    })),
-  };
 }

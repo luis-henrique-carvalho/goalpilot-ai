@@ -1,14 +1,17 @@
 "use client";
+// shadcn-ignore: view switcher delegating UI to RoadmapMap and CompletedRoadmap
 
 import { useSyncExternalStore } from "react";
-import { RoadmapMap } from "@/features/roadmap/components/roadmap-map";
 import { CompletedRoadmap } from "@/features/roadmap/components/completed-roadmap";
+import { RoadmapMap } from "@/features/roadmap/components/roadmap-map";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
+import type { MapNodeSelection } from "./roadmap-map-graph";
 
 type View = "map" | "list";
 const eventName = "goalpilot-roadmap-view";
 let memoryView: View = "map";
 let writeFailed = false;
+
 function getView(): View {
   if (writeFailed) return memoryView;
   try {
@@ -19,6 +22,7 @@ function getView(): View {
     return memoryView;
   }
 }
+
 function subscribe(callback: () => void) {
   window.addEventListener(eventName, callback);
   window.addEventListener("storage", callback);
@@ -27,6 +31,7 @@ function subscribe(callback: () => void) {
     window.removeEventListener("storage", callback);
   };
 }
+
 export function useRoadmapView(): [View, (view: View) => void] {
   const view = useSyncExternalStore(subscribe, getView, () => "map" as View);
   return [
@@ -43,6 +48,7 @@ export function useRoadmapView(): [View, (view: View) => void] {
     },
   ];
 }
+
 export function RoadmapDisplay({
   view,
   ...props
@@ -50,15 +56,17 @@ export function RoadmapDisplay({
   view: View;
   proposal: RoadmapProposalDTO;
   goalTitle: string;
+  goalTargetDate?: string;
   locale: string;
   masteredTopics: string[];
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending: boolean;
+  selectedNode?: MapNodeSelection | null;
   onSelect?: (type: "milestone" | "challenge", id: string) => void;
 }) {
   return view === "map" ? (
     <RoadmapMap key={props.proposal.id} {...props} />
   ) : (
-    <CompletedRoadmap {...props} />
+    <CompletedRoadmap key={props.proposal.id} {...props} />
   );
 }

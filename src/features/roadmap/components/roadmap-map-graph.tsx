@@ -1,37 +1,90 @@
-"use client";
-
-import { createContext, useContext, type ReactNode } from "react";
+// shadcn-ignore: pure React Flow graph builder
 import { Position, type Edge, type Node } from "@xyflow/react";
-import { Button } from "@/components/ui/button";
-import { Typography } from "@/components/ui/typography";
-import { layoutRoadmap } from "./roadmap-map-layout";
+import { formatCalendarDate } from "@/features/goals/goal-date-utils";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
+import type { ChallengeNodeData } from "./flow-challenge-node";
+import type { GoalNodeData } from "./flow-goal-node";
+import type { MilestoneNodeData } from "./flow-milestone-node";
+import { layoutRoadmap, type NodePlacement } from "./roadmap-map-layout";
 
-export const SelectNodeContext = createContext<
-  (type: "milestone" | "challenge", id: string) => void
->(() => {});
-
-function NodeActionButton({
-  type,
-  id,
-  className,
-  children,
-}: {
+export type MapNodeSelection = {
   type: "milestone" | "challenge";
   id: string;
-  className: string;
-  children: ReactNode;
+};
+
+type GraphLabels = {
+  goalBadge: string;
+  milestoneNumberLabel: (number: number) => string;
+  topicsCountLabel: (count: number) => string;
+  challengesCountLabel: (count: number) => string;
+  expandLabel: string;
+  collapseLabel: string;
+  expandForLabel: (title: string) => string;
+  collapseForLabel: (title: string) => string;
+  noChallengesLabel: string;
+  durationLabel: (minutes: number) => string;
+  viewDetailsLabel: (title: string) => string;
+};
+
+function appendChallenges({
+  milestoneId,
+  mId,
+  children,
+  positions,
+  isLeft,
+  locale,
+  selectedNode,
+  labels,
+  nodes,
+  edges,
+}: {
+  milestoneId: string;
+  mId: string;
+  children: RoadmapProposalDTO["challenges"];
+  positions: Map<string, NodePlacement>;
+  isLeft: boolean;
+  locale: string;
+  selectedNode?: MapNodeSelection | null;
+  labels: GraphLabels;
+  nodes: Node[];
+  edges: Edge[];
 }) {
-  const selectNode = useContext(SelectNodeContext);
-  return (
-    <Button
-      variant="ghost"
-      className={className}
-      onClick={() => selectNode(type, id)}
-    >
-      {children}
-    </Button>
-  );
+  children.forEach((c) => {
+    const childId = `challenge-${c.id}`;
+    const cPos = positions.get(childId)!;
+    nodes.push({
+      id: childId,
+      type: "challengeNode",
+      style: { pointerEvents: "all" },
+      position: { x: cPos.x, y: cPos.y },
+      draggable: false,
+      selectable: false,
+      data: {
+        kind: "challenge",
+        id: c.id,
+        title: c.title,
+        detailsLabel: labels.viewDetailsLabel(c.title),
+        dateLabel: formatCalendarDate(c.date, locale),
+        durationLabel: labels.durationLabel(c.durationMinutes),
+        criterion: c.completionCriterion,
+        selected:
+          selectedNode?.type === "challenge" && selectedNode.id === c.id,
+        targetPosition: isLeft ? Position.Right : Position.Left,
+      } satisfies ChallengeNodeData,
+    });
+    edges.push({
+      id: `edge-${milestoneId}-${c.id}`,
+      source: mId,
+      target: childId,
+      type: "smoothstep",
+      style: {
+        stroke: "var(--primary)",
+        strokeOpacity: 0.45,
+        strokeWidth: 1.75,
+        strokeDasharray: "4 4",
+      },
+    });
+  });
 }
 
 export function buildRoadmapGraph({
@@ -39,126 +92,103 @@ export function buildRoadmapGraph({
   challenges,
   expanded,
   goalTitle,
-  milestoneNumberLabel,
-  expandLabel,
-  collapseLabel,
-  expandForLabel,
-  collapseForLabel,
-  noChallengesLabel,
+  goalTargetDate,
+  locale,
+  selectedNode,
+  labels,
   onToggleExpand,
 }: {
   milestones: RoadmapProposalDTO["milestones"];
   challenges: RoadmapProposalDTO["challenges"];
   expanded: string[];
   goalTitle: string;
-  milestoneNumberLabel: (number: number) => string;
-  expandLabel: string;
-  collapseLabel: string;
-  expandForLabel: (title: string) => string;
-  collapseForLabel: (title: string) => string;
-  noChallengesLabel: string;
+  goalTargetDate?: string;
+  locale: string;
+  selectedNode?: MapNodeSelection | null;
+  labels: GraphLabels;
   onToggleExpand: (id: string) => void;
 }) {
+  const positions = layoutRoadmap(milestones, challenges, expanded);
   const nodes: Node[] = [
     {
       id: "goal",
-      position: { x: 0, y: 0 },
-      data: {
-        label: (
-          <div className="line-clamp-2 break-words font-semibold">
-            {goalTitle}
-          </div>
-        ),
-      },
+      type: "goalNode",
+      position: { x: -120, y: -60 },
       draggable: false,
       selectable: false,
-      className:
-        "!w-56 !rounded-lg !border-primary !bg-primary !p-4 !text-primary-foreground",
+      data: {
+        kind: "goal",
+        badge: labels.goalBadge,
+        title: goalTitle,
+        targetDate: goalTargetDate
+          ? formatCalendarDate(goalTargetDate, locale)
+          : "",
+      } satisfies GoalNodeData,
     },
   ];
   const edges: Edge[] = [];
-  const positions = layoutRoadmap(milestones, challenges, expanded);
+
   milestones.forEach((m, index) => {
     const mid = `milestone-${m.id}`;
     const open = expanded.includes(m.id);
     const children = challenges.filter((c) => c.milestoneId === m.id);
     const pos = positions.get(mid)!;
-    const direction = pos.x < 0 ? -1 : 1;
+    const isLeft = pos.side === "left";
+
     nodes.push({
       id: mid,
+      type: "milestoneNode",
       style: { pointerEvents: "all" },
-      position: pos,
-      sourcePosition: direction < 0 ? Position.Left : Position.Right,
-      targetPosition: direction < 0 ? Position.Right : Position.Left,
+      position: { x: pos.x, y: pos.y },
       draggable: false,
       selectable: false,
-      className:
-        "!w-56 !rounded-lg !border-border !bg-card !p-3 !text-card-foreground",
       data: {
-        label: (
-          <div className="space-y-2 text-left">
-            <NodeActionButton
-              type="milestone"
-              id={m.id}
-              className="nodrag nopan h-auto w-full justify-start whitespace-normal break-words p-1 text-left"
-            >
-              <span className="line-clamp-2 break-words">
-                {milestoneNumberLabel(index + 1)}: {m.title}
-              </span>
-            </NodeActionButton>
-            {children.length > 0 ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="nodrag nopan"
-                aria-expanded={open}
-                aria-label={
-                  open ? collapseForLabel(m.title) : expandForLabel(m.title)
-                }
-                onClick={() => onToggleExpand(m.id)}
-              >
-                {open ? collapseLabel : expandLabel}
-              </Button>
-            ) : (
-              <Typography
-                variant="unstyled"
-                className="px-1 text-xs text-muted-foreground"
-              >
-                {noChallengesLabel}
-              </Typography>
-            )}
-          </div>
-        ),
-      },
+        kind: "milestone",
+        id: m.id,
+        title: m.title,
+        targetDate: formatCalendarDate(m.targetDate, locale),
+        challengeCount: children.length,
+        expanded: open,
+        selected:
+          selectedNode?.type === "milestone" && selectedNode.id === m.id,
+        prefixLabel: labels.milestoneNumberLabel(index + 1),
+        topicsLabel: labels.topicsCountLabel(m.topics.length),
+        challengesLabel: labels.challengesCountLabel(children.length),
+        toggleLabel: open ? labels.collapseLabel : labels.expandLabel,
+        toggleAriaLabel: open
+          ? labels.collapseForLabel(m.title)
+          : labels.expandForLabel(m.title),
+        noChallengesLabel: labels.noChallengesLabel,
+        targetPosition: isLeft ? Position.Right : Position.Left,
+        sourcePosition: isLeft ? Position.Left : Position.Right,
+        onToggleExpand: () => onToggleExpand(m.id),
+      } satisfies MilestoneNodeData,
     });
-    edges.push({ id: `goal-${m.id}`, source: "goal", target: mid });
-    if (open)
-      children.forEach((c) => {
-        const childId = `challenge-${c.id}`;
-        nodes.push({
-          id: childId,
-          style: { pointerEvents: "all" },
-          position: positions.get(childId)!,
-          sourcePosition: direction < 0 ? Position.Left : Position.Right,
-          targetPosition: direction < 0 ? Position.Right : Position.Left,
-          draggable: false,
-          selectable: false,
-          className:
-            "!w-52 !rounded-lg !border-border !bg-card !p-2 !text-card-foreground",
-          data: {
-            label: (
-              <NodeActionButton
-                type="challenge"
-                id={c.id}
-                className="nodrag nopan h-auto w-full justify-start whitespace-normal break-words text-left"
-              >
-                <span className="line-clamp-2 break-words">{c.title}</span>
-              </NodeActionButton>
-            ),
-          },
-        });
-        edges.push({ id: `${mid}-${childId}`, source: mid, target: childId });
+
+    edges.push({
+      id: `edge-goal-${m.id}`,
+      source: "goal",
+      sourceHandle: isLeft ? "left" : "right",
+      target: mid,
+      type: "smoothstep",
+      style: { stroke: "var(--border)", strokeWidth: 2 },
+    });
+
+    if (open) {
+      appendChallenges({
+        milestoneId: m.id,
+        mId: mid,
+        children,
+        positions,
+        isLeft,
+        locale,
+        selectedNode,
+        labels,
+        nodes,
+        edges,
       });
+    }
   });
+
   return { nodes, edges };
 }

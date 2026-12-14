@@ -27,8 +27,8 @@ describe("roadmap graph layout", () => {
     const rectangles = [...positions.entries()].map(([id, p]) => ({
       id,
       ...p,
-      width: id.startsWith("milestone") ? 224 : 208,
-      height: 136,
+      width: 240,
+      height: 140,
     }));
     expect(rectangles).toHaveLength(70);
     for (let i = 0; i < rectangles.length; i++)
