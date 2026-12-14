@@ -10,6 +10,8 @@ import {
   RoadmapDisplay,
   useRoadmapView,
 } from "@/features/roadmap/components/roadmap-display";
+import { RoadmapMessages } from "@/features/roadmap/components/roadmap-messages";
+import { RoadmapActiveDisplay } from "@/features/roadmap/components/roadmap-active-display";
 import { RoadmapControls } from "@/features/roadmap/components/roadmap-controls";
 import { RoadmapIntroduction } from "@/features/roadmap/components/roadmap-introduction";
 import { RoadmapEditor } from "@/features/roadmap/components/roadmap-editor";
@@ -58,6 +60,7 @@ export function RoadmapWorkspace({
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [copyWarning, setCopyWarning] = useState(false);
   const [showActive, setShowActive] = useState(true);
   const [view, changeView] = useRoadmapView();
   const allProposals =
@@ -77,6 +80,7 @@ export function RoadmapWorkspace({
     error,
     setError,
     generate,
+    copyActive,
     approve,
     save,
     toggleMastery,
@@ -86,7 +90,15 @@ export function RoadmapWorkspace({
     selected,
     setSelectedId,
     setEditing,
-    onApproved: () => setShowActive(true),
+    onApproved: () => {
+      setShowActive(true);
+      setCopyWarning(false);
+    },
+    onCopied: (id, removedPastChallenges) => {
+      setSelectedId(id);
+      setShowActive(false);
+      setCopyWarning(removedPastChallenges);
+    },
   });
 
   useEffect(() => {
@@ -125,33 +137,31 @@ export function RoadmapWorkspace({
             showActive={showActive}
             view={view}
             onView={changeView}
-            onActive={() => setShowActive(true)}
+            onActive={() => {
+              setShowActive(true);
+              setCopyWarning(false);
+            }}
             onDraft={(id) => {
               setSelectedId(id);
               setShowActive(false);
+              setCopyWarning(false);
               setError(null);
             }}
           />
         ) : null}
         {active && showActive && !editing ? (
-          <div className="space-y-4">
-            <Typography
-              variant="unstyled"
-              as="h2"
-              className="text-lg font-semibold"
-            >
-              {t("activeRoadmap")}
-            </Typography>
-            <RoadmapDisplay
-              proposal={active}
-              view={view}
-              goalTitle={goalTitle}
-              locale={locale}
-              masteredTopics={masteredTopics}
-              onToggleMastery={isPro ? toggleMastery : undefined}
-              masteryPending={isSubmitting}
-            />
-          </div>
+          <RoadmapActiveDisplay
+            proposal={active}
+            view={view}
+            goalTitle={goalTitle}
+            locale={locale}
+            masteredTopics={masteredTopics}
+            onToggleMastery={isPro ? toggleMastery : undefined}
+            isPro={isPro}
+            isSubmitting={isSubmitting}
+            masteryPending={isSubmitting}
+            onCopy={copyActive}
+          />
         ) : null}
         <GenerationStatus
           proposal={generation}
@@ -159,15 +169,7 @@ export function RoadmapWorkspace({
           isSubmitting={isSubmitting || editing}
           onRetry={generate}
         />
-        {error ? (
-          <Typography
-            variant="unstyled"
-            role="alert"
-            className="text-sm text-destructive"
-          >
-            {t(error)}
-          </Typography>
-        ) : null}
+        <RoadmapMessages copyWarning={copyWarning} error={error} />
         {selected && (!active || !showActive || editing) ? (
           <div className="space-y-4">
             <Typography

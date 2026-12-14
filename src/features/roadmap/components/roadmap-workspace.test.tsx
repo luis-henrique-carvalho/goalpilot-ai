@@ -16,12 +16,14 @@ vi.stubGlobal("ResizeObserver", TestResizeObserver);
 
 const generate = vi.fn();
 const approve = vi.fn();
+const copy = vi.fn();
 const save = vi.fn();
 const mastery = vi.fn();
 const refresh = vi.fn();
 vi.mock("@/features/roadmap/server/roadmap.actions", () => ({
   generateRoadmapAction: (...args: unknown[]) => generate(...args),
   approveRoadmapAction: (...args: unknown[]) => approve(...args),
+  copyActiveRoadmapAction: (...args: unknown[]) => copy(...args),
   saveRoadmapProposalAction: (...args: unknown[]) => save(...args),
   setMasteredTopicAction: (...args: unknown[]) => mastery(...args),
 }));
@@ -114,6 +116,7 @@ describe("RoadmapWorkspace", () => {
     localStorage.setItem("goalpilot.roadmap.view", "list");
     generate.mockReset();
     approve.mockReset();
+    copy.mockReset();
     save.mockReset();
     mastery.mockReset();
     refresh.mockReset();
@@ -211,6 +214,100 @@ describe("RoadmapWorkspace", () => {
         .getByRole("link", { name: "Manage subscription" })
         .getAttribute("href"),
     ).toBe("/billing");
+  });
+
+  it.each(["en", "pt-BR"] as const)(
+    "copies an active roadmap for review and warns about old challenges in %s",
+    async (locale) => {
+      copy.mockResolvedValue({
+        ok: true,
+        proposalId: "copy-1",
+        removedPastChallenges: true,
+      });
+      const active = { ...proposal, id: "active", isActive: true };
+      show({ proposal: active, activeRoadmap: active }, locale);
+      const button =
+        locale === "en"
+          ? "Create change proposal"
+          : "Criar proposta de alteração";
+      fireEvent.click(screen.getByRole("button", { name: button }));
+      await waitFor(() =>
+        expect(copy).toHaveBeenCalledWith({ goalId: "goal-1" }),
+      );
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect((await screen.findByRole("status")).textContent).toContain(
+        locale === "en" ? "previous week" : "semana anterior",
+      );
+    },
+  );
+
+  it("selects the copied proposal after the server refresh without replacing existing drafts", async () => {
+    copy.mockResolvedValue({
+      ok: true,
+      proposalId: "copy-1",
+      removedPastChallenges: false,
+    });
+    const active = { ...proposal, id: "active", isActive: true };
+    const previous = { ...proposal, id: "previous" };
+    const copied = {
+      ...proposal,
+      id: "copy-1",
+      milestones: [
+        { ...proposal.milestones[0], title: "Copied goal milestone" },
+      ],
+    };
+    const { rerender } = show({
+      proposal: previous,
+      proposals: [previous],
+      activeRoadmap: active,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Create change proposal" }),
+    );
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <RoadmapWorkspace
+          goalId="goal-1"
+          goalTargetDate="2027-06-30"
+          locale="en"
+          proposal={copied}
+          proposals={[previous, copied]}
+          activeRoadmap={active}
+          schedule={schedule}
+          localToday="2026-12-07"
+          isPro
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText("Copied goal milestone")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Active roadmap" })).toBeTruthy();
+    expect(
+      screen.queryByText(/Challenges from the previous week were not copied/),
+    ).toBeNull();
+  });
+
+  it("reports a copy failure without switching away from the active roadmap", async () => {
+    copy.mockResolvedValue({ ok: false, errorCode: "GENERIC" });
+    const active = { ...proposal, id: "active", isActive: true };
+    show({ proposal: active, activeRoadmap: active });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Create change proposal" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Could not create a change proposal",
+    );
+    expect(
+      screen.getByRole("heading", { name: "Active roadmap" }),
+    ).toBeTruthy();
+  });
+
+  it("hides copy action when subscription is inactive", () => {
+    const active = { ...proposal, id: "active", isActive: true };
+    show({ proposal: active, activeRoadmap: active, isPro: false });
+    expect(
+      screen.queryByRole("button", { name: "Create change proposal" }),
+    ).toBeNull();
   });
 
   it("approves a completed proposal and refreshes its persisted state", async () => {

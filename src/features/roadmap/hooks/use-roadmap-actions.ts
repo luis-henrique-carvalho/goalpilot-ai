@@ -14,6 +14,7 @@ import type {
 } from "@/features/roadmap/roadmap.schemas";
 import {
   approveRoadmapAction,
+  copyActiveRoadmapAction,
   generateRoadmapAction,
   saveRoadmapProposalAction,
   setMasteredTopicAction,
@@ -30,7 +31,8 @@ type ErrorKey =
   | "approvalUnauthorized"
   | "approvalError"
   | "saveError"
-  | "masteryError";
+  | "masteryError"
+  | "copyError";
 type Result = { ok: true } | { ok: false; errorCode: string };
 function approvalError(code: string): ErrorKey {
   switch (code) {
@@ -57,10 +59,10 @@ function useRoadmapMutation() {
   const router = useRouter();
   const [isSubmitting, startTransition] = useTransition();
   const [error, setError] = useState<ErrorKey | null>(null);
-  function run(
-    task: () => Promise<Result>,
+  function run<T extends Result>(
+    task: () => Promise<T>,
     fallback: ErrorKey,
-    onSuccess?: () => void,
+    onSuccess?: (result: T) => void,
     approval = false,
   ) {
     setError(null);
@@ -77,7 +79,7 @@ function useRoadmapMutation() {
           );
           return;
         }
-        if (result.ok) onSuccess?.();
+        if (result.ok) onSuccess?.(result);
         router.refresh();
       } catch {
         setError(fallback);
@@ -94,6 +96,7 @@ export function useRoadmapActions({
   setSelectedId,
   setEditing,
   onApproved,
+  onCopied,
 }: {
   goalId: string;
   locale: AppLocale;
@@ -101,11 +104,22 @@ export function useRoadmapActions({
   setSelectedId: Dispatch<SetStateAction<string | null>>;
   setEditing: Dispatch<SetStateAction<boolean>>;
   onApproved: () => void;
+  onCopied: (proposalId: string, removedPastChallenges: boolean) => void;
 }) {
   const { isSubmitting, error, setError, run } = useRoadmapMutation();
   function generate() {
     if (selected) setSelectedId(selected.id);
     run(() => generateRoadmapAction({ goalId, locale }), "requestError");
+  }
+  function copyActive() {
+    run(
+      () => copyActiveRoadmapAction({ goalId }),
+      "copyError",
+      (result) => {
+        if (result.ok)
+          onCopied(result.proposalId, result.removedPastChallenges);
+      },
+    );
   }
   function approve() {
     if (selected)
@@ -140,6 +154,7 @@ export function useRoadmapActions({
     error,
     setError,
     generate,
+    copyActive,
     approve,
     save,
     toggleMastery,
