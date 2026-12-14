@@ -18,6 +18,9 @@ vi.mock("@/features/roadmap/server/roadmap.server", () => ({
   completeRoadmapProposal: vi.fn(),
   failRoadmapProposal: vi.fn(),
 }));
+vi.mock("@/features/roadmap/server/roadmap-approval.server", () => ({
+  getOtherGoalChallengesForUser: vi.fn(),
+}));
 vi.mock("@/lib/inngest/functions", () => ({ executeAiInference: vi.fn() }));
 vi.mock("@/lib/observability/logger.server", () => ({
   logger: { warn: vi.fn() },
@@ -30,6 +33,7 @@ import {
   failRoadmapProposal,
   loadRoadmapGenerationContext,
 } from "@/features/roadmap/server/roadmap.server";
+import { getOtherGoalChallengesForUser } from "@/features/roadmap/server/roadmap-approval.server";
 import { executeAiInference } from "@/lib/inngest/functions";
 import { generateRoadmapJob } from "./roadmap-job.server";
 
@@ -44,6 +48,7 @@ const event = { data: { userId: "learner", proposalId: "proposal" } };
 describe("roadmap background generation", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(getOtherGoalChallengesForUser).mockResolvedValue([]);
     vi.mocked(getEntitlementForUser).mockResolvedValue({
       isPro: true,
     } as never);
@@ -194,6 +199,166 @@ describe("roadmap background generation", () => {
       expect(
         JSON.stringify(vi.mocked(recordLearningAnalyticsEvent).mock.calls),
       ).not.toContain("Private");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("generates against remaining daily capacity and rejects overbooked output", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
+    try {
+      vi.mocked(loadRoadmapGenerationContext).mockResolvedValue({
+        goal: {
+          id: "goal",
+          outcome: "Learn",
+          targetDate: "2027-06-01",
+          currentLevel: null,
+          successCriterion: "Do it",
+          targetValue: null,
+          baselineValue: null,
+          firstChallenge: "Try",
+        },
+        schedule: {
+          timezone: "UTC",
+          mondayMinutes: 60,
+          tuesdayMinutes: 60,
+          wednesdayMinutes: 60,
+          thursdayMinutes: 60,
+          fridayMinutes: 60,
+          saturdayMinutes: 60,
+          sundayMinutes: 60,
+        },
+        proposal: { locale: "en" },
+        masteredTopics: [],
+      } as never);
+      vi.mocked(getOtherGoalChallengesForUser).mockResolvedValue([
+        {
+          id: "other",
+          date: "2026-12-13",
+          durationMinutes: 45,
+          title: "Practice",
+          goalId: "other-goal",
+          goalOutcome: "Other",
+        },
+      ]);
+      vi.mocked(executeAiInference).mockResolvedValue({
+        text: JSON.stringify({
+          milestones: [
+            {
+              id: "m",
+              title: "Milestone",
+              description: "Practice",
+              targetDate: "2027-06-01",
+              topics: [],
+            },
+          ],
+          challenges: [
+            {
+              id: "c",
+              milestoneId: "m",
+              title: "Practice",
+              date: "2026-12-13",
+              durationMinutes: 30,
+              instructions: "Try",
+              completionCriterion: "Done",
+            },
+          ],
+        }),
+        provider: "openai",
+        model: "test",
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+      });
+      expect(await run({ event, step })).toEqual({ status: "failed" });
+      const request = vi.mocked(executeAiInference).mock.calls[0][0];
+      expect(
+        JSON.parse((request.event.data as { prompt: string }).prompt)
+          .availability,
+      ).toEqual([{ date: "2026-12-13", minutes: 15 }]);
+      expect(getOtherGoalChallengesForUser).toHaveBeenCalledWith({
+        userId: "learner",
+        goalId: "goal",
+      });
+      expect(completeRoadmapProposal).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("rejects output when another goal uses the remaining capacity during generation", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
+    try {
+      vi.mocked(loadRoadmapGenerationContext).mockResolvedValue({
+        goal: {
+          id: "goal",
+          outcome: "Learn",
+          targetDate: "2027-06-01",
+          currentLevel: null,
+          successCriterion: "Do it",
+          targetValue: null,
+          baselineValue: null,
+          firstChallenge: "Try",
+        },
+        schedule: {
+          timezone: "UTC",
+          mondayMinutes: 60,
+          tuesdayMinutes: 60,
+          wednesdayMinutes: 60,
+          thursdayMinutes: 60,
+          fridayMinutes: 60,
+          saturdayMinutes: 60,
+          sundayMinutes: 60,
+        },
+        proposal: { locale: "en" },
+        masteredTopics: [],
+      } as never);
+      vi.mocked(getOtherGoalChallengesForUser)
+        .mockResolvedValueOnce([])
+        .mockResolvedValue([
+          {
+            id: "other",
+            date: "2026-12-13",
+            durationMinutes: 45,
+            title: "Practice",
+            goalId: "other-goal",
+            goalOutcome: "Other",
+          },
+        ]);
+      vi.mocked(executeAiInference).mockResolvedValue({
+        text: JSON.stringify({
+          milestones: [
+            {
+              id: "m",
+              title: "Milestone",
+              description: "Practice",
+              targetDate: "2027-06-01",
+              topics: [],
+            },
+          ],
+          challenges: [
+            {
+              id: "c",
+              milestoneId: "m",
+              title: "Practice",
+              date: "2026-12-13",
+              durationMinutes: 30,
+              instructions: "Try",
+              completionCriterion: "Done",
+            },
+          ],
+        }),
+        provider: "openai",
+        model: "test",
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+      });
+      expect(await run({ event, step })).toEqual({ status: "failed" });
+      const request = vi.mocked(executeAiInference).mock.calls[0][0];
+      expect(
+        JSON.parse((request.event.data as { prompt: string }).prompt)
+          .availability,
+      ).toEqual([{ date: "2026-12-13", minutes: 60 }]);
+      expect(getOtherGoalChallengesForUser).toHaveBeenCalledTimes(2);
+      expect(completeRoadmapProposal).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

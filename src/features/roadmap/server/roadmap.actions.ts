@@ -51,6 +51,7 @@ export async function generateRoadmapAction(input: {
       ...parsed.data,
     });
     await inngest.send({
+      id: `roadmap-${proposalId}`,
       name: "app/roadmap.generate",
       data: { userId: session.user.id, proposalId },
     });

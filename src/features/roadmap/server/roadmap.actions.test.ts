@@ -77,6 +77,15 @@ describe("generateRoadmapAction", () => {
     });
     expect(inngest.send).not.toHaveBeenCalled();
   });
+  it("publishes with a stable event ID for recovery deduplication", async () => {
+    vi.mocked(createRoadmapProposalForUser).mockResolvedValueOnce("proposal");
+    expect(await generateRoadmapAction(input)).toEqual({ ok: true });
+    expect(inngest.send).toHaveBeenCalledWith({
+      id: "roadmap-proposal",
+      name: "app/roadmap.generate",
+      data: { userId: "learner", proposalId: "proposal" },
+    });
+  });
   it("marks the pending proposal failed when the queue is unavailable", async () => {
     vi.mocked(createRoadmapProposalForUser).mockResolvedValueOnce("proposal");
     vi.mocked(inngest.send).mockRejectedValueOnce(new Error("unavailable"));

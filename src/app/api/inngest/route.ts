@@ -1,5 +1,6 @@
 import { serve } from "inngest/next";
 import { generateRoadmapJob } from "@/features/roadmap/server/roadmap-job.server";
+import { recoverPendingRoadmapsJob } from "@/features/roadmap/server/roadmap-recovery.server";
 import { inngest } from "@/lib/inngest/client";
 import {
   dailySyncScheduledJob,
@@ -17,6 +18,7 @@ const inngestHandlers = serve({
     dailySyncScheduledJob,
     runAiInferenceJob,
     generateRoadmapJob,
+    recoverPendingRoadmapsJob,
   ],
 });
 

@@ -13,6 +13,7 @@ import { createTestDb } from "@/test-utils/postgres-db";
 import {
   approveRoadmapForUser,
   getActiveRoadmapForUser,
+  getOtherGoalChallengesForUser,
 } from "./roadmap-approval.server";
 
 const monday = new Date("2026-12-14T12:00:00Z");
@@ -217,5 +218,36 @@ describe("roadmap approval (postgres-test)", () => {
         db: ctx.db,
       }),
     ).toMatchObject({ id: first.proposalId });
+  });
+
+  it("returns commitments for the owner's other goals only", async () => {
+    const owner = await seed();
+    const otherUser = await seed();
+    const current = await proposal(owner, 15);
+    const otherGoal = await proposal(owner, 30);
+    const foreign = await proposal(otherUser, 45);
+    await approveRoadmapForUser(current);
+    await approveRoadmapForUser(otherGoal);
+    await approveRoadmapForUser(foreign);
+    const commitments = await getOtherGoalChallengesForUser({
+      userId: owner,
+      goalId: current.goalId,
+      now: monday,
+      db: ctx.db,
+    });
+    expect(commitments).toHaveLength(1);
+    expect(commitments[0]).toMatchObject({
+      goalId: otherGoal.goalId,
+      date: weekStart,
+      durationMinutes: 30,
+    });
+    expect(
+      await getOtherGoalChallengesForUser({
+        userId: otherUser,
+        goalId: current.goalId,
+        now: monday,
+        db: ctx.db,
+      }),
+    ).toEqual([]);
   });
 });

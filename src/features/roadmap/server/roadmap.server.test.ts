@@ -3,13 +3,19 @@ import { eq } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-import { learningGoal, studySchedule, user } from "@/db/schema";
+import {
+  learningGoal,
+  learningRoadmapProposal,
+  studySchedule,
+  user,
+} from "@/db/schema";
 import { createTestDb } from "@/test-utils/postgres-db";
 import {
   completeRoadmapProposal,
   createRoadmapProposalForUser,
   failRoadmapProposal,
   getLatestRoadmapForUser,
+  getStalePendingRoadmaps,
   loadRoadmapGenerationContext,
 } from "./roadmap.server";
 
@@ -129,5 +135,43 @@ describe("roadmap generation and retrieval (postgres-test)", () => {
         db: ctx.db,
       }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("finds only stale pending proposals for recovery after interrupted publication", async () => {
+    const stale = await seed();
+    const fresh = await seed();
+    const finished = await seed();
+    const staleId = await createRoadmapProposalForUser({
+      ...stale,
+      locale: "en",
+      db: ctx.db,
+    });
+    const freshId = await createRoadmapProposalForUser({
+      ...fresh,
+      locale: "en",
+      db: ctx.db,
+    });
+    const finishedId = await createRoadmapProposalForUser({
+      ...finished,
+      locale: "en",
+      db: ctx.db,
+    });
+    const old = new Date("2020-01-01T00:00:00Z");
+    await ctx.db
+      .update(learningRoadmapProposal)
+      .set({ createdAt: old })
+      .where(eq(learningRoadmapProposal.id, staleId));
+    await ctx.db
+      .update(learningRoadmapProposal)
+      .set({ createdAt: old, status: "failed" })
+      .where(eq(learningRoadmapProposal.id, finishedId));
+    const pending = await getStalePendingRoadmaps({
+      olderThan: new Date("2021-01-01T00:00:00Z"),
+      db: ctx.db,
+    });
+    expect(pending).toContainEqual({ id: staleId, userId: stale.userId });
+    expect(
+      pending.some((item) => item.id === freshId || item.id === finishedId),
+    ).toBe(false);
   });
 });

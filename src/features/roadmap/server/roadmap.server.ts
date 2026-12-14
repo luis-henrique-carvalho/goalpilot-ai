@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, lt } from "drizzle-orm";
 import { db as defaultDb } from "@/db";
 import {
   learningGoal,
@@ -209,6 +209,24 @@ export async function failRoadmapProposal(
         eq(learningRoadmapProposal.id, params.proposalId),
         eq(learningRoadmapProposal.userId, params.userId),
         eq(learningRoadmapProposal.status, "pending"),
+      ),
+    );
+}
+
+/** Pending proposals also form a recoverable publication queue. */
+export async function getStalePendingRoadmaps(
+  params: { olderThan: Date } & Deps,
+): Promise<{ id: string; userId: string }[]> {
+  return (params.db ?? defaultDb)
+    .select({
+      id: learningRoadmapProposal.id,
+      userId: learningRoadmapProposal.userId,
+    })
+    .from(learningRoadmapProposal)
+    .where(
+      and(
+        eq(learningRoadmapProposal.status, "pending"),
+        lt(learningRoadmapProposal.createdAt, params.olderThan),
       ),
     );
 }

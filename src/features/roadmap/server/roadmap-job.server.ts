@@ -8,7 +8,9 @@ import {
   getRemainingAvailability,
   getWeekStart,
   validateRoadmapContent,
+  type RoadmapContent,
 } from "@/features/roadmap/roadmap.schemas";
+import { getOtherGoalChallengesForUser } from "@/features/roadmap/server/roadmap-approval.server";
 import {
   completeRoadmapProposal,
   failRoadmapProposal,
@@ -40,6 +42,32 @@ type RoadmapContext = {
   masteredTopics: string[];
 };
 type RoadmapStep = Parameters<typeof executeAiInference>[0]["step"];
+
+async function getAvailableMinutes(
+  userId: string,
+  context: {
+    goal: { id: string; targetDate: string };
+    schedule: Parameters<typeof getRemainingAvailability>[1];
+  },
+  today: string,
+) {
+  const commitments = await getOtherGoalChallengesForUser({
+    userId,
+    goalId: context.goal.id,
+  });
+  return getRemainingAvailability(today, context.schedule)
+    .filter((day) => day.date <= context.goal.targetDate)
+    .map((day) => ({
+      ...day,
+      minutes: Math.max(
+        0,
+        day.minutes -
+          commitments
+            .filter((item) => item.date === day.date)
+            .reduce((total, item) => total + item.durationMinutes, 0),
+      ),
+    }));
+}
 
 async function inferRoadmap(
   context: RoadmapContext,
@@ -94,6 +122,41 @@ async function inferRoadmap(
     context.goal.targetDate,
   );
   return { content, result };
+}
+
+async function saveGeneratedRoadmap(params: {
+  userId: string;
+  proposalId: string;
+  today: string;
+  timezone: string;
+  content: RoadmapContent;
+}) {
+  const { userId, proposalId, today, timezone, content } = params;
+  const latestContext = await loadRoadmapGenerationContext({
+    userId,
+    proposalId,
+  });
+  if (!latestContext) throw new Error("Proposal unavailable");
+  const latestToday = getLocalIsoDate(latestContext.schedule.timezone);
+  if (latestToday !== today || latestContext.schedule.timezone !== timezone)
+    throw new Error("Schedule day changed during generation");
+  const latestAvailability = await getAvailableMinutes(
+    userId,
+    latestContext,
+    latestToday,
+  );
+  validateRoadmapContent(
+    content,
+    latestAvailability,
+    latestContext.goal.targetDate,
+  );
+  await completeRoadmapProposal({
+    userId,
+    proposalId,
+    weekStart: getWeekStart(today),
+    timezone,
+    content,
+  });
 }
 
 async function recordFailure(
@@ -164,10 +227,9 @@ export const generateRoadmapJob = inngest.createFunction(
       const today = getLocalIsoDate(context.schedule.timezone);
       if (context.goal.targetDate < today)
         throw new Error("Goal deadline passed");
-      const availability = getRemainingAvailability(
-        today,
-        context.schedule,
-      ).filter((day) => day.date <= context.goal.targetDate);
+      const availability = await step.run("load-available-capacity", () =>
+        getAvailableMinutes(userId, context, today),
+      );
       const { content, result } = await inferRoadmap(
         context,
         today,
@@ -175,15 +237,15 @@ export const generateRoadmapJob = inngest.createFunction(
         userId,
         step,
       );
-      await step.run("save-proposal", async () => {
-        await completeRoadmapProposal({
+      await step.run("save-proposal", () =>
+        saveGeneratedRoadmap({
           userId,
           proposalId,
-          weekStart: getWeekStart(today),
+          today,
           timezone: context.schedule.timezone,
           content,
-        });
-      });
+        }),
+      );
       await step.run("record-success", async () => {
         try {
           await recordLearningAnalyticsEvent({
