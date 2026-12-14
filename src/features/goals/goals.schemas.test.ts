@@ -1,6 +1,5 @@
-import { Output } from "ai";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import { assertStrictAiOutputSchema } from "@/test-utils/ai-schema-assertions";
 import {
   createLearningGoalInputSchema,
   deleteLearningGoalInputSchema,
@@ -419,63 +418,11 @@ describe("goals.schemas", () => {
   });
 
   describe("diagnosticCoachRawModelOutputSchema", () => {
-    function assertEveryObjectHasAllPropertiesRequired(
-      node: unknown,
-      path = "$",
-    ): void {
-      if (Array.isArray(node)) {
-        node.forEach((item, index) =>
-          assertEveryObjectHasAllPropertiesRequired(item, `${path}[${index}]`),
-        );
-        return;
-      }
-
-      if (node === null || typeof node !== "object") {
-        return;
-      }
-
-      const record = node as Record<string, unknown>;
-      if (
-        record.type === "object" &&
-        record.properties &&
-        typeof record.properties === "object"
-      ) {
-        const propertyKeys = Object.keys(
-          record.properties as Record<string, unknown>,
-        );
-        const requiredKeys = Array.isArray(record.required)
-          ? (record.required as string[])
-          : [];
-        expect(
-          requiredKeys.slice().sort(),
-          `Expected all properties at ${path} to be in required`,
-        ).toEqual(propertyKeys.slice().sort());
-        expect(
-          record.additionalProperties,
-          `Expected additionalProperties: false at ${path}`,
-        ).toBe(false);
-      }
-
-      for (const [key, value] of Object.entries(record)) {
-        assertEveryObjectHasAllPropertiesRequired(value, `${path}.${key}`);
-      }
-    }
-
     it("generates an OpenAI strict-compatible JSON Schema where every object lists all properties in required", async () => {
-      const zodJsonSchema = z.toJSONSchema(diagnosticCoachRawModelOutputSchema);
-      assertEveryObjectHasAllPropertiesRequired(zodJsonSchema, "zod");
-
-      const aiResponseFormat = await Output.object({
-        schema: diagnosticCoachRawModelOutputSchema,
-      }).responseFormat;
-      expect(aiResponseFormat?.type).toBe("json");
-      if (aiResponseFormat?.type === "json") {
-        expect(aiResponseFormat.schema).toBeDefined();
-        assertEveryObjectHasAllPropertiesRequired(
-          aiResponseFormat.schema,
-          "ai",
-        );
-      }
+      await assertStrictAiOutputSchema(
+        diagnosticCoachRawModelOutputSchema,
+        "diagnosticCoachRawModelOutputSchema",
+      );
     });
 
     it("accepts nullable fields and unvalidated numbers for studySchedule minutes", () => {

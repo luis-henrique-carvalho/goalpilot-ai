@@ -318,6 +318,28 @@ def main() -> None:
         if is_excluded(tsx_file, src_dir):
             continue
         all_violations.extend(scan_file(tsx_file, repo_root, native_tag_map, native_tags_re))
+        try:
+            content = tsx_file.read_text(encoding="utf-8")
+            if (
+                re.search(r"<\s*Tabs\b", content)
+                and re.search(r"<\s*TabsTrigger\b", content)
+                and not re.search(r"<\s*TabsContent\b", content)
+                and "shadcn-ignore" not in content
+            ):
+                all_violations.append({
+                    "layer": 3,
+                    "severity": "warning",
+                    "file": tsx_file.relative_to(repo_root).as_posix(),
+                    "line": 1,
+                    "content": "<Tabs> com <TabsTrigger> sem <TabsContent>",
+                    "message": (
+                        "Uso de <Tabs>/<TabsTrigger> sem <TabsContent> no mesmo arquivo gera "
+                        "role='tab' sem aria-controls/tabpanel válido. Use <TabsContent> "
+                        "ou botões com aria-pressed dentro de <ButtonGroup>."
+                    ),
+                })
+        except Exception:
+            pass
 
     errors = [v for v in all_violations if v["severity"] == "error"]
     warnings = [v for v in all_violations if v["severity"] == "warning"]

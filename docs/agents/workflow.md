@@ -29,7 +29,7 @@ Matt Pocock skills originate from Claude Code conventions. In Antigravity, apply
    - Run `/to-spec` to write `.scratch/<feature-slug>/spec.md`.
    - Run `/to-tickets` to split the spec into tracer-bullet tickets under `.scratch/<feature-slug>/issues/<NN>-<slug>.md` with `Blocked by:` edges.
 3. **Implement (`/implement` or `/implement-spec` or Direct Mode Step 2)**
-   - **Isolated worktree per feature** (keeps the root checkout clean on `master`):
+   - **Isolated worktree per feature** (keeps the root checkout clean on `main`):
      - Create `.worktrees/<feature-slug>` on branch `feat/<feature-slug>`: `git worktree add .worktrees/<feature-slug> -b feat/<feature-slug>` (if already on `feat/<feature-slug>` in an active branch, work there instead of duplicating).
      - Copy `.env` (`cp .env .worktrees/<feature-slug>/.env`, letting Next.js/Playwright load it directly rather than `source .env` in bash) and install linked deps inside the worktree (`pnpm --dir .worktrees/<feature-slug> install --frozen-lockfile --prefer-offline`).
      - Run all edits, checks, and commits inside `.worktrees/<feature-slug>`.
@@ -44,19 +44,19 @@ Matt Pocock skills originate from Claude Code conventions. In Antigravity, apply
    - **Commit per completed ticket/task**: keep commits small and bisectable on `feat/<feature-slug>`. Commit the spec/tickets/domain docs first (`docs(<slug>): add spec and tickets`), then commit each ticket as soon as its verification passes (`feat(<slug>): <ticket-summary>`) before starting or integrating the next wave — never batch 40–80+ files across multiple tickets into one mega-commit.
    - **Protected config files**: edits to files matched by `.agents/scripts/guard_protected_files.py` (`next.config.ts`, `eslint.config.mjs`, `vitest.config.mts`, `playwright.config.ts`, `drizzle.config.ts`, `tsconfig.json`) require interactive `force_ask` approval — apply those edits from the foreground coordinator rather than inside background subagents so the approval prompt does not time out.
    - During TDD/ticket loops, run `./.agents/scripts/verify.sh --quick` inside `.worktrees/<feature-slug>` for fast feedback (Shadcn + TypeScript + ESLint + Vitest).
-   - For independent tickets in parallel, note that `Workspace="share"` branches from the root checkout (`master`), not `.worktrees/<feature-slug>`; either give parallel writers disjoint file ownership inside `.worktrees/<feature-slug>` (`Workspace="inherit"`) and commit each completed ticket's scoped files sequentially as it finishes, or merge `Workspace="share"` branches onto `feat/<feature-slug>` one ticket at a time.
+   - For independent tickets in parallel, note that `Workspace="share"` branches from the root checkout (`main`), not `.worktrees/<feature-slug>`; either give parallel writers disjoint file ownership inside `.worktrees/<feature-slug>` (`Workspace="inherit"`) and commit each completed ticket's scoped files sequentially as it finishes, or merge `Workspace="share"` branches onto `feat/<feature-slug>` one ticket at a time.
 4. **Verify Checks & Quality Gates**
    - Run `./.agents/scripts/verify.sh` inside `.worktrees/<feature-slug>` (or `./.agents/scripts/verify.sh --e2e` whenever UI, auth, or routes changed).
    - **Frontend/UI changes**: audit modified UI files with `.agents/skills/web-design-guidelines/SKILL.md` (and `~/.gemini/config/skills/impeccable/SKILL.md`, `~/.gemini/config/skills/ux-heuristics/SKILL.md`, or Chrome DevTools `a11y-debugging` when building or polishing new screens).
    - **Large logic / architecture changes**: run `~/.gemini/config/plugins/ponytail/skills/ponytail-review/SKILL.md` to strip speculative abstractions or over-engineering before code review.
    - **Guardrails (`.agents/hooks.json`)**: `pre-commit.sh` blocks committing/staging `.env`/keys/secrets, and `guard_protected_files.py` gates edits to config/scripts or destructive git commands.
 5. **Push & Open PR (`/pr` + `gh`)**
-   - Ensure every completed ticket and doc update is committed cleanly per ticket on `feat/<feature-slug>` inside `.worktrees/<feature-slug>` (never on `master`), push (`git push -u origin feat/<feature-slug>`), and open the PR with `gh pr create` structured via `.agents/skills/pr/SKILL.md` (linking `.scratch/<feature-slug>/spec.md`) so CI runs and the diff is frozen for review.
+   - Ensure every completed ticket and doc update is committed cleanly per ticket on `feat/<feature-slug>` inside `.worktrees/<feature-slug>` (never on `main`), push (`git push -u origin feat/<feature-slug>`), and open the PR with `gh pr create` structured via `.agents/skills/pr/SKILL.md` (linking `.scratch/<feature-slug>/spec.md`) so CI runs and the diff is frozen for review.
 6. **Unbiased 100%-Coverage Code Review & Fix Loop (OCR Delegation)**
    - Dispatch a **fresh, independent review subagent** (never the implementer subagent, and never the main coordinator skimming a subset of files) with a clean context window and **zero implementation bias** — pass only the repo/branch pointers, `.scratch/<feature-slug>/spec.md`, `docs/agents/architecture.md`, and `GLOSSARY.md`, without implementer rationalizations or leading prompts.
    - Follow `.agents/skills/open-code-review-delegate/SKILL.md` using the Antigravity model subscription (no OCR API key required):
-     - Preview: `ocr delegate preview --from master --repo .worktrees/<feature-slug> --format json`
-     - Rules: `ocr delegate rule --from master --format json <all reviewable paths...>`
+     - Preview: `ocr delegate preview --from main --repo .worktrees/<feature-slug> --format json`
+     - Rules: `ocr delegate rule --from main --format json <all reviewable paths...>`
      - Inspect **100% of `reviewable_files` diffs** with `git --no-pager` (every previewed file ends as `reviewed`, or `skipped` with a concrete reason), optionally paired with `.agents/skills/code-review/SKILL.md` (Spec vs Standards).
    - Fix all `Critical` and `High` findings (and worthwhile `Medium` issues) in a fresh implementer subagent, re-run `./.agents/scripts/verify.sh` (`--e2e` if applicable), commit, and `git push` the fixes to the open PR.
 7. **Merge, Worktree Cleanup & Closeout (`/retro`)**
