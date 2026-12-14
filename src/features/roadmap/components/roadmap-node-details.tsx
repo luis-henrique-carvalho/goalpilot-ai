@@ -28,12 +28,13 @@ export function RoadmapNodeDetails({
   embedded?: boolean;
 }) {
   const t = useTranslations("Goals.roadmap");
+  const Wrapper = embedded ? "div" : "aside";
   return (
-    <aside
-      aria-label={t("nodeDetails")}
+    <Wrapper
+      aria-label={embedded ? undefined : t("nodeDetails")}
       className={
         embedded
-          ? ""
+          ? undefined
           : "fixed inset-x-0 bottom-0 z-40 max-h-[65vh] overflow-y-auto rounded-t-xl border bg-card p-4 shadow-lg md:absolute md:inset-x-auto md:top-4 md:right-4 md:bottom-auto md:w-80 md:rounded-lg"
       }
     >
@@ -110,6 +111,6 @@ export function RoadmapNodeDetails({
           </Typography>
         </div>
       )}
-    </aside>
+    </Wrapper>
   );
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { EditTextField } from "./edit-text-field";
 import { ChallengeEditor } from "./challenge-editor";
 import { RemoveDialog } from "./roadmap-remove-dialog";
@@ -17,6 +18,7 @@ export type NodeSelection = { type: "milestone" | "challenge"; id: string };
 export function RoadmapDraftPanel({
   proposal,
   selection,
+  view,
   locale,
   masteredTopics,
   onToggleMastery,
@@ -28,12 +30,14 @@ export function RoadmapDraftPanel({
   setEditing,
   onChange,
   onSave,
+  onCancelEdit,
   onClose,
   onAdd,
   onRemove,
 }: {
   proposal: RoadmapProposalDTO;
   selection: NodeSelection;
+  view: "map" | "list";
   locale: string;
   masteredTopics: string[];
   onToggleMastery?: (topic: string, mastered: boolean) => void;
@@ -45,6 +49,7 @@ export function RoadmapDraftPanel({
   setEditing: (value: boolean) => void;
   onChange: (value: RoadmapContent) => void;
   onSave: () => void;
+  onCancelEdit: () => void;
   onClose: () => void;
   onAdd: (id: string) => void;
   onRemove: (value: RoadmapContent) => void;
@@ -75,8 +80,13 @@ export function RoadmapDraftPanel({
       ),
     });
   return (
-    <div
-      className="fixed inset-x-0 bottom-0 z-40 max-h-[70vh] overflow-y-auto rounded-t-xl border bg-card p-4 shadow-lg md:absolute md:inset-x-auto md:top-4 md:right-4 md:bottom-auto md:w-96 md:rounded-lg"
+    <aside
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-40 max-h-[70vh] overflow-y-auto rounded-t-xl border bg-card p-4 shadow-lg md:inset-x-auto md:top-4 md:bottom-auto md:rounded-lg",
+        view === "list"
+          ? "md:sticky md:z-auto md:w-full"
+          : "md:absolute md:right-4 md:w-96",
+      )}
       aria-label={t("nodeDetails")}
     >
       {!editing ? (
@@ -182,21 +192,23 @@ export function RoadmapDraftPanel({
                 challenges={[c]}
                 milestones={content.milestones}
                 onChange={patchChallenge}
-                onRemove={() => setRemoveOpen(true)}
+                singleMode
               />
             )
           )}
-          <Button type="submit" disabled={masteryPending}>
-            {t("saveChanges")}
-          </Button>{" "}
-          <Button type="button" variant="outline" onClick={onClose}>
-            {t("cancelEditing")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={masteryPending}>
+              {t("saveChanges")}
+            </Button>
+            <Button type="button" variant="outline" onClick={onCancelEdit}>
+              {t("cancelEditing")}
+            </Button>
+          </div>
         </form>
       )}
       <RemoveDialog
         {...{ removeOpen, setRemoveOpen, onRemove, content, selection }}
       />
-    </div>
+    </aside>
   );
 }

@@ -9,6 +9,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import type { RoadmapContent } from "@/features/roadmap/roadmap.schemas";
+
 export function UnsavedDialog({
   pending,
   setPending,
@@ -16,11 +18,17 @@ export function UnsavedDialog({
   isSubmitting,
   savePanel,
 }: {
-  pending: (() => void) | null;
-  setPending: React.Dispatch<React.SetStateAction<(() => void) | null>>;
+  pending: ((saved?: RoadmapContent) => void) | null;
+  setPending: React.Dispatch<
+    React.SetStateAction<((saved?: RoadmapContent) => void) | null>
+  >;
   setDirty: React.Dispatch<React.SetStateAction<boolean>>;
   isSubmitting: boolean;
-  savePanel: (after?: () => void) => void;
+  savePanel: (
+    after?: (saved: RoadmapContent) => void,
+    override?: RoadmapContent,
+    onError?: () => void,
+  ) => void;
 }) {
   const t = useTranslations("Goals.roadmap");
   return (
@@ -56,10 +64,14 @@ export function UnsavedDialog({
             disabled={isSubmitting}
             onClick={() => {
               const next = pending;
-              savePanel(() => {
-                setPending(null);
-                next?.();
-              });
+              savePanel(
+                (saved) => {
+                  setPending(null);
+                  next?.(saved);
+                },
+                undefined,
+                () => setPending(null),
+              );
             }}
           >
             {t("saveChanges")}

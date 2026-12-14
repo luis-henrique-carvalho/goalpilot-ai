@@ -1,6 +1,5 @@
 "use client";
 import { RoadmapControls } from "./roadmap-controls";
-import type { NodeSelection } from "./roadmap-draft-panel";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 export function GuardedControls({
   active,
@@ -11,7 +10,7 @@ export function GuardedControls({
   showActive,
   view,
   guard,
-  setNode,
+  resetPanel,
   changeView,
   setShowActive,
   setCopyWarning,
@@ -26,7 +25,7 @@ export function GuardedControls({
   showActive: boolean;
   view: "map" | "list";
   guard: (a: () => void) => void;
-  setNode: React.Dispatch<React.SetStateAction<NodeSelection | null>>;
+  resetPanel: () => void;
   changeView: (v: "map" | "list") => void;
   setShowActive: React.Dispatch<React.SetStateAction<boolean>>;
   setCopyWarning: React.Dispatch<React.SetStateAction<boolean>>;
@@ -43,20 +42,20 @@ export function GuardedControls({
       view={view}
       onView={(v) =>
         guard(() => {
-          setNode(null);
+          resetPanel();
           changeView(v);
         })
       }
       onActive={() =>
         guard(() => {
-          setNode(null);
+          resetPanel();
           setShowActive(true);
           setCopyWarning(false);
         })
       }
       onDraft={(id) =>
         guard(() => {
-          setNode(null);
+          resetPanel();
           setSelectedId(id);
           setShowActive(false);
           setCopyWarning(false);

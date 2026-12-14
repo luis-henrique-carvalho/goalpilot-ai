@@ -260,6 +260,7 @@
     "removeChallenge": "Remove challenge {number}",
     "mapView": "Map",
     "listView": "List",
+    "viewMode": "View mode",
     "mapRegion": "Learning roadmap map",
     "nodeDetails": "Details",
     "closeDetails": "Close",

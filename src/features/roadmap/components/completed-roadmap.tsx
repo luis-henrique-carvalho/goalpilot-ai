@@ -28,6 +28,9 @@ export function CompletedRoadmap({
   onSelect?: (type: "milestone" | "challenge", id: string) => void;
 }) {
   const t = useTranslations("Goals.roadmap");
+  const milestones = [...proposal.milestones].sort((a, b) =>
+    a.targetDate.localeCompare(b.targetDate),
+  );
   return (
     <>
       <Card>
@@ -39,11 +42,17 @@ export function CompletedRoadmap({
         </CardHeader>
         <CardContent>
           <ol className="space-y-5">
-            {proposal.milestones.map((milestone) => (
+            {milestones.map((milestone, index) => (
               <li
                 key={milestone.id}
                 className="min-w-0 border-l-2 border-primary/40 pl-4"
               >
+                <Typography
+                  variant="unstyled"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  {t("milestoneNumber", { number: index + 1 })}
+                </Typography>
                 <Typography
                   variant="unstyled"
                   as="h3"

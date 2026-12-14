@@ -232,9 +232,12 @@ describe("RoadmapWorkspace", () => {
     );
     await waitFor(() => expect(save).toHaveBeenCalled());
     fireEvent.click(
-      screen.getByRole("button", { name: "View details: Tell a story" }),
+      screen.getByRole("button", { name: "View details: Saved title" }),
     );
-    expect(await screen.findByText("Saved title")).toBeTruthy();
+    const details = await screen.findByRole("complementary", {
+      name: "Details",
+    });
+    expect(within(details).getByText("Saved title")).toBeTruthy();
   });
 
   it("adds a challenge linked to the selected milestone", async () => {
@@ -311,9 +314,15 @@ describe("RoadmapWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     fireEvent.click(
-      screen.getByRole("button", { name: "View details: Tell a story" }),
+      screen.getByRole("button", {
+        name: "View details: Full editor update",
+      }),
     );
-    expect(await screen.findByText("Full editor update")).toBeTruthy();
+    const { within } = await import("@testing-library/react");
+    const details = await screen.findByRole("complementary", {
+      name: "Details",
+    });
+    expect(within(details).getByText("Full editor update")).toBeTruthy();
   });
 
   it("opens the full editor with values just saved from a panel", async () => {
@@ -893,6 +902,23 @@ describe("RoadmapWorkspace", () => {
         .disabled,
     ).toBe(true);
   });
+
+  it("renders a single complementary landmark for RoadmapDraftPanel and omits Challenge 1 legend and Remove challenge button in panel edit mode", () => {
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "View details: Record an introduction",
+      }),
+    );
+    expect(
+      screen.getAllByRole("complementary", { name: "Details" }),
+    ).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Edit challenge" }));
+    expect(screen.queryByText("Challenge 1")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Remove challenge 1" }),
+    ).toBeNull();
+  });
   it("switches from the saved list preference to the map and remembers the choice", async () => {
     show({ proposal });
     expect(
@@ -938,5 +964,331 @@ describe("RoadmapWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Proposal 1" }));
     expect(screen.getByText("Tell a story")).toBeTruthy();
     expect(screen.queryByText("Active path")).toBeNull();
+  });
+
+  it("pins selectedId when a background proposal completes while editing a node in the panel", () => {
+    const running = {
+      ...proposal,
+      id: "proposal-2",
+      status: "pending" as const,
+      milestones: [],
+      challenges: [],
+    };
+    const { rerender } = show({
+      proposal: running,
+      proposals: [running, proposal],
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Draft 1 edit" },
+    });
+
+    const completed = {
+      ...proposal,
+      id: "proposal-2",
+      milestones: [{ ...proposal.milestones[0], title: "Newly generated" }],
+    };
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <RoadmapWorkspace
+          goalId="goal-1"
+          goalTargetDate="2027-06-30"
+          locale="en"
+          proposal={completed}
+          proposals={[completed, proposal]}
+          schedule={schedule}
+          localToday="2026-12-07"
+          isPro
+        />
+      </NextIntlClientProvider>,
+    );
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
+      "Draft 1 edit",
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Proposal 2" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
+  it("closes UnsavedDialog, keeps edit form open, and shows error alert on invalid challenge save", async () => {
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add challenge" }));
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    const { within } = await import("@testing-library/react");
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByLabelText("Title")).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("closes UnsavedDialog, keeps edit form open, and shows error alert when server save fails", async () => {
+    save.mockResolvedValue({ ok: false, errorCode: "INVALID_INPUT" });
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Dirty title" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    const { within } = await import("@testing-library/react");
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Could not save",
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
+      "Dirty title",
+    );
+  });
+
+  it("resets panel state on Approve -> Copy and Edit proposal -> Save", async () => {
+    approve.mockResolvedValue({ ok: true });
+    copy.mockResolvedValue({
+      ok: true,
+      proposalId: "copy-1",
+      removedPastChallenges: false,
+    });
+    save.mockResolvedValue({ ok: true });
+    const copied = { ...proposal, id: "copy-1" };
+    const { rerender } = show({ proposal, proposals: [proposal] });
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve roadmap" }));
+    await waitFor(() => expect(approve).toHaveBeenCalled());
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <RoadmapWorkspace
+          goalId="goal-1"
+          goalTargetDate="2027-06-30"
+          locale="en"
+          proposal={{ ...proposal, isActive: true }}
+          proposals={[]}
+          activeRoadmap={{ ...proposal, isActive: true }}
+          schedule={schedule}
+          localToday="2026-12-07"
+          isPro
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Create change proposal" }),
+    );
+    await waitFor(() => expect(copy).toHaveBeenCalled());
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <RoadmapWorkspace
+          goalId="goal-1"
+          goalTargetDate="2027-06-30"
+          locale="en"
+          proposal={copied}
+          proposals={[copied]}
+          activeRoadmap={{ ...proposal, isActive: true }}
+          schedule={schedule}
+          localToday="2026-12-07"
+          isPro
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit proposal" }));
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+  });
+
+  it("sorts and numbers milestones by targetDate in CompletedRoadmap", () => {
+    const unsorted: RoadmapProposalDTO = {
+      ...proposal,
+      milestones: [
+        {
+          id: "m-late",
+          title: "Later milestone",
+          description: "Later",
+          targetDate: "2027-06-01",
+          topics: [],
+        },
+        {
+          id: "m-early",
+          title: "Earlier milestone",
+          description: "Earlier",
+          targetDate: "2027-02-01",
+          topics: [],
+        },
+      ],
+      challenges: [],
+    };
+    show({ proposal: unsorted });
+    const headings = screen.getAllByRole("heading", { level: 3 });
+    expect(headings.map((h) => h.textContent)).toEqual([
+      "Earlier milestone",
+      "Later milestone",
+    ]);
+    expect(screen.getByText("Milestone 1")).toBeTruthy();
+    expect(screen.getByText("Milestone 2")).toBeTruthy();
+  });
+
+  it("returns to details view on clean Cancel and discards edits cleanly when dirty", async () => {
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel editing" }));
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Dirty edit" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel editing" }));
+    const { within } = await import("@testing-library/react");
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Discard changes" }),
+    );
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    const details = screen.getByRole("complementary", { name: "Details" });
+    expect(within(details).getByText("Tell a story")).toBeTruthy();
+  });
+
+  it("closes panel cleanly when discarding an unsaved newly added challenge", async () => {
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add challenge" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel editing" }));
+    const { within } = await import("@testing-library/react");
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Discard changes" }),
+    );
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+  });
+
+  it("renders View mode group, map region landmark, and omits Show challenges for 0-challenge milestones in RoadmapMap", async () => {
+    const offsetWidthDesc = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetWidth",
+    );
+    const offsetHeightDesc = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetHeight",
+    );
+    const prevResizeObserver = globalThis.ResizeObserver;
+    class FiringResizeObserver {
+      private cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+      }
+      observe(target: Element) {
+        queueMicrotask(() =>
+          this.cb(
+            [
+              {
+                target,
+                contentRect: { width: 800, height: 600 } as DOMRectReadOnly,
+              } as ResizeObserverEntry,
+            ],
+            this as unknown as ResizeObserver,
+          ),
+        );
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", FiringResizeObserver);
+    Object.defineProperties(HTMLElement.prototype, {
+      offsetWidth: { configurable: true, value: 800 },
+      offsetHeight: { configurable: true, value: 600 },
+    });
+    try {
+      localStorage.setItem("goalpilot.roadmap.view", "map");
+      const mixed: RoadmapProposalDTO = {
+        ...proposal,
+        milestones: [
+          {
+            id: "m-with",
+            title: "Has challenge",
+            description: "Desc 1",
+            targetDate: "2027-02-01",
+            topics: [],
+          },
+          {
+            id: "m-empty",
+            title: "Empty milestone",
+            description: "Desc 2",
+            targetDate: "2027-04-01",
+            topics: [],
+          },
+        ],
+        challenges: [
+          {
+            ...proposal.challenges[0],
+            milestoneId: "m-with",
+          },
+        ],
+      };
+      show({ proposal: mixed });
+      expect(screen.getByRole("group", { name: "View mode" })).toBeTruthy();
+      expect(
+        screen.getByRole("region", { name: "Learning roadmap map" }),
+      ).toBeTruthy();
+      expect(
+        await screen.findByRole("button", {
+          name: "Show challenges for Has challenge",
+        }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("button", {
+          name: "Show challenges for Empty milestone",
+        }),
+      ).toBeNull();
+      expect(
+        screen.getByText("No challenges are scheduled for this week."),
+      ).toBeTruthy();
+    } finally {
+      vi.stubGlobal("ResizeObserver", prevResizeObserver);
+      if (offsetWidthDesc)
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "offsetWidth",
+          offsetWidthDesc,
+        );
+      if (offsetHeightDesc)
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "offsetHeight",
+          offsetHeightDesc,
+        );
+    }
   });
 });

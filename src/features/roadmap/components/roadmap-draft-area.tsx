@@ -19,7 +19,6 @@ function closeEditor(
 }
 export function DraftArea({
   selected,
-  snapshot,
   active,
   showActive,
   editing,
@@ -40,6 +39,8 @@ export function DraftArea({
   setContent,
   setDirty,
   savePanel,
+  resetPanel,
+  onCancelEdit,
   setNode,
   guard,
   selectNode,
@@ -47,7 +48,6 @@ export function DraftArea({
   setSelectedId,
 }: {
   selected: RoadmapProposalDTO | null;
-  snapshot: { id: string; content: RoadmapContent } | null;
   active: RoadmapProposalDTO | null;
   showActive: boolean;
   editing: boolean;
@@ -67,14 +67,21 @@ export function DraftArea({
   setPanelEditing: React.Dispatch<React.SetStateAction<boolean>>;
   setContent: React.Dispatch<React.SetStateAction<RoadmapContent | null>>;
   setDirty: React.Dispatch<React.SetStateAction<boolean>>;
-  savePanel: (after?: () => void, override?: RoadmapContent) => void;
+  savePanel: (
+    after?: (saved: RoadmapContent) => void,
+    override?: RoadmapContent,
+    onError?: () => void,
+  ) => void;
+  resetPanel: () => void;
+  onCancelEdit: () => void;
   setNode: React.Dispatch<React.SetStateAction<NodeSelection | null>>;
-  guard: (action: () => void) => void;
+  guard: (action: (saved?: RoadmapContent) => void) => void;
   selectNode: (type: "milestone" | "challenge", id: string) => void;
   approve: () => void;
   setSelectedId: React.Dispatch<React.SetStateAction<string | null>>;
 }) {
   const t = useTranslations("Goals.roadmap");
+  const listPanelOpen = view === "list" && Boolean(node && content);
   return selected && (!active || !showActive || editing) ? (
     <div className="space-y-4">
       <Typography variant="unstyled" as="h2" className="text-lg font-semibold">
@@ -82,13 +89,8 @@ export function DraftArea({
       </Typography>
       {editing ? (
         <RoadmapEditor
-          {...{
-            key: selected.id,
-            proposal:
-              snapshot?.id === selected.id
-                ? { ...selected, ...snapshot.content }
-                : selected,
-          }}
+          key={selected.id}
+          proposal={selected}
           localToday={localToday}
           saving={isSubmitting}
           onSave={(value) => savePanel(undefined, value)}
@@ -96,21 +98,30 @@ export function DraftArea({
         />
       ) : (
         <>
-          <div className="relative">
-            <RoadmapDisplay
-              onSelect={selectNode}
-              proposal={selected}
-              view={view}
-              goalTitle={goalTitle}
-              locale={locale}
-              masteredTopics={masteredTopics}
-              onToggleMastery={isPro ? toggleMastery : undefined}
-              masteryPending={isSubmitting}
-            />
+          <div
+            className={
+              listPanelOpen
+                ? "md:grid md:grid-cols-[minmax(0,1fr)_24rem] md:items-start md:gap-4"
+                : "relative"
+            }
+          >
+            <div className={view === "list" ? "min-w-0 space-y-4" : "min-w-0"}>
+              <RoadmapDisplay
+                onSelect={selectNode}
+                proposal={selected}
+                view={view}
+                goalTitle={goalTitle}
+                locale={locale}
+                masteredTopics={masteredTopics}
+                onToggleMastery={isPro ? toggleMastery : undefined}
+                masteryPending={isSubmitting}
+              />
+            </div>
             {node && content && (
               <RoadmapDraftPanel
                 proposal={selected}
                 selection={node}
+                view={view}
                 locale={locale}
                 masteredTopics={masteredTopics}
                 onToggleMastery={isPro ? toggleMastery : undefined}
@@ -125,19 +136,10 @@ export function DraftArea({
                   setDirty(true);
                 }}
                 onSave={() => savePanel()}
+                onCancelEdit={onCancelEdit}
                 onAdd={(id) => setNode({ type: "challenge", id })}
-                onRemove={(value) => {
-                  setContent(value);
-                  setDirty(true);
-                  savePanel(() => setNode(null), value);
-                }}
-                onClose={() =>
-                  guard(() => {
-                    setNode(null);
-                    setPanelEditing(false);
-                    setDirty(false);
-                  })
-                }
+                onRemove={(value) => savePanel(undefined, value)}
+                onClose={() => guard(resetPanel)}
               />
             )}
           </div>
@@ -150,6 +152,7 @@ export function DraftArea({
                 variant="outline"
                 onClick={() =>
                   guard(() => {
+                    resetPanel();
                     setSelectedId(selected.id);
                     setEditing(true);
                   })

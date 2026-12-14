@@ -59,7 +59,7 @@ export function RoadmapControls({
           </Button>
         ))}
       </div>
-      <div className="flex gap-2" role="group" aria-label={t("mapRegion")}>
+      <div className="flex gap-2" role="group" aria-label={t("viewMode")}>
         <Button
           variant={view === "map" ? "default" : "outline"}
           aria-pressed={view === "map"}

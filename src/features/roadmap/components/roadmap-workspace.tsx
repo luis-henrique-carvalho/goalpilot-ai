@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useRoadmapRefresh } from "./use-roadmap-refresh";
 import { Button } from "@/components/ui/button";
@@ -17,10 +17,13 @@ import {
   type OtherGoalChallenge,
 } from "@/features/roadmap/components/roadmap-availability";
 import { type StudyScheduleDTO } from "@/features/goals/goals.schemas";
-import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
+import {
+  roadmapContentSchema,
+  type RoadmapContent,
+  type RoadmapProposalDTO,
+} from "@/features/roadmap/roadmap.schemas";
 import { UnsavedDialog } from "./roadmap-unsaved-dialog";
 import { type NodeSelection } from "./roadmap-draft-panel";
-import type { RoadmapContent } from "@/features/roadmap/roadmap.schemas";
 
 import { useRoadmapActions } from "@/features/roadmap/hooks/use-roadmap-actions";
 
@@ -56,12 +59,10 @@ export function RoadmapWorkspace({
   const t = useTranslations("Goals.roadmap");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const { snapshot, savedContent, setSnapshot } = useSavedSnapshot();
-  const [node, setNode] = useState<NodeSelection | null>(null);
-  const [panelEditing, setPanelEditing] = useState(false);
-  const [content, setContent] = useState<RoadmapContent | null>(null);
-  const [dirty, setDirty] = useState(false);
-  const [pending, setPending] = useState<(() => void) | null>(null);
+  const [snapshot, setSnapshot] = useState<{
+    id: string;
+    content: RoadmapContent;
+  } | null>(null);
   const [copyWarning, setCopyWarning] = useState(false);
   const [showActive, setShowActive] = useState(true);
   const [view, changeView] = useRoadmapView();
@@ -72,11 +73,16 @@ export function RoadmapWorkspace({
   );
   const selected =
     drafts.find((item) => item.id === selectedId) ?? drafts[0] ?? null;
+  const currentDraft =
+    selected && snapshot?.id === selected.id
+      ? { ...selected, ...snapshot.content }
+      : selected;
   const generation =
     proposal?.status === "pending" || proposal?.status === "failed"
       ? proposal
       : null;
   const isPending = generation?.status === "pending";
+  const panel = useDraftPanelState();
   const {
     isSubmitting,
     error,
@@ -93,10 +99,14 @@ export function RoadmapWorkspace({
     setSelectedId,
     setEditing,
     onApproved: () => {
+      panel.resetPanel();
+      setSnapshot(null);
       setShowActive(true);
       setCopyWarning(false);
     },
     onCopied: (id, removedPastChallenges) => {
+      panel.resetPanel();
+      setSnapshot(null);
       setSelectedId(id);
       setShowActive(false);
       setCopyWarning(removedPastChallenges);
@@ -105,32 +115,26 @@ export function RoadmapWorkspace({
 
   useRoadmapRefresh(isPending, schedule, localToday);
 
-  const guard = (action: () => void) =>
-    dirty ? setPending(() => action) : action();
-  function selectNode(type: "milestone" | "challenge", id: string) {
-    guard(() => {
-      if (!selected) return;
-      const source =
-        savedContent.current?.id === selected.id
-          ? savedContent.current.content
-          : selected;
-      setContent(structuredClone(source));
-      setNode({ type, id });
-      setPanelEditing(false);
-      setDirty(false);
+  const handleGenerate = () => {
+    panel.resetPanel();
+    generate();
+  };
+  const selectNode = (type: "milestone" | "challenge", id: string) =>
+    panel.selectNode(type, id, currentDraft, setSelectedId);
+  const savePanel = (
+    afterSave?: (saved: RoadmapContent) => void,
+    override?: RoadmapContent,
+    onError?: () => void,
+  ) =>
+    panel.savePanel({
+      selected,
+      save,
+      setError,
+      setSnapshot,
+      afterSave,
+      override,
+      onError,
     });
-  }
-  function savePanel(afterSave?: () => void, override?: RoadmapContent) {
-    const value = override ?? content;
-    if (!value) return;
-    const normalized = normalizeContent(value);
-    save(normalized, () => {
-      updateSnapshot(selected, normalized, savedContent, setSnapshot);
-      setDirty(false);
-      setPanelEditing(false);
-      afterSave?.();
-    });
-  }
   const active = activeRoadmap ?? (proposal?.isActive ? proposal : null);
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)]">
@@ -139,25 +143,23 @@ export function RoadmapWorkspace({
           isPro={isPro}
           empty={!proposal && !active && !drafts.length && !generation}
           submitting={isSubmitting}
-          onGenerate={generate}
+          onGenerate={handleGenerate}
         />
         <GuardedControls
-          {...{
-            active,
-            selected,
-            drafts,
-            editing,
-            isSubmitting,
-            showActive,
-            view,
-            guard,
-            setNode,
-            changeView,
-            setShowActive,
-            setCopyWarning,
-            setSelectedId,
-            setError,
-          }}
+          active={active}
+          selected={currentDraft}
+          drafts={drafts}
+          editing={editing}
+          isSubmitting={isSubmitting}
+          showActive={showActive}
+          view={view}
+          guard={panel.guard}
+          resetPanel={panel.resetPanel}
+          changeView={changeView}
+          setShowActive={setShowActive}
+          setCopyWarning={setCopyWarning}
+          setSelectedId={setSelectedId}
+          setError={setError}
         />
         {active && showActive && !editing ? (
           <RoadmapActiveDisplay
@@ -177,39 +179,30 @@ export function RoadmapWorkspace({
           proposal={generation}
           isPro={isPro}
           isSubmitting={isSubmitting || editing}
-          onRetry={generate}
+          onRetry={handleGenerate}
         />
         <RoadmapMessages copyWarning={copyWarning} error={error} />
         <DraftArea
-          snapshot={snapshot}
-          {...{
-            selected,
-            active,
-            showActive,
-            editing,
-            localToday,
-            isSubmitting,
-            setEditing,
-            setError,
-            view,
-            goalTitle,
-            locale,
-            masteredTopics,
-            isPro,
-            toggleMastery,
-            node,
-            content,
-            panelEditing,
-            setPanelEditing,
-            setContent,
-            setDirty,
-            savePanel,
-            setNode,
-            guard,
-            selectNode,
-            approve,
-            setSelectedId,
-          }}
+          selected={currentDraft}
+          active={active}
+          showActive={showActive}
+          editing={editing}
+          localToday={localToday}
+          isSubmitting={isSubmitting}
+          setEditing={setEditing}
+          setError={setError}
+          view={view}
+          goalTitle={goalTitle}
+          locale={locale}
+          masteredTopics={masteredTopics}
+          isPro={isPro}
+          toggleMastery={toggleMastery}
+          {...panel.draftAreaProps}
+          savePanel={savePanel}
+          onCancelEdit={() => panel.cancelPanelEdit(currentDraft)}
+          selectNode={selectNode}
+          approve={approve}
+          setSelectedId={setSelectedId}
         />
         {isPro &&
         (active || selected) &&
@@ -217,7 +210,7 @@ export function RoadmapWorkspace({
         generation?.status !== "failed" ? (
           <Button
             variant="outline"
-            onClick={() => guard(generate)}
+            onClick={() => panel.guard(handleGenerate)}
             disabled={isSubmitting || editing}
           >
             {t("generateAnother")}
@@ -225,7 +218,11 @@ export function RoadmapWorkspace({
         ) : null}
       </section>
       <UnsavedDialog
-        {...{ pending, setPending, setDirty, isSubmitting, savePanel }}
+        pending={panel.pending}
+        setPending={panel.setPending}
+        setDirty={panel.setDirty}
+        isSubmitting={isSubmitting}
+        savePanel={savePanel}
       />
       <RoadmapAvailability
         {...{
@@ -235,10 +232,134 @@ export function RoadmapWorkspace({
           otherGoalChallenges,
           locale,
         }}
-        proposal={active && showActive ? active : selected}
+        proposal={active && showActive && !editing ? active : currentDraft}
       />
     </div>
   );
+}
+
+function useDraftPanelState() {
+  const [node, setNode] = useState<NodeSelection | null>(null);
+  const [panelEditing, setPanelEditing] = useState(false);
+  const [content, setContent] = useState<RoadmapContent | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [pending, setPending] = useState<
+    ((saved?: RoadmapContent) => void) | null
+  >(null);
+  const resetPanel = () => {
+    setNode(null);
+    setContent(null);
+    setPanelEditing(false);
+    setDirty(false);
+  };
+  const guard = (action: (saved?: RoadmapContent) => void) =>
+    dirty ? setPending(() => action) : action();
+  function selectNode(
+    type: "milestone" | "challenge",
+    id: string,
+    currentDraft: RoadmapProposalDTO | null,
+    setSelectedId: React.Dispatch<React.SetStateAction<string | null>>,
+  ) {
+    guard((saved) => {
+      if (!currentDraft) return;
+      const source = saved ?? currentDraft;
+      setSelectedId(currentDraft.id);
+      setContent(
+        structuredClone({
+          milestones: source.milestones,
+          challenges: source.challenges,
+        }),
+      );
+      setNode({ type, id });
+      setPanelEditing(false);
+      setDirty(false);
+    });
+  }
+  function savePanel({
+    selected,
+    save,
+    setError,
+    setSnapshot,
+    afterSave,
+    override,
+    onError,
+  }: {
+    selected: RoadmapProposalDTO | null;
+    save: (
+      content: RoadmapContent,
+      afterSave?: () => void,
+      onError?: () => void,
+    ) => void;
+    setError: (error: "saveError") => void;
+    setSnapshot: React.Dispatch<
+      React.SetStateAction<{ id: string; content: RoadmapContent } | null>
+    >;
+    afterSave?: (saved: RoadmapContent) => void;
+    override?: RoadmapContent;
+    onError?: () => void;
+  }) {
+    const value = override ?? content;
+    if (!value) return onError?.();
+    const normalized = normalizeContent(value);
+    if (!roadmapContentSchema.safeParse(normalized).success) {
+      setError("saveError");
+      return onError?.();
+    }
+    save(
+      normalized,
+      () => {
+        if (selected) setSnapshot({ id: selected.id, content: normalized });
+        if (override) {
+          resetPanel();
+        } else {
+          setDirty(false);
+          setPanelEditing(false);
+        }
+        afterSave?.(normalized);
+      },
+      onError,
+    );
+  }
+  function cancelPanelEdit(currentDraft: RoadmapProposalDTO | null) {
+    guard((saved) => {
+      const source = saved ?? currentDraft;
+      if (!source || !node) return resetPanel();
+      const exists =
+        node.type === "milestone"
+          ? source.milestones.some((m) => m.id === node.id)
+          : source.challenges.some((c) => c.id === node.id);
+      if (!exists) return resetPanel();
+      setContent(
+        structuredClone({
+          milestones: source.milestones,
+          challenges: source.challenges,
+        }),
+      );
+      setPanelEditing(false);
+      setDirty(false);
+    });
+  }
+  return {
+    draftAreaProps: {
+      node,
+      content,
+      panelEditing,
+      setPanelEditing,
+      setContent,
+      setDirty,
+      resetPanel,
+      setNode,
+      guard,
+    },
+    setDirty,
+    pending,
+    setPending,
+    resetPanel,
+    guard,
+    selectNode,
+    savePanel,
+    cancelPanelEdit,
+  };
 }
 
 function normalizeContent(content: RoadmapContent): RoadmapContent {
@@ -249,29 +370,4 @@ function normalizeContent(content: RoadmapContent): RoadmapContent {
       topics: m.topics.map((t) => t.trim()).filter(Boolean),
     })),
   };
-}
-
-function useSavedSnapshot() {
-  const [snapshot, setSnapshot] = useState<{
-    id: string;
-    content: RoadmapContent;
-  } | null>(null);
-  const savedContent = useRef<{ id: string; content: RoadmapContent } | null>(
-    null,
-  );
-  return { snapshot, setSnapshot, savedContent };
-}
-
-function updateSnapshot(
-  selected: RoadmapProposalDTO | null,
-  content: RoadmapContent,
-  ref: React.RefObject<{ id: string; content: RoadmapContent } | null>,
-  setter: React.Dispatch<
-    React.SetStateAction<{ id: string; content: RoadmapContent } | null>
-  >,
-) {
-  if (selected) {
-    ref.current = { id: selected.id, content };
-    setter(ref.current);
-  }
 }
