@@ -21,6 +21,8 @@ export const LEARNING_ANALYTICS_EVENT_TYPES = [
   "diagnostic_completed",
   "ai_diagnostic_turn",
   "ai_diagnostic_error",
+  "ai_roadmap_generated",
+  "ai_roadmap_error",
 ] as const;
 export type LearningAnalyticsEventType =
   (typeof LEARNING_ANALYTICS_EVENT_TYPES)[number];

@@ -1,0 +1,374 @@
+import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import { createEmailVerificationToken } from "better-auth/api";
+import { eq } from "drizzle-orm";
+import {
+  learningGoal,
+  learningRoadmapProposal,
+  studySchedule,
+  subscription,
+  user,
+} from "../src/db/schema";
+import { assertNoHorizontalOverflow, createE2eDb } from "./helpers/e2e-harness";
+
+type Locale = "en" | "pt-BR";
+
+const copy = {
+  en: {
+    name: "Full name",
+    email: "Email",
+    password: "Password",
+    confirm: "Confirm password",
+    signup: "Create account",
+    pending: "Preparing your roadmap",
+    active: "Active roadmap",
+    proposed: "Roadmap proposal",
+    edit: "Edit proposal",
+    duration: "Duration (minutes)",
+    save: "Save changes",
+    approve: "Approve roadmap",
+    capacity: "The challenges exceed your available study time.",
+    other: "Other goals this week",
+    readOnly: "Read-only access",
+    mastered: "Already mastered",
+  },
+  "pt-BR": {
+    name: "Nome completo",
+    email: "E-mail",
+    password: "Senha",
+    confirm: "Confirmar senha",
+    signup: "Criar conta",
+    pending: "Preparando seu roteiro",
+    active: "Roteiro ativo",
+    proposed: "Proposta de roteiro",
+    edit: "Editar proposta",
+    duration: "Duração (minutos)",
+    save: "Salvar alterações",
+    approve: "Aprovar roteiro",
+    capacity: "Os desafios ultrapassam seu tempo disponível de estudo.",
+    other: "Outras metas nesta semana",
+    readOnly: "Acesso somente para leitura",
+    mastered: "Já domino",
+  },
+} as const;
+
+function authSecret(): string {
+  if (process.env.BETTER_AUTH_SECRET) return process.env.BETTER_AUTH_SECRET;
+  const envPath = path.resolve(process.cwd(), ".env");
+  const match = fs
+    .readFileSync(envPath, "utf8")
+    .match(/^BETTER_AUTH_SECRET=(.*)$/m);
+  if (!match) throw new Error("BETTER_AUTH_SECRET is required for e2e");
+  return match[1].trim().replace(/^["']|["']$/g, "");
+}
+
+async function signUp(
+  page: Page,
+  locale: Locale,
+): Promise<{ id: string; email: string }> {
+  const labels = copy[locale];
+  const email = `e2e-roadmap-${randomUUID()}@example.com`;
+  await page.goto(`/${locale}/sign-up`);
+  await page.getByLabel(labels.name).fill("Roadmap Learner");
+  await page.getByLabel(labels.email, { exact: true }).fill(email);
+  await page
+    .getByLabel(labels.password, { exact: true })
+    .fill("GoalPilotPassword123!");
+  await page
+    .getByLabel(labels.confirm, { exact: true })
+    .fill("GoalPilotPassword123!");
+  await page.getByRole("button", { name: labels.signup }).click();
+  await expect(page).toHaveURL(new RegExp(`/${locale}/verify-email`));
+  const token = await createEmailVerificationToken(authSecret(), email);
+  await page.goto(
+    `/api/auth/verify-email?token=${encodeURIComponent(token)}&callbackURL=${encodeURIComponent(`/${locale}/dashboard`)}`,
+  );
+  await expect(page).toHaveURL(new RegExp(`/${locale}/dashboard$`));
+  const ctx = createE2eDb();
+  try {
+    const [row] = await ctx.db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.email, email));
+    if (!row) throw new Error("Signed-up user was not persisted");
+    return { id: row.id, email };
+  } finally {
+    await ctx.cleanup();
+  }
+}
+
+function datePlusDays(days: number): string {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function weekStart(today: string): string {
+  const date = new Date(`${today}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+  return date.toISOString().slice(0, 10);
+}
+
+function roadmap(
+  title: string,
+  minutes: number,
+  today: string,
+  deadline: string,
+) {
+  const milestoneId = randomUUID();
+  return {
+    milestones: [
+      {
+        id: milestoneId,
+        title,
+        description: `Description for ${title}`,
+        targetDate: deadline,
+        topics: ["Portrait lighting"],
+      },
+    ],
+    challenges: [
+      {
+        id: randomUUID(),
+        milestoneId,
+        title: `Practice ${title}`,
+        date: today,
+        durationMinutes: minutes,
+        instructions: "Practice with natural light",
+        completionCriterion: "Complete a portrait",
+      },
+    ],
+  };
+}
+
+async function seedJourney(userId: string, locale: Locale) {
+  const ctx = createE2eDb();
+  const goalId = randomUUID();
+  const otherGoalId = randomUUID();
+  const proposalId = randomUUID();
+  const today = datePlusDays(0);
+  const deadline = datePlusDays(60);
+  const start = weekStart(today);
+  try {
+    await ctx.db.insert(subscription).values({
+      id: randomUUID(),
+      userId,
+      stripeCustomerId: `cus_${randomUUID()}`,
+      stripeSubscriptionId: `sub_${randomUUID()}`,
+      planKey: "pro",
+      status: "active",
+      currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000),
+    });
+    await ctx.db.insert(studySchedule).values({
+      id: randomUUID(),
+      userId,
+      timezone: "UTC",
+      mondayMinutes: 60,
+      tuesdayMinutes: 60,
+      wednesdayMinutes: 60,
+      thursdayMinutes: 60,
+      fridayMinutes: 60,
+      saturdayMinutes: 60,
+      sundayMinutes: 60,
+    });
+    await ctx.db.insert(learningGoal).values([
+      {
+        id: goalId,
+        userId,
+        outcome: "Photography portfolio",
+        targetDate: deadline,
+        successCriterion: "Ten portraits",
+        firstChallenge: "Take a portrait",
+      },
+      {
+        id: otherGoalId,
+        userId,
+        outcome: "Another learning goal",
+        targetDate: deadline,
+        successCriterion: "Practice regularly",
+        firstChallenge: "First practice",
+      },
+    ]);
+    const oldDate = new Date(Date.now() - 10_000);
+    await ctx.db.insert(learningRoadmapProposal).values([
+      {
+        id: randomUUID(),
+        userId,
+        goalId,
+        locale,
+        weekStart: start,
+        timezone: "UTC",
+        status: "active",
+        contentJson: JSON.stringify(
+          roadmap("Original milestone", 5, today, deadline),
+        ),
+        createdAt: oldDate,
+      },
+      {
+        id: randomUUID(),
+        userId,
+        goalId: otherGoalId,
+        locale,
+        weekStart: start,
+        timezone: "UTC",
+        status: "active",
+        contentJson: JSON.stringify(
+          roadmap("Other goal milestone", 45, today, deadline),
+        ),
+        createdAt: oldDate,
+      },
+      {
+        id: proposalId,
+        userId,
+        goalId,
+        locale,
+        weekStart: start,
+        timezone: "UTC",
+        status: "pending",
+        createdAt: new Date(),
+      },
+    ]);
+    return { goalId, proposalId, today, deadline };
+  } finally {
+    await ctx.cleanup();
+  }
+}
+
+const usersToCleanup: string[] = [];
+test.afterEach(async () => {
+  const ctx = createE2eDb();
+  try {
+    for (const id of usersToCleanup.splice(0))
+      await ctx.db.delete(user).where(eq(user.id, id));
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+for (const locale of ["en", "pt-BR"] as const) {
+  test(`roadmap recovery, edit and approval respect the shared schedule (${locale})`, async ({
+    page,
+    browser,
+  }) => {
+    const labels = copy[locale];
+    const learner = await signUp(page, locale);
+    usersToCleanup.push(learner.id);
+    const { goalId, proposalId, today, deadline } = await seedJourney(
+      learner.id,
+      locale,
+    );
+    const url = `/${locale}/goals/${goalId}/roadmap`;
+    await page.goto(url);
+    await expect(page.getByText(labels.pending)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Original milestone", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(labels.other)).toBeVisible();
+    await page.goto(`/${locale}/goals`);
+    await page.goto(url);
+    await expect(page.getByText(labels.pending)).toBeVisible();
+    // The job and its AI provider are tested separately; complete the pending job at its persisted output boundary.
+    const ctx = createE2eDb();
+    try {
+      await ctx.db
+        .update(learningRoadmapProposal)
+        .set({
+          status: "completed",
+          contentJson: JSON.stringify(
+            roadmap("New milestone", 30, today, deadline),
+          ),
+        })
+        .where(eq(learningRoadmapProposal.id, proposalId));
+    } finally {
+      await ctx.cleanup();
+    }
+    await expect(
+      page.getByRole("heading", { name: "New milestone", exact: true }),
+    ).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByRole("heading", { name: "Original milestone", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: labels.approve }).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: labels.capacity }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: labels.edit }).click();
+    await page.getByLabel(labels.duration).fill("10");
+    await page.getByRole("button", { name: labels.save }).click();
+    await expect(
+      page.getByRole("button", { name: labels.approve }),
+    ).toBeVisible();
+    await page
+      .getByRole("checkbox", {
+        name: new RegExp(`Portrait lighting.*${labels.mastered}`),
+      })
+      .last()
+      .click();
+    await expect(
+      page
+        .getByRole("checkbox", {
+          name: new RegExp(`Portrait lighting.*${labels.mastered}`),
+        })
+        .last(),
+    ).toBeChecked();
+    await page.reload();
+    await expect(
+      page
+        .getByRole("checkbox", {
+          name: new RegExp(`Portrait lighting.*${labels.mastered}`),
+        })
+        .last(),
+    ).toBeChecked();
+    await page.getByRole("button", { name: labels.approve }).click();
+    await expect(page.getByText(labels.active)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "New milestone", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Original milestone", exact: true }),
+    ).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await assertNoHorizontalOverflow(page);
+    const outsiderContext = await browser.newContext({
+      baseURL: test.info().project.use.baseURL as string,
+    });
+    try {
+      const outsiderPage = await outsiderContext.newPage();
+      const outsider = await signUp(outsiderPage, locale);
+      usersToCleanup.push(outsider.id);
+      await outsiderPage.goto(url);
+      await expect(
+        outsiderPage.getByRole("heading", {
+          name: "New milestone",
+          exact: true,
+        }),
+      ).toHaveCount(0);
+      await expect(outsiderPage.getByText("Photography portfolio")).toHaveCount(
+        0,
+      );
+      await expect(outsiderPage.getByText("404")).toBeVisible();
+    } finally {
+      await outsiderContext.close();
+    }
+    const db = createE2eDb();
+    try {
+      await db.db
+        .update(subscription)
+        .set({ planKey: "free", status: "canceled" })
+        .where(eq(subscription.userId, learner.id));
+    } finally {
+      await db.cleanup();
+    }
+    await page.reload();
+    await expect(page.getByText(labels.readOnly)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "New milestone", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: labels.edit })).toHaveCount(
+      0,
+    );
+  });
+}

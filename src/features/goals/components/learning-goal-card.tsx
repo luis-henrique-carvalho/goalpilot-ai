@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardAction,
@@ -145,8 +145,15 @@ export function LearningGoalCard({
       </CardContent>
 
       <CardFooter className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          href={`/goals/${goal.id}/roadmap`}
+          className={buttonVariants({ size: "sm", variant: "outline" })}
+        >
+          {t("openRoadmap")}
+          <ArrowRightIcon data-icon="inline-end" aria-hidden="true" />
+        </Link>
         {isPro ? (
-          <div className="flex w-full flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <EditLearningGoalDialog goal={goal} studySchedule={studySchedule} />
             <DeleteLearningGoalDialog goal={goal} />
           </div>
