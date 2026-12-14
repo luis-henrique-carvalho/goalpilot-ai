@@ -360,7 +360,70 @@ for (const locale of ["en", "pt-BR"] as const) {
     await expect(
       page.getByRole("heading", { name: "Original milestone", exact: true }),
     ).toHaveCount(0);
+    // Copy the active roadmap, edit a node and protect unsaved changes when switching views.
     await page.setViewportSize({ width: 390, height: 844 });
+    await page
+      .getByRole("button", {
+        name:
+          locale === "en"
+            ? "Create change proposal"
+            : "Criar proposta de alteração",
+      })
+      .click();
+    await expect(page.getByText(labels.proposed)).toBeVisible();
+    await page
+      .getByRole("button", {
+        name:
+          locale === "en"
+            ? "View details: New milestone"
+            : "Ver detalhes: New milestone",
+      })
+      .click();
+    await page
+      .getByRole("button", {
+        name: locale === "en" ? "Edit milestone" : "Editar marco",
+      })
+      .click();
+    const titleField = page.getByLabel(locale === "en" ? "Title" : "Título", {
+      exact: true,
+    });
+    await titleField.fill("Edited milestone");
+    await page
+      .getByRole("button", {
+        name: locale === "en" ? "Map" : "Mapa",
+        exact: true,
+      })
+      .click();
+    const unsavedDialog = page.getByRole("alertdialog");
+    await expect(unsavedDialog).toBeVisible();
+    await unsavedDialog
+      .getByRole("button", {
+        name: locale === "en" ? "Continue editing" : "Continuar editando",
+      })
+      .click();
+    await expect(titleField).toHaveValue("Edited milestone");
+    await page
+      .getByRole("button", {
+        name: locale === "en" ? "Map" : "Mapa",
+        exact: true,
+      })
+      .click();
+    await unsavedDialog.getByRole("button", { name: labels.save }).click();
+    await expect(
+      page.getByRole("button", {
+        name: locale === "en" ? "List" : "Lista",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", {
+        name: locale === "en" ? "List" : "Lista",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Edited milestone", exact: true }),
+    ).toBeVisible();
     await assertNoHorizontalOverflow(page);
     const outsiderContext = await browser.newContext({
       baseURL: test.info().project.use.baseURL as string,
