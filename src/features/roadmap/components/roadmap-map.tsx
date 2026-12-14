@@ -25,7 +25,6 @@ import { MilestoneFlowNode } from "./flow-milestone-node";
 import { FlowViewportFitter } from "./flow-viewport-fitter";
 import { SelectNodeContext } from "./roadmap-map-context";
 import { buildRoadmapGraph, type MapNodeSelection } from "./roadmap-map-graph";
-import { RoadmapNodeDetails } from "./roadmap-node-details";
 
 const nodeTypes = {
   goalNode: GoalFlowNode,
@@ -47,9 +46,6 @@ export function RoadmapMap({
   goalTitle,
   goalTargetDate,
   locale,
-  masteredTopics,
-  onToggleMastery,
-  masteryPending,
   selectedNode,
   onSelect,
 }: {
@@ -57,17 +53,11 @@ export function RoadmapMap({
   goalTitle: string;
   goalTargetDate?: string;
   locale: string;
-  masteredTopics: string[];
-  onToggleMastery?: (topic: string, mastered: boolean) => void;
-  masteryPending: boolean;
   selectedNode?: MapNodeSelection | null;
-  onSelect?: (type: "milestone" | "challenge", id: string) => void;
+  onSelect: (type: "milestone" | "challenge", id: string) => void;
 }) {
   const t = useTranslations("Goals.roadmap");
   const [expanded, setExpanded] = useState<string[]>([]);
-  const [localSelection, setLocalSelection] = useState<MapNodeSelection | null>(
-    null,
-  );
   const onSelectRef = useRef(onSelect);
   useEffect(() => {
     onSelectRef.current = onSelect;
@@ -81,16 +71,6 @@ export function RoadmapMap({
     [proposal.milestones],
   );
 
-  const activeSelection = selectedNode ?? localSelection;
-  const selectedMilestone =
-    !onSelect && localSelection?.type === "milestone"
-      ? milestones.find((m) => m.id === localSelection.id)
-      : undefined;
-  const selectedChallenge =
-    !onSelect && localSelection?.type === "challenge"
-      ? proposal.challenges.find((c) => c.id === localSelection.id)
-      : undefined;
-
   const handleToggleExpand = useCallback((id: string) => {
     setExpanded((current) =>
       current.includes(id)
@@ -101,8 +81,7 @@ export function RoadmapMap({
 
   const handleSelectNode = useCallback(
     (type: "milestone" | "challenge", id: string) => {
-      if (onSelectRef.current) onSelectRef.current(type, id);
-      else setLocalSelection({ type, id });
+      onSelectRef.current(type, id);
     },
     [],
   );
@@ -116,7 +95,7 @@ export function RoadmapMap({
         goalTitle,
         goalTargetDate,
         locale,
-        selectedNode: activeSelection,
+        selectedNode: selectedNode ?? null,
         labels: {
           goalBadge: t("goalBadge"),
           milestoneNumberLabel: (number) => t("milestoneNumber", { number }),
@@ -139,88 +118,71 @@ export function RoadmapMap({
       goalTitle,
       goalTargetDate,
       locale,
-      activeSelection,
+      selectedNode,
       t,
       handleToggleExpand,
     ],
   );
 
   return (
-    <div className="relative min-w-0">
-      <div
-        role="region"
-        style={FLOW_THEME_VARS}
-        className="relative h-[38rem] w-full overflow-hidden rounded-xl border border-border bg-muted/20"
-        aria-label={t("mapRegion")}
-      >
-        <SelectNodeContext.Provider value={handleSelectNode}>
-          <ReactFlowProvider>
-            <FlowViewportFitter
-              triggerKey={`${proposal.id}:${expanded.join(",")}`}
+    <div
+      role="region"
+      style={FLOW_THEME_VARS}
+      className="relative h-[38rem] w-full min-w-0 overflow-hidden rounded-xl border border-border bg-muted/20"
+      aria-label={t("mapRegion")}
+    >
+      <SelectNodeContext.Provider value={handleSelectNode}>
+        <ReactFlowProvider>
+          <FlowViewportFitter
+            triggerKey={`${proposal.id}:${expanded.join(",")}`}
+          />
+          <ReactFlow
+            ariaLabelConfig={{
+              "controls.ariaLabel": t("mapControls"),
+              "controls.zoomIn.ariaLabel": t("zoomIn"),
+              "controls.zoomOut.ariaLabel": t("zoomOut"),
+              "controls.fitView.ariaLabel": t("fitMap"),
+            }}
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            fitView
+            fitViewOptions={{ padding: 0.24, maxZoom: 1.05 }}
+            minZoom={0.15}
+            maxZoom={1.5}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            elementsSelectable={false}
+            panOnDrag
+            zoomOnPinch
+            onNodeClick={(_event, node) => {
+              if (node.id.startsWith("milestone-")) {
+                handleSelectNode(
+                  "milestone",
+                  node.id.replace("milestone-", ""),
+                );
+              } else if (node.id.startsWith("challenge-")) {
+                handleSelectNode(
+                  "challenge",
+                  node.id.replace("challenge-", ""),
+                );
+              }
+            }}
+            attributionPosition="bottom-right"
+          >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={20}
+              size={1.2}
+              color="var(--border)"
             />
-            <ReactFlow
-              ariaLabelConfig={{
-                "controls.ariaLabel": t("mapControls"),
-                "controls.zoomIn.ariaLabel": t("zoomIn"),
-                "controls.zoomOut.ariaLabel": t("zoomOut"),
-                "controls.fitView.ariaLabel": t("fitMap"),
-              }}
-              nodes={nodes}
-              edges={edges}
-              nodeTypes={nodeTypes}
-              fitView
-              fitViewOptions={{ padding: 0.24, maxZoom: 1.05 }}
-              minZoom={0.15}
-              maxZoom={1.5}
-              nodesDraggable={false}
-              nodesConnectable={false}
-              elementsSelectable={false}
-              panOnDrag
-              zoomOnPinch
-              onNodeClick={(_event, node) => {
-                if (node.id.startsWith("milestone-")) {
-                  handleSelectNode(
-                    "milestone",
-                    node.id.replace("milestone-", ""),
-                  );
-                } else if (node.id.startsWith("challenge-")) {
-                  handleSelectNode(
-                    "challenge",
-                    node.id.replace("challenge-", ""),
-                  );
-                }
-              }}
-              attributionPosition="bottom-right"
-            >
-              <Background
-                variant={BackgroundVariant.Dots}
-                gap={20}
-                size={1.2}
-                color="var(--border)"
-              />
-              <Controls
-                showInteractive={false}
-                className="!rounded-lg !border !border-border !bg-card !shadow-sm"
-              />
-            </ReactFlow>
-          </ReactFlowProvider>
-        </SelectNodeContext.Provider>
-      </div>
-      {(selectedMilestone || selectedChallenge) && (
-        <RoadmapNodeDetails
-          selectedMilestone={selectedMilestone}
-          selectedChallenge={selectedChallenge}
-          challengeMilestoneTitle={
-            milestones.find((m) => m.id === selectedChallenge?.milestoneId)
-              ?.title
-          }
-          locale={locale}
-          masteredTopics={masteredTopics}
-          onToggleMastery={onToggleMastery}
-          masteryPending={masteryPending}
-          onClose={() => setLocalSelection(null)}
-        />
-      )}
+            <Controls
+              showInteractive={false}
+              className="!rounded-lg !border !border-border !bg-card !shadow-sm"
+            />
+          </ReactFlow>
+        </ReactFlowProvider>
+      </SelectNodeContext.Provider>
     </div>
   );
 }

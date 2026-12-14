@@ -104,16 +104,15 @@ export function useDraftPanelState() {
     sourceProposal: RoadmapProposalDTO | null,
     isViewingActive: boolean,
     setSelectedId: React.Dispatch<React.SetStateAction<string | null>>,
+    saved?: RoadmapContent,
   ) {
-    guard((saved) => {
-      if (!sourceProposal) return;
-      const source = !isViewingActive && saved ? saved : sourceProposal;
-      if (!isViewingActive) setSelectedId(sourceProposal.id);
-      setContent(cloneProposalContent(source));
-      setNode({ type, id });
-      setPanelEditing(false);
-      setDirty(false);
-    });
+    if (!sourceProposal) return;
+    const source = !isViewingActive && saved ? saved : sourceProposal;
+    if (!isViewingActive) setSelectedId(sourceProposal.id);
+    setContent(cloneProposalContent(source));
+    setNode({ type, id });
+    setPanelEditing(false);
+    setDirty(false);
   }
 
   function savePanel(
@@ -131,19 +130,20 @@ export function useDraftPanelState() {
     });
   }
 
-  function cancelPanelEdit(currentProposal: RoadmapProposalDTO | null) {
-    guard((saved) => {
-      const source = saved ?? currentProposal;
-      if (!source || !node) return resetPanel();
-      const exists =
-        node.type === "milestone"
-          ? source.milestones.some((m) => m.id === node.id)
-          : source.challenges.some((c) => c.id === node.id);
-      if (!exists) return resetPanel();
-      setContent(cloneProposalContent(source));
-      setPanelEditing(false);
-      setDirty(false);
-    });
+  function cancelPanelEdit(
+    currentProposal: RoadmapProposalDTO | null,
+    saved?: RoadmapContent,
+  ) {
+    const source = saved ?? currentProposal;
+    if (!source || !node) return resetPanel();
+    const exists =
+      node.type === "milestone"
+        ? source.milestones.some((m) => m.id === node.id)
+        : source.challenges.some((c) => c.id === node.id);
+    if (!exists) return resetPanel();
+    setContent(cloneProposalContent(source));
+    setPanelEditing(false);
+    setDirty(false);
   }
 
   return {

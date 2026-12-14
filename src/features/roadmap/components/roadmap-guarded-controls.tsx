@@ -69,6 +69,7 @@ export function GuardedControls({
           resetPanel();
           setShowActive(true);
           setCopyWarning(false);
+          setError(null);
         })
       }
       onDraft={(id) =>

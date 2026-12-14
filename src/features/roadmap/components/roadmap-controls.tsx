@@ -141,7 +141,7 @@ export function RoadmapControls({
           <ChevronDown data-icon="inline-end" className="opacity-70" />
         </Button>
 
-        {isPro && !editing && (active || selected) ? (
+        {isPro && !editing && Boolean(isViewingActive ? active : selected) ? (
           isViewingActive ? (
             <Button
               type="button"

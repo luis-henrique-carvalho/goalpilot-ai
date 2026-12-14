@@ -100,7 +100,7 @@ export function RoadmapNodeModal({
         <SheetContent
           side="bottom"
           showCloseButton={false}
-          className="max-h-[85vh] overflow-y-auto rounded-t-2xl p-4 pb-8"
+          className="max-h-[85vh] overflow-y-auto overscroll-contain rounded-t-2xl p-4 pb-8"
         >
           <SheetHeader className="sr-only">
             <SheetTitle>{t("nodeDetails")}</SheetTitle>
@@ -115,7 +115,7 @@ export function RoadmapNodeModal({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="max-h-[85vh] overflow-y-auto p-5 sm:max-w-lg"
+        className="max-h-[85vh] overflow-y-auto overscroll-contain p-5 sm:max-w-lg"
       >
         <DialogHeader className="sr-only">
           <DialogTitle>{t("nodeDetails")}</DialogTitle>

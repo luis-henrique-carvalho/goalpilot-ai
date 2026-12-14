@@ -62,10 +62,18 @@ export function RoadmapDisplay({
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending: boolean;
   selectedNode?: MapNodeSelection | null;
-  onSelect?: (type: "milestone" | "challenge", id: string) => void;
+  onSelect: (type: "milestone" | "challenge", id: string) => void;
 }) {
   return view === "map" ? (
-    <RoadmapMap key={props.proposal.id} {...props} />
+    <RoadmapMap
+      key={props.proposal.id}
+      proposal={props.proposal}
+      goalTitle={props.goalTitle}
+      goalTargetDate={props.goalTargetDate}
+      locale={props.locale}
+      selectedNode={props.selectedNode}
+      onSelect={props.onSelect}
+    />
   ) : (
     <CompletedRoadmap key={props.proposal.id} {...props} />
   );

@@ -83,7 +83,7 @@ export function RoadmapWorkspace({
             editing={c.editing}
             isPro={isPro}
             isSubmitting={c.actions.isSubmitting}
-            showActive={c.showActive}
+            showActive={c.showActive || c.waitingForCopy}
             view={c.view}
             budget={c.budget}
             guard={c.panel.guard}
@@ -184,8 +184,18 @@ export function RoadmapWorkspace({
           c.panel.setDirty(true);
         }}
         onSave={() => c.savePanel()}
-        onCancelEdit={() => c.panel.cancelPanelEdit(c.displayedProposal)}
-        onClose={() => c.panel.guard(c.panel.resetPanel)}
+        onCancelEdit={() =>
+          c.panel.guard((saved) => {
+            c.actions.setError(null);
+            c.panel.cancelPanelEdit(c.displayedProposal, saved);
+          })
+        }
+        onClose={() =>
+          c.panel.guard(() => {
+            c.actions.setError(null);
+            c.panel.resetPanel();
+          })
+        }
         onAdd={(id) => c.panel.setNode({ type: "challenge", id })}
         onRemove={(value) => c.savePanel(undefined, value)}
       />

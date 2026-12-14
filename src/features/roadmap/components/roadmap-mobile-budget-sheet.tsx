@@ -42,7 +42,7 @@ export function RoadmapMobileBudgetSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="max-h-[82vh] overflow-y-auto rounded-t-2xl p-4 pb-8 lg:hidden"
+        className="max-h-[82vh] overflow-y-auto overscroll-contain rounded-t-2xl p-4 pb-8 lg:hidden"
       >
         <SheetHeader className="sr-only">
           <SheetTitle>{t("budgetTitle")}</SheetTitle>

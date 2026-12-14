@@ -111,7 +111,6 @@ export function RoadmapDraftPanel({
             onToggleMastery={onToggleMastery}
             masteryPending={masteryPending}
             onClose={onClose}
-            embedded
           />
           {error ? (
             <Alert variant="destructive" role="alert">

@@ -40,6 +40,7 @@ export interface WeeklyBudgetSummary {
   freeBeforeProposal: number;
   proposalTotal: number;
   netRemaining: number;
+  overCapacityMinutes: number;
   isCurrentWeek: boolean;
   hasConflict: boolean;
   otherGoalsGrouped: OtherGoalGroup[];
@@ -141,6 +142,10 @@ export function buildWeeklyBudgetSummary({
     0,
   );
   const proposalTotal = days.reduce((sum, day) => sum + day.proposalMinutes, 0);
+  const overCapacityMinutes = days.reduce(
+    (sum, day) => sum + Math.max(0, -day.remainingMinutes),
+    0,
+  );
   return {
     days,
     totalCapacity,
@@ -148,6 +153,7 @@ export function buildWeeklyBudgetSummary({
     freeBeforeProposal,
     proposalTotal,
     netRemaining: freeBeforeProposal - proposalTotal,
+    overCapacityMinutes,
     isCurrentWeek,
     hasConflict: days.some((day) => day.remainingMinutes < 0),
     otherGoalsGrouped: groupOtherGoals(otherGoalChallenges),

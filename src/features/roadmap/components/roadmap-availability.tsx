@@ -47,8 +47,13 @@ export function RoadmapAvailability({
     });
 
   const summaryLine =
-    budget.netRemaining < 0
-      ? t("budgetExplainerOver", { over: Math.abs(budget.netRemaining) })
+    budget.netRemaining < 0 || budget.hasConflict
+      ? t("budgetExplainerOver", {
+          over:
+            budget.netRemaining < 0
+              ? Math.abs(budget.netRemaining)
+              : budget.overCapacityMinutes,
+        })
       : budget.netRemaining === 0 && budget.freeBeforeProposal > 0
         ? t("budgetExplainerExact")
         : t("budgetExplainerFree", { free: Math.max(0, budget.netRemaining) });

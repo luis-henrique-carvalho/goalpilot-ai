@@ -286,7 +286,6 @@
     "confirmRemoveDescription": "This removes the challenge from the draft.",
     "confirmRemove": "Remove",
     "goalBadge": "Goal",
-    "activeBadge": "Active",
     "topicsCount": "{count, plural, =0 {0 topics} one {# topic} other {# topics}}",
     "challengesCount": "{count, plural, =0 {No challenges this week} one {# challenge this week} other {# challenges this week}}",
     "budgetTitle": "This week’s load",

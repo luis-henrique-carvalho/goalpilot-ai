@@ -696,7 +696,7 @@ describe("RoadmapWorkspace", () => {
       otherGoalChallenges: [
         {
           id: "challenge-2",
-          date: "2026-12-07",
+          date: "2026-12-09",
           durationMinutes: 45,
           title: "Practice portrait",
           goalId: "goal-2",
@@ -1430,5 +1430,163 @@ describe("RoadmapWorkspace", () => {
           offsetHeightDesc,
         );
     }
+  });
+
+  it("clears stale modal errors on close, cancel edit, node switch, and switching to active", async () => {
+    save.mockResolvedValue({ ok: false, errorCode: "INVALID_INPUT" });
+    const active = {
+      ...proposal,
+      id: "active",
+      isActive: true,
+      milestones: [{ ...proposal.milestones[0], title: "Active path" }],
+    };
+    show({ proposal, proposals: [proposal], activeRoadmap: active });
+    fireEvent.click(screen.getByRole("button", { name: "Proposal 1" }));
+
+    // 1. Close clears modal error so it does not leak to page banner
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Could not save",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // 2. Cancel edit clears modal error
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Could not save",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel editing" }));
+    expect(screen.getByRole("dialog", { name: "Details" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // 3. Switching to another node clears modal error
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Could not save",
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "View details: Record an introduction",
+        hidden: true,
+      }),
+    );
+    expect(
+      within(screen.getByRole("dialog", { name: "Details" })).getByText(
+        "Record an introduction",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // 4. Switching to active roadmap clears modal error
+    fireEvent.click(screen.getByRole("button", { name: "Edit challenge" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Could not save",
+    );
+    const activeButton = screen.getByRole("button", {
+      name: "Active roadmap",
+      hidden: true,
+    });
+    await waitFor(() =>
+      expect(activeButton.hasAttribute("disabled")).toBe(false),
+    );
+    fireEvent.click(activeButton);
+    expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull();
+    expect(screen.getByText("Active path")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps active roadmap visible and hides Approve until copied draft arrives after refresh", async () => {
+    copy.mockResolvedValue({
+      ok: true,
+      proposalId: "copy-1",
+      removedPastChallenges: false,
+    });
+    const active: RoadmapProposalDTO = {
+      ...proposal,
+      id: "active",
+      isActive: true,
+      milestones: [{ ...proposal.milestones[0], title: "Active path" }],
+    };
+    const copied: RoadmapProposalDTO = {
+      ...proposal,
+      id: "copy-1",
+      milestones: [{ ...proposal.milestones[0], title: "Copied draft path" }],
+    };
+    const { rerender } = show({
+      proposal: active,
+      proposals: [],
+      activeRoadmap: active,
+    });
+
+    fireEvent.click(
+      within(getDesktopSidebar()).getByRole("button", {
+        name: "Create change proposal",
+      }),
+    );
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+
+    expect(screen.getByText("Active path")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Approve roadmap" }),
+    ).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: "Active roadmap" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <RoadmapWorkspace
+          goalId="goal-1"
+          goalTargetDate="2027-06-30"
+          locale="en"
+          proposal={copied}
+          proposals={[copied]}
+          activeRoadmap={active}
+          schedule={schedule}
+          localToday="2026-12-07"
+          isPro
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText("Copied draft path")).toBeTruthy();
+    expect(
+      screen.getAllByRole("button", { name: "Approve roadmap" }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen
+        .getByRole("button", { name: "Active roadmap" })
+        .getAttribute("aria-pressed"),
+    ).toBe("false");
+  });
+
+  it("shows over-capacity explainer for single-day conflicts even when total netRemaining is positive", () => {
+    show({
+      proposal: {
+        ...proposal,
+        challenges: [{ ...proposal.challenges[0], durationMinutes: 90 }],
+      },
+    });
+    expect(screen.getByText("Exceeds schedule")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Exceeds your free schedule by 30 min. Adjust a challenge or schedule.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/remain free this week/)).toBeNull();
   });
 });

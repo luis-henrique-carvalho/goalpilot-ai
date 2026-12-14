@@ -286,7 +286,6 @@
     "confirmRemoveDescription": "O desafio será removido do rascunho.",
     "confirmRemove": "Remover",
     "goalBadge": "Meta",
-    "activeBadge": "Vigente",
     "topicsCount": "{count, plural, =0 {0 tópicos} one {# tópico} other {# tópicos}}",
     "challengesCount": "{count, plural, =0 {Sem desafios esta semana} one {# desafio esta semana} other {# desafios esta semana}}",
     "budgetTitle": "Carga desta semana",

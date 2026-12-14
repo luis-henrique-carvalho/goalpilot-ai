@@ -21,6 +21,7 @@ function deriveVersions({
   proposals,
   activeRoadmap,
   selectedId,
+  pendingCopiedId,
   snapshot,
   showActive,
   editing,
@@ -30,6 +31,7 @@ function deriveVersions({
   proposals?: RoadmapProposalDTO[];
   activeRoadmap: RoadmapProposalDTO | null;
   selectedId: string | null;
+  pendingCopiedId: string | null;
   snapshot: Snapshot;
   showActive: boolean;
   editing: boolean;
@@ -52,7 +54,12 @@ function deriveVersions({
       : null;
   const isPending = generation?.status === "pending";
   const active = activeRoadmap ?? (proposal?.isActive ? proposal : null);
-  const isViewingActive = Boolean(active && showActive && !editing);
+  const waitingForCopy = Boolean(
+    pendingCopiedId && !drafts.some((d) => d.id === pendingCopiedId),
+  );
+  const isViewingActive = Boolean(
+    active && (showActive || waitingForCopy) && !editing,
+  );
   const displayedProposal = isViewingActive ? active : currentDraft;
   const showGenerateAnother = Boolean(
     isPro &&
@@ -67,6 +74,7 @@ function deriveVersions({
     currentDraft,
     generation,
     isPending,
+    waitingForCopy,
     isViewingActive,
     displayedProposal,
     showGenerateAnother,
@@ -108,13 +116,17 @@ function createWorkspaceHandlers({
       });
     },
     selectNode: (type: "milestone" | "challenge", id: string) =>
-      panel.selectNode(
-        type,
-        id,
-        displayedProposal,
-        isViewingActive,
-        setSelectedId,
-      ),
+      panel.guard((saved) => {
+        actions.setError(null);
+        panel.selectNode(
+          type,
+          id,
+          displayedProposal,
+          isViewingActive,
+          setSelectedId,
+          saved,
+        );
+      }),
     savePanel: (
       afterSave?: (saved: RoadmapContent) => void,
       override?: RoadmapContent,
@@ -133,16 +145,40 @@ function createWorkspaceHandlers({
 }
 
 function useWorkspaceLocalState() {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedIdState] = useState<string | null>(null);
+  const [pendingCopiedId, setPendingCopiedId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [mobileBudgetOpen, setMobileBudgetOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<Snapshot>(null);
   const [copyWarning, setCopyWarning] = useState(false);
-  const [showActive, setShowActive] = useState(true);
+  const [showActive, setShowActiveState] = useState(true);
   const [view, changeView] = useRoadmapView();
+
+  const setSelectedId: React.Dispatch<React.SetStateAction<string | null>> = (
+    value,
+  ) => {
+    setPendingCopiedId(null);
+    setSelectedIdState(value);
+  };
+
+  const setShowActive: React.Dispatch<React.SetStateAction<boolean>> = (
+    value,
+  ) => {
+    setPendingCopiedId(null);
+    setShowActiveState(value);
+  };
+
+  const startCopyPending = (id: string) => {
+    setSelectedIdState(id);
+    setShowActiveState(false);
+    setPendingCopiedId(id);
+  };
+
   return {
     selectedId,
     setSelectedId,
+    pendingCopiedId,
+    startCopyPending,
     editing,
     setEditing,
     mobileBudgetOpen,
@@ -178,6 +214,7 @@ export function useRoadmapWorkspaceController(props: ControllerProps) {
     proposals: props.proposals,
     activeRoadmap: props.activeRoadmap,
     selectedId: state.selectedId,
+    pendingCopiedId: state.pendingCopiedId,
     snapshot: state.snapshot,
     showActive: state.showActive,
     editing: state.editing,
@@ -199,8 +236,7 @@ export function useRoadmapWorkspaceController(props: ControllerProps) {
     onCopied: (id, removedPastChallenges) => {
       panel.resetPanel();
       state.setSnapshot(null);
-      state.setSelectedId(id);
-      state.setShowActive(false);
+      state.startCopyPending(id);
       state.setCopyWarning(removedPastChallenges);
     },
   });
