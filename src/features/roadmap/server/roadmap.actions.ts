@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { hasActiveProSubscription } from "@/features/billing/server/billing-queries.server";
 import { z } from "zod";
 import { approveRoadmapForUser } from "@/features/roadmap/server/roadmap-approval.server";
+import { copyActiveRoadmapForUser } from "@/features/roadmap/server/roadmap-copy.server";
 import {
   roadmapContentSchema,
   roadmapGenerationInputSchema,
@@ -208,6 +209,49 @@ export async function setMasteredTopicAction(input: {
         errorName: error instanceof Error ? error.name : "UnknownError",
       },
       "Failed to update mastered topic",
+    );
+    return { ok: false, errorCode: "GENERIC" };
+  }
+}
+
+export async function copyActiveRoadmapAction(input: {
+  goalId: string;
+}): Promise<
+  | { ok: true; proposalId: string; removedPastChallenges: boolean }
+  | {
+      ok: false;
+      errorCode:
+        | "UNAUTHORIZED"
+        | "FORBIDDEN"
+        | "INVALID_INPUT"
+        | "NOT_FOUND"
+        | "GENERIC";
+    }
+> {
+  const session = await getCurrentSession();
+  if (!session) return { ok: false, errorCode: "UNAUTHORIZED" };
+  if (!(await hasActiveProSubscription(session.user.id)))
+    return { ok: false, errorCode: "FORBIDDEN" };
+  const parsed = z
+    .object({ goalId: z.string().trim().min(1).max(200) })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, errorCode: "INVALID_INPUT" };
+  try {
+    const result = await copyActiveRoadmapForUser({
+      userId: session.user.id,
+      goalId: parsed.data.goalId,
+    });
+    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
+    return { ok: true, ...result };
+  } catch (error) {
+    if (error instanceof RoadmapError && error.code === "NOT_FOUND")
+      return { ok: false, errorCode: "NOT_FOUND" };
+    logger.error(
+      {
+        userId: session.user.id,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      },
+      "Failed to copy active roadmap",
     );
     return { ok: false, errorCode: "GENERIC" };
   }

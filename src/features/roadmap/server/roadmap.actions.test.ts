@@ -25,6 +25,10 @@ vi.mock("@/features/roadmap/server/roadmap.server", () => ({
     }
   },
 }));
+vi.mock("@/features/roadmap/server/roadmap-copy.server", () => ({
+  copyActiveRoadmapForUser: vi.fn(),
+}));
+import { copyActiveRoadmapForUser } from "@/features/roadmap/server/roadmap-copy.server";
 import { getCurrentSession } from "@/lib/auth/session.server";
 import { hasActiveProSubscription } from "@/features/billing/server/billing-queries.server";
 import {
@@ -36,6 +40,7 @@ import { inngest } from "@/lib/inngest/client";
 import { approveRoadmapForUser } from "@/features/roadmap/server/roadmap-approval.server";
 import {
   approveRoadmapAction,
+  copyActiveRoadmapAction,
   generateRoadmapAction,
   saveRoadmapProposalAction,
   setMasteredTopicAction,
@@ -210,5 +215,57 @@ describe("roadmap draft and mastery actions", () => {
       mastered: true,
     });
     expect(inngest.send).not.toHaveBeenCalled();
+  });
+});
+
+describe("copyActiveRoadmapAction", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getCurrentSession).mockResolvedValue({
+      user: { id: "learner" },
+    } as never);
+    vi.mocked(hasActiveProSubscription).mockResolvedValue(true);
+  });
+  it("rejects unauthenticated and inactive users", async () => {
+    vi.mocked(getCurrentSession).mockResolvedValueOnce(null);
+    expect(await copyActiveRoadmapAction({ goalId: "goal" })).toEqual({
+      ok: false,
+      errorCode: "UNAUTHORIZED",
+    });
+    vi.mocked(hasActiveProSubscription).mockResolvedValueOnce(false);
+    expect(await copyActiveRoadmapAction({ goalId: "goal" })).toEqual({
+      ok: false,
+      errorCode: "FORBIDDEN",
+    });
+    expect(copyActiveRoadmapForUser).not.toHaveBeenCalled();
+  });
+  it("creates a draft for the authenticated owner without enqueuing AI", async () => {
+    vi.mocked(copyActiveRoadmapForUser).mockResolvedValue({
+      proposalId: "new",
+      removedPastChallenges: true,
+    });
+    expect(await copyActiveRoadmapAction({ goalId: "goal" })).toEqual({
+      ok: true,
+      proposalId: "new",
+      removedPastChallenges: true,
+    });
+    expect(copyActiveRoadmapForUser).toHaveBeenCalledWith({
+      userId: "learner",
+      goalId: "goal",
+    });
+    expect(inngest.send).not.toHaveBeenCalled();
+  });
+  it("rejects invalid input and preserves missing owner errors", async () => {
+    expect(await copyActiveRoadmapAction({ goalId: " " })).toEqual({
+      ok: false,
+      errorCode: "INVALID_INPUT",
+    });
+    vi.mocked(copyActiveRoadmapForUser).mockRejectedValueOnce(
+      new RoadmapError("NOT_FOUND", "Missing"),
+    );
+    expect(await copyActiveRoadmapAction({ goalId: "goal" })).toEqual({
+      ok: false,
+      errorCode: "NOT_FOUND",
+    });
   });
 });

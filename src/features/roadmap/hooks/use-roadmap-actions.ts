@@ -14,6 +14,7 @@ import type {
 } from "@/features/roadmap/roadmap.schemas";
 import {
   approveRoadmapAction,
+  copyActiveRoadmapAction,
   generateRoadmapAction,
   saveRoadmapProposalAction,
   setMasteredTopicAction,
@@ -30,7 +31,8 @@ type ErrorKey =
   | "approvalUnauthorized"
   | "approvalError"
   | "saveError"
-  | "masteryError";
+  | "masteryError"
+  | "copyError";
 type Result = { ok: true } | { ok: false; errorCode: string };
 function approvalError(code: string): ErrorKey {
   switch (code) {
@@ -57,11 +59,12 @@ function useRoadmapMutation() {
   const router = useRouter();
   const [isSubmitting, startTransition] = useTransition();
   const [error, setError] = useState<ErrorKey | null>(null);
-  function run(
-    task: () => Promise<Result>,
+  function run<T extends Result>(
+    task: () => Promise<T>,
     fallback: ErrorKey,
-    onSuccess?: () => void,
+    onSuccess?: (result: T) => void,
     approval = false,
+    onError?: () => void,
   ) {
     setError(null);
     startTransition(async () => {
@@ -75,17 +78,29 @@ function useRoadmapMutation() {
                 ? "subscriptionError"
                 : fallback,
           );
+          onError?.();
           return;
         }
-        if (result.ok) onSuccess?.();
+        if (result.ok) onSuccess?.(result);
         router.refresh();
       } catch {
         setError(fallback);
+        onError?.();
       }
     });
   }
   return { isSubmitting, error, setError, run };
 }
+
+type UseRoadmapActionsParams = {
+  goalId: string;
+  locale: AppLocale;
+  selected: RoadmapProposalDTO | null;
+  setSelectedId: Dispatch<SetStateAction<string | null>>;
+  setEditing: Dispatch<SetStateAction<boolean>>;
+  onApproved: () => void;
+  onCopied: (proposalId: string, removedPastChallenges: boolean) => void;
+};
 
 export function useRoadmapActions({
   goalId,
@@ -93,51 +108,57 @@ export function useRoadmapActions({
   selected,
   setSelectedId,
   setEditing,
-}: {
-  goalId: string;
-  locale: AppLocale;
-  selected: RoadmapProposalDTO | null;
-  setSelectedId: Dispatch<SetStateAction<string | null>>;
-  setEditing: Dispatch<SetStateAction<boolean>>;
-}) {
+  onApproved,
+  onCopied,
+}: UseRoadmapActionsParams) {
   const { isSubmitting, error, setError, run } = useRoadmapMutation();
-  function generate() {
+  const generate = () => {
     if (selected) setSelectedId(selected.id);
     run(() => generateRoadmapAction({ goalId, locale }), "requestError");
-  }
-  function approve() {
-    if (selected)
-      run(
-        () => approveRoadmapAction({ goalId, proposalId: selected.id }),
-        "approvalError",
-        undefined,
-        true,
-      );
-  }
-  function save(content: RoadmapContent) {
-    if (selected)
-      run(
-        () =>
-          saveRoadmapProposalAction({
-            goalId,
-            proposalId: selected.id,
-            content,
-          }),
-        "saveError",
-        () => setEditing(false),
-      );
-  }
-  function toggleMastery(topic: string, mastered: boolean) {
+  };
+  const copyActive = () =>
+    run(
+      () => copyActiveRoadmapAction({ goalId }),
+      "copyError",
+      (r) => r.ok && onCopied(r.proposalId, r.removedPastChallenges),
+    );
+  const approve = () =>
+    selected &&
+    run(
+      () => approveRoadmapAction({ goalId, proposalId: selected.id }),
+      "approvalError",
+      onApproved,
+      true,
+    );
+  const save = (
+    content: RoadmapContent,
+    afterSave?: () => void,
+    onError?: () => void,
+  ) => {
+    if (!selected) return onError?.();
+    run(
+      () =>
+        saveRoadmapProposalAction({ goalId, proposalId: selected.id, content }),
+      "saveError",
+      () => {
+        setEditing(false);
+        afterSave?.();
+      },
+      false,
+      onError,
+    );
+  };
+  const toggleMastery = (topic: string, mastered: boolean) =>
     run(
       () => setMasteredTopicAction({ goalId, topic, mastered }),
       "masteryError",
     );
-  }
   return {
     isSubmitting,
     error,
     setError,
     generate,
+    copyActive,
     approve,
     save,
     toggleMastery,

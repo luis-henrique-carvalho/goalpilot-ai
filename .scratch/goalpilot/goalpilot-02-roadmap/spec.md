@@ -119,4 +119,4 @@ Posicionamento manual ou salvo de nós; criação de dependências entre marcos;
 
 ### Notas
 
-A referência de acessibilidade e nós customizados é a documentação oficial do React Flow. Os tickets 05–07 foram revisados e aprovados; a implementação depende de solicitação posterior.
+A referência de acessibilidade e nós customizados é a documentação oficial do React Flow. Os tickets 05–07 foram revisados e aprovados; a implementação seguiu a variante C validada no protótipo capturado na branch `prototype/goalpilot-02-roadmap-ui` (painel editorial dividido com carga semanal fixa à direita, modal responsivo por nó, lista em acordeão com chips de domínio e mapa ordenado da esquerda para baixo e depois à direita).

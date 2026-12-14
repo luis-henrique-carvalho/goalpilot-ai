@@ -1,29 +1,27 @@
 "use client";
+// shadcn-ignore: workspace orchestrator composing Shadcn subcomponents
 
-import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Typography } from "@/components/ui/typography";
-import { useRouter } from "@/i18n/navigation";
-import { Button } from "@/components/ui/button";
-import type { AppLocale } from "@/i18n/routing";
-import { ActiveRoadmap } from "@/features/roadmap/components/active-roadmap";
-import { CompletedRoadmap } from "@/features/roadmap/components/completed-roadmap";
-import { RoadmapIntroduction } from "@/features/roadmap/components/roadmap-introduction";
-import { RoadmapEditor } from "@/features/roadmap/components/roadmap-editor";
+import type { StudyScheduleDTO } from "@/features/goals/goals.schemas";
 import { GenerationStatus } from "@/features/roadmap/components/generation-status";
-import {
-  RoadmapAvailability,
-  type OtherGoalChallenge,
-} from "@/features/roadmap/components/roadmap-availability";
-import {
-  getLocalIsoDate,
-  type StudyScheduleDTO,
-} from "@/features/goals/goals.schemas";
+import { type OtherGoalChallenge } from "@/features/roadmap/components/roadmap-availability";
+import { RoadmapDisplay } from "@/features/roadmap/components/roadmap-display";
+import { RoadmapIntroduction } from "@/features/roadmap/components/roadmap-introduction";
+import { RoadmapMessages } from "@/features/roadmap/components/roadmap-messages";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
-import { useRoadmapActions } from "@/features/roadmap/hooks/use-roadmap-actions";
+import type { AppLocale } from "@/i18n/routing";
+import { RoadmapEditor } from "./roadmap-editor";
+import { GuardedControls } from "./roadmap-guarded-controls";
+import { RoadmapMobileActions } from "./roadmap-mobile-actions";
+import { RoadmapMobileBudgetSheet } from "./roadmap-mobile-budget-sheet";
+import { RoadmapNodeModal } from "./roadmap-node-modal";
+import { RoadmapSidebar } from "./roadmap-sidebar";
+import { UnsavedDialog } from "./roadmap-unsaved-dialog";
+import { useRoadmapWorkspaceController } from "./use-roadmap-workspace-controller";
 
 interface RoadmapWorkspaceProps {
   goalId: string;
+  goalTitle?: string;
   goalTargetDate: string;
   locale: AppLocale;
   proposal: RoadmapProposalDTO | null;
@@ -36,9 +34,9 @@ interface RoadmapWorkspaceProps {
   isPro: boolean;
 }
 
-/** Shows the active roadmap and preserves the selected draft during generation. */
 export function RoadmapWorkspace({
   goalId,
+  goalTitle = "Learning goal",
   goalTargetDate,
   locale,
   proposal,
@@ -51,181 +49,173 @@ export function RoadmapWorkspace({
   isPro,
 }: RoadmapWorkspaceProps) {
   const t = useTranslations("Goals.roadmap");
-  const router = useRouter();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
-  const allProposals =
-    proposals ?? (proposal && !proposal.isActive ? [proposal] : []);
-  const drafts = allProposals.filter(
-    (item) => item.status === "completed" && !item.isActive,
-  );
-  const selected =
-    drafts.find((item) => item.id === selectedId) ?? drafts[0] ?? null;
-  const generation =
-    proposal?.status === "pending" || proposal?.status === "failed"
-      ? proposal
-      : null;
-  const isPending = generation?.status === "pending";
-  const {
-    isSubmitting,
-    error,
-    setError,
-    generate,
-    approve,
-    save,
-    toggleMastery,
-  } = useRoadmapActions({
+  const c = useRoadmapWorkspaceController({
     goalId,
+    goalTargetDate,
     locale,
-    selected,
-    setSelectedId,
-    setEditing,
+    proposal,
+    proposals,
+    activeRoadmap,
+    otherGoalChallenges,
+    schedule,
+    localToday,
+    isPro,
   });
 
-  useEffect(() => {
-    const refreshIfNeeded = () => {
-      if (document.visibilityState !== "visible") return;
-      if (
-        isPending ||
-        (schedule && getLocalIsoDate(schedule.timezone) !== localToday)
-      )
-        router.refresh();
-    };
-    const timer = window.setInterval(refreshIfNeeded, isPending ? 3000 : 60000);
-    document.addEventListener("visibilitychange", refreshIfNeeded);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refreshIfNeeded);
-    };
-  }, [isPending, localToday, router, schedule]);
+  const modalOpen = Boolean(
+    c.displayedProposal && c.panel.node && c.panel.content,
+  );
 
-  const active = activeRoadmap ?? (proposal?.isActive ? proposal : null);
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)]">
-      <section className="min-w-0 space-y-6" aria-label={t("title")}>
-        <RoadmapIntroduction
-          isPro={isPro}
-          empty={!proposal && !active && !drafts.length && !generation}
-          submitting={isSubmitting}
-          onGenerate={generate}
-        />
-        {active ? (
-          <ActiveRoadmap
-            proposal={active}
-            locale={locale}
-            masteredTopics={masteredTopics}
-            onToggleMastery={isPro && !editing ? toggleMastery : undefined}
-            masteryPending={isSubmitting}
+    <div className="space-y-4">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+        <section className="min-w-0 space-y-4" aria-label={t("title")}>
+          <RoadmapIntroduction
+            isPro={isPro}
+            empty={!proposal && !c.active && !c.drafts.length && !c.generation}
+            submitting={c.actions.isSubmitting}
+            onGenerate={c.handleGenerate}
           />
-        ) : null}
-        <GenerationStatus
-          proposal={generation}
+          <GuardedControls
+            active={c.active}
+            selected={c.currentDraft}
+            drafts={c.drafts}
+            editing={c.editing}
+            isPro={isPro}
+            isSubmitting={c.actions.isSubmitting}
+            showActive={c.showActive || c.waitingForCopy}
+            view={c.view}
+            budget={c.budget}
+            guard={c.panel.guard}
+            resetPanel={c.panel.resetPanel}
+            changeView={c.changeView}
+            setShowActive={c.setShowActive}
+            setCopyWarning={c.setCopyWarning}
+            setSelectedId={c.setSelectedId}
+            setError={c.actions.setError}
+            onOpenMobileBudget={() => c.setMobileBudgetOpen(true)}
+            onCopyActive={c.actions.copyActive}
+            onApprove={c.actions.approve}
+          />
+          <GenerationStatus
+            proposal={c.generation}
+            isPro={isPro}
+            isSubmitting={c.actions.isSubmitting || c.editing}
+            onRetry={c.handleGenerate}
+          />
+          <RoadmapMessages
+            copyWarning={c.copyWarning}
+            error={modalOpen ? null : c.actions.error}
+          />
+          {c.editing && c.currentDraft ? (
+            <RoadmapEditor
+              key={c.currentDraft.id}
+              proposal={c.currentDraft}
+              localToday={localToday}
+              saving={c.actions.isSubmitting}
+              onSave={(value) => c.savePanel(undefined, value)}
+              onCancel={() => {
+                c.setEditing(false);
+                c.actions.setError(null);
+              }}
+            />
+          ) : c.displayedProposal ? (
+            <RoadmapDisplay
+              view={c.view}
+              proposal={c.displayedProposal}
+              goalTitle={goalTitle}
+              goalTargetDate={goalTargetDate}
+              locale={locale}
+              masteredTopics={masteredTopics}
+              onToggleMastery={isPro ? c.actions.toggleMastery : undefined}
+              masteryPending={c.actions.isSubmitting}
+              selectedNode={c.panel.node}
+              onSelect={c.selectNode}
+            />
+          ) : null}
+          <RoadmapMobileActions
+            isPro={isPro}
+            editing={c.editing}
+            hasDisplayedProposal={Boolean(c.displayedProposal)}
+            isViewingActive={c.isViewingActive}
+            showGenerateAnother={c.showGenerateAnother}
+            isSubmitting={c.actions.isSubmitting}
+            onEditProposal={c.handleEditProposal}
+            onGenerateAnother={() => c.panel.guard(c.handleGenerate)}
+          />
+        </section>
+
+        <RoadmapSidebar
+          budget={c.budget}
+          displayedProposal={c.displayedProposal}
+          schedule={schedule}
+          localToday={localToday}
+          goalTargetDate={goalTargetDate}
+          otherGoalChallenges={otherGoalChallenges}
+          locale={locale}
           isPro={isPro}
-          isSubmitting={isSubmitting || editing}
-          onRetry={generate}
+          isViewingActive={c.isViewingActive}
+          isSubmitting={c.actions.isSubmitting}
+          editing={c.editing}
+          showGenerateAnother={c.showGenerateAnother}
+          onCopyActive={c.actions.copyActive}
+          onApprove={() => c.panel.guard(c.actions.approve)}
+          onEditProposal={c.handleEditProposal}
+          onGenerateAnother={() => c.panel.guard(c.handleGenerate)}
         />
-        {error ? (
-          <Typography
-            variant="unstyled"
-            role="alert"
-            className="text-sm text-destructive"
-          >
-            {t(error)}
-          </Typography>
-        ) : null}
-        {selected ? (
-          <div className="space-y-4">
-            <Typography
-              variant="unstyled"
-              as="h2"
-              className="text-lg font-semibold"
-            >
-              {t("proposedRoadmap")}
-            </Typography>
-            {drafts.length > 1 ? (
-              <div
-                role="group"
-                aria-label={t("chooseProposal")}
-                className="flex flex-wrap gap-2"
-              >
-                {drafts.map((item, index) => (
-                  <Button
-                    key={item.id}
-                    variant={item.id === selected.id ? "default" : "outline"}
-                    aria-pressed={item.id === selected.id}
-                    disabled={editing || isSubmitting}
-                    onClick={() => {
-                      setSelectedId(item.id);
-                      setError(null);
-                    }}
-                  >
-                    {t("proposalOption", { number: index + 1 })}
-                  </Button>
-                ))}
-              </div>
-            ) : null}
-            {editing ? (
-              <RoadmapEditor
-                key={selected.id}
-                proposal={selected}
-                localToday={localToday}
-                saving={isSubmitting}
-                onSave={save}
-                onCancel={() => {
-                  setEditing(false);
-                  setError(null);
-                }}
-              />
-            ) : (
-              <>
-                <CompletedRoadmap
-                  proposal={selected}
-                  locale={locale}
-                  masteredTopics={masteredTopics}
-                  onToggleMastery={
-                    isPro && !editing ? toggleMastery : undefined
-                  }
-                  masteryPending={isSubmitting}
-                />
-                {isPro ? (
-                  <div className="flex flex-wrap gap-3">
-                    <Button onClick={approve} disabled={isSubmitting}>
-                      {isSubmitting ? t("approving") : t("approve")}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setSelectedId(selected.id);
-                        setEditing(true);
-                      }}
-                      disabled={isSubmitting}
-                    >
-                      {t("editProposal")}
-                    </Button>
-                  </div>
-                ) : null}
-              </>
-            )}
-          </div>
-        ) : null}
-        {isPro &&
-        (active || selected) &&
-        !isPending &&
-        generation?.status !== "failed" ? (
-          <Button
-            variant="outline"
-            onClick={generate}
-            disabled={isSubmitting || editing}
-          >
-            {t("generateAnother")}
-          </Button>
-        ) : null}
-      </section>
-      <RoadmapAvailability
-        goalTargetDate={goalTargetDate}
-        proposal={selected}
+      </div>
+
+      <RoadmapNodeModal
+        proposal={c.displayedProposal}
+        selection={c.panel.node}
+        content={c.panel.content}
+        locale={locale}
+        masteredTopics={masteredTopics}
+        onToggleMastery={isPro ? c.actions.toggleMastery : undefined}
+        masteryPending={c.actions.isSubmitting}
+        isPro={isPro}
+        isViewingActive={c.isViewingActive}
+        localToday={localToday}
+        editing={c.panel.panelEditing}
+        setEditing={c.panel.setPanelEditing}
+        error={c.actions.error}
+        onChange={(value) => {
+          c.panel.setContent(value);
+          c.panel.setDirty(true);
+        }}
+        onSave={() => c.savePanel()}
+        onCancelEdit={() =>
+          c.panel.guard((saved) => {
+            c.actions.setError(null);
+            c.panel.cancelPanelEdit(c.displayedProposal, saved);
+          })
+        }
+        onClose={() =>
+          c.panel.guard(() => {
+            c.actions.setError(null);
+            c.panel.resetPanel();
+          })
+        }
+        onAdd={(id) => c.panel.setNode({ type: "challenge", id })}
+        onRemove={(value) => c.savePanel(undefined, value)}
+      />
+
+      <UnsavedDialog
+        pending={c.panel.pending}
+        setPending={c.panel.setPending}
+        setDirty={c.panel.setDirty}
+        isSubmitting={c.actions.isSubmitting}
+        savePanel={c.savePanel}
+      />
+
+      <RoadmapMobileBudgetSheet
+        open={c.mobileBudgetOpen}
+        onOpenChange={c.setMobileBudgetOpen}
+        budget={c.budget}
+        proposal={c.displayedProposal}
         schedule={schedule}
         localToday={localToday}
+        goalTargetDate={goalTargetDate}
         otherGoalChallenges={otherGoalChallenges}
         locale={locale}
       />

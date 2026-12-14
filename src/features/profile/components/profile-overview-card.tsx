@@ -46,7 +46,7 @@ export async function ProfileOverviewCard({
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center gap-4">
+        <div className="flex min-w-0 items-center gap-4">
           <Avatar className="size-14 rounded-xl">
             <AvatarImage src={user.image ?? undefined} alt={user.name} />
             <AvatarFallback className="rounded-xl bg-primary/15 text-base font-semibold text-primary">

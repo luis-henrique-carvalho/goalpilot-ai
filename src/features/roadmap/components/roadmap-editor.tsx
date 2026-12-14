@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EditTextField } from "@/features/roadmap/components/edit-text-field";
+import { RemoveDialog } from "./roadmap-remove-dialog";
 import { ChallengeEditor } from "@/features/roadmap/components/challenge-editor";
 import type {
   RoadmapContent,
@@ -32,6 +33,7 @@ export function RoadmapEditor({
     })),
     challenges: proposal.challenges.map((item) => ({ ...item })),
   }));
+  const [removeIndex, setRemoveIndex] = useState<number | null>(null);
   const [topics, setTopics] = useState(() =>
     proposal.milestones.map((item) => item.topics.join("\n")),
   );
@@ -129,12 +131,7 @@ export function RoadmapEditor({
             challenges={content.challenges}
             milestones={content.milestones}
             onChange={challenge}
-            onRemove={(index) =>
-              setContent((current) => ({
-                ...current,
-                challenges: current.challenges.filter((_, i) => i !== index),
-              }))
-            }
+            onRemove={setRemoveIndex}
           />
           <Button
             type="button"
@@ -164,6 +161,23 @@ export function RoadmapEditor({
           </Button>
         </CardContent>
       </Card>
+      {removeIndex !== null && content.challenges[removeIndex] && (
+        <RemoveDialog
+          removeOpen
+          setRemoveOpen={(open) => {
+            if (!open) setRemoveIndex(null);
+          }}
+          selection={{
+            type: "challenge",
+            id: content.challenges[removeIndex].id,
+          }}
+          content={content}
+          onRemove={(value) => {
+            setContent(value);
+            setRemoveIndex(null);
+          }}
+        />
+      )}
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={saving}>
           {saving ? t("saving") : t("saveChanges")}

@@ -260,9 +260,27 @@ for (const locale of ["en", "pt-BR"] as const) {
     );
     const url = `/${locale}/goals/${goalId}/roadmap`;
     await page.goto(url);
+    const listLabel = locale === "en" ? "List" : "Lista";
+    const milestoneButton =
+      locale === "en"
+        ? "Milestone 1: Original milestone"
+        : "Marco 1: Original milestone";
+    await expect(
+      page.getByRole("button", { name: milestoneButton }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: milestoneButton }).click();
+    const detailsDialog = page.getByRole("dialog", {
+      name: locale === "en" ? "Details" : "Detalhes",
+    });
+    await expect(detailsDialog).toBeVisible();
+    await detailsDialog
+      .getByRole("button", { name: locale === "en" ? "Close" : "Fechar" })
+      .click();
+    await expect(detailsDialog).toHaveCount(0);
+    await page.getByRole("button", { name: listLabel, exact: true }).click();
     await expect(page.getByText(labels.pending)).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Original milestone", exact: true }),
+      page.getByText("Original milestone", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText(labels.other)).toBeVisible();
     await page.goto(`/${locale}/goals`);
@@ -283,14 +301,18 @@ for (const locale of ["en", "pt-BR"] as const) {
     } finally {
       await ctx.cleanup();
     }
+    await page
+      .getByRole("button", {
+        name: locale === "en" ? "Proposal 1" : "Proposta 1",
+        exact: true,
+      })
+      .click({ timeout: 15_000 });
     await expect(
-      page.getByRole("heading", { name: "New milestone", exact: true }),
-    ).toBeVisible({
-      timeout: 15_000,
-    });
-    await expect(
-      page.getByRole("heading", { name: "Original milestone", exact: true }),
+      page.getByText("New milestone", { exact: true }),
     ).toBeVisible();
+    await expect(
+      page.getByText("Original milestone", { exact: true }),
+    ).toHaveCount(0);
     await page.getByRole("button", { name: labels.approve }).click();
     await expect(
       page.getByRole("alert").filter({ hasText: labels.capacity }),
@@ -305,32 +327,113 @@ for (const locale of ["en", "pt-BR"] as const) {
       .getByRole("checkbox", {
         name: new RegExp(`Portrait lighting.*${labels.mastered}`),
       })
-      .last()
+      .first()
       .click();
     await expect(
       page
         .getByRole("checkbox", {
           name: new RegExp(`Portrait lighting.*${labels.mastered}`),
         })
-        .last(),
+        .first(),
     ).toBeChecked();
     await page.reload();
+    await page
+      .getByRole("button", {
+        name: locale === "en" ? "Proposal 1" : "Proposta 1",
+        exact: true,
+      })
+      .click();
     await expect(
       page
         .getByRole("checkbox", {
           name: new RegExp(`Portrait lighting.*${labels.mastered}`),
         })
-        .last(),
+        .first(),
     ).toBeChecked();
     await page.getByRole("button", { name: labels.approve }).click();
-    await expect(page.getByText(labels.active)).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "New milestone", exact: true }),
+      page.getByRole("button", {
+        name: locale === "en" ? "Active roadmap" : "Roteiro vigente",
+        exact: true,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.getByText("New milestone", { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Original milestone", exact: true }),
+      page.getByText("Original milestone", { exact: true }),
     ).toHaveCount(0);
+    // Copy the active roadmap, edit a node in the mobile modal, and protect unsaved changes.
     await page.setViewportSize({ width: 390, height: 844 });
+    await page
+      .getByRole("button", {
+        name:
+          locale === "en"
+            ? "Create change proposal"
+            : "Criar proposta de alteração",
+      })
+      .click();
+    await expect(
+      page.getByRole("button", {
+        name: locale === "en" ? "Proposal 1" : "Proposta 1",
+        exact: true,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page
+      .getByRole("button", {
+        name:
+          locale === "en"
+            ? "View details: New milestone"
+            : "Ver detalhes: New milestone",
+      })
+      .click();
+    const mobileModal = page.getByRole("dialog", {
+      name: locale === "en" ? "Details" : "Detalhes",
+    });
+    await expect(mobileModal).toBeVisible();
+    await mobileModal
+      .getByRole("button", {
+        name: locale === "en" ? "Edit milestone" : "Editar marco",
+      })
+      .click();
+    const titleField = mobileModal.getByLabel(
+      locale === "en" ? "Title" : "Título",
+      {
+        exact: true,
+      },
+    );
+    await titleField.fill("Edited milestone");
+    await mobileModal
+      .getByRole("button", { name: locale === "en" ? "Close" : "Fechar" })
+      .click();
+    const unsavedDialog = page.getByRole("alertdialog");
+    await expect(unsavedDialog).toBeVisible();
+    await unsavedDialog
+      .getByRole("button", {
+        name: locale === "en" ? "Continue editing" : "Continuar editando",
+      })
+      .click();
+    await expect(titleField).toHaveValue("Edited milestone");
+    await mobileModal
+      .getByRole("button", { name: locale === "en" ? "Close" : "Fechar" })
+      .click();
+    await unsavedDialog.getByRole("button", { name: labels.save }).click();
+    await expect(mobileModal).toHaveCount(0);
+    await page
+      .getByRole("button", {
+        name: locale === "en" ? "Map" : "Mapa",
+        exact: true,
+      })
+      .click();
+    await page
+      .getByRole("button", {
+        name: locale === "en" ? "List" : "Lista",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByText("Edited milestone", { exact: true }),
+    ).toBeVisible();
     await assertNoHorizontalOverflow(page);
     const outsiderContext = await browser.newContext({
       baseURL: test.info().project.use.baseURL as string,
@@ -341,10 +444,7 @@ for (const locale of ["en", "pt-BR"] as const) {
       usersToCleanup.push(outsider.id);
       await outsiderPage.goto(url);
       await expect(
-        outsiderPage.getByRole("heading", {
-          name: "New milestone",
-          exact: true,
-        }),
+        outsiderPage.getByText("New milestone", { exact: true }),
       ).toHaveCount(0);
       await expect(outsiderPage.getByText("Photography portfolio")).toHaveCount(
         0,
@@ -365,7 +465,7 @@ for (const locale of ["en", "pt-BR"] as const) {
     await page.reload();
     await expect(page.getByText(labels.readOnly)).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "New milestone", exact: true }),
+      page.getByText("New milestone", { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: labels.edit })).toHaveCount(
       0,

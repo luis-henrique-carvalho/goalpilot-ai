@@ -1,0 +1,128 @@
+"use client";
+
+import { Copy, Pencil, Sparkles } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
+import type { StudyScheduleDTO } from "@/features/goals/goals.schemas";
+import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
+import {
+  RoadmapAvailability,
+  type OtherGoalChallenge,
+} from "./roadmap-availability";
+import type { WeeklyBudgetSummary } from "./roadmap-budget";
+
+export function RoadmapSidebar({
+  budget,
+  displayedProposal,
+  schedule,
+  localToday,
+  goalTargetDate,
+  otherGoalChallenges,
+  locale,
+  isPro,
+  isViewingActive,
+  isSubmitting,
+  editing,
+  showGenerateAnother,
+  onCopyActive,
+  onApprove,
+  onEditProposal,
+  onGenerateAnother,
+}: {
+  budget: WeeklyBudgetSummary;
+  displayedProposal: RoadmapProposalDTO | null;
+  schedule: StudyScheduleDTO | null;
+  localToday: string | null;
+  goalTargetDate: string;
+  otherGoalChallenges: OtherGoalChallenge[];
+  locale: string;
+  isPro: boolean;
+  isViewingActive: boolean;
+  isSubmitting: boolean;
+  editing: boolean;
+  showGenerateAnother: boolean;
+  onCopyActive: () => void;
+  onApprove: () => void;
+  onEditProposal: () => void;
+  onGenerateAnother: () => void;
+}) {
+  const t = useTranslations("Goals.roadmap");
+  const actionsDisabled = isSubmitting || editing;
+
+  return (
+    <aside
+      aria-label={t("budgetTitle")}
+      className="hidden rounded-xl border border-border bg-card shadow-xs lg:sticky lg:top-4 lg:flex lg:flex-col"
+    >
+      {/* shadcn-ignore: layout */}
+      <div className="max-h-[calc(100vh-11rem)] overflow-y-auto p-4">
+        <RoadmapAvailability
+          budget={budget}
+          proposal={displayedProposal}
+          schedule={schedule}
+          localToday={localToday}
+          goalTargetDate={goalTargetDate}
+          otherGoalChallenges={otherGoalChallenges}
+          locale={locale}
+        />
+      </div>
+
+      {isPro && displayedProposal ? (
+        <div className="flex flex-col gap-2 border-t border-border bg-muted/20 p-3">
+          {isViewingActive ? (
+            <Button
+              type="button"
+              size="sm"
+              className="w-full"
+              disabled={actionsDisabled}
+              onClick={onCopyActive}
+            >
+              <Copy data-icon="inline-start" />
+              {t("copyActive")}
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                className="w-full"
+                disabled={actionsDisabled}
+                onClick={onApprove}
+              >
+                <Sparkles data-icon="inline-start" />
+                {isSubmitting ? t("approving") : t("approve")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="w-full"
+                disabled={actionsDisabled}
+                onClick={onEditProposal}
+              >
+                <Pencil data-icon="inline-start" />
+                {t("editProposal")}
+              </Button>
+            </>
+          )}
+          {showGenerateAnother ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="w-full"
+              disabled={actionsDisabled}
+              onClick={onGenerateAnother}
+            >
+              {t("generateAnother")}
+            </Button>
+          ) : null}
+        </div>
+      ) : !isPro ? (
+        <div className="border-t border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+          {t("readOnlyDescription")}
+        </div>
+      ) : null}
+    </aside>
+  );
+}

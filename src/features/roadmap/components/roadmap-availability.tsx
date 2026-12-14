@@ -1,66 +1,24 @@
+"use client";
+
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Typography } from "@/components/ui/typography";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  formatCalendarDate,
-  STUDY_SCHEDULE_DAYS,
-} from "@/features/goals/goal-date-utils";
 import type { StudyScheduleDTO } from "@/features/goals/goals.schemas";
+import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
+import { cn } from "@/lib/utils";
 import {
-  getRemainingAvailability,
-  getWeekStart,
-  type RoadmapProposalDTO,
-} from "@/features/roadmap/roadmap.schemas";
+  buildWeeklyBudgetSummary,
+  type OtherGoalChallenge,
+  type WeeklyBudgetSummary,
+} from "./roadmap-budget";
+import { RoadmapBudgetDays } from "./roadmap-budget-days";
 
-export type OtherGoalChallenge = {
-  id: string;
-  date: string;
-  durationMinutes: number;
-  title: string;
-  goalId: string;
-  goalOutcome: string;
-};
-
-function getWeekSummary(
-  proposal: RoadmapProposalDTO | null,
-  schedule: StudyScheduleDTO | null,
-  localToday: string | null,
-  goalTargetDate: string,
-  otherGoalChallenges: OtherGoalChallenge[],
-) {
-  const challenges =
-    proposal?.status === "completed" ? proposal.challenges : [];
-  const isCurrentWeek =
-    !proposal ||
-    (localToday !== null && proposal.weekStart === getWeekStart(localToday));
-  const totalMinutes = challenges.reduce(
-    (sum, challenge) =>
-      sum +
-      (localToday && challenge.date >= localToday
-        ? challenge.durationMinutes
-        : 0),
-    0,
-  );
-  const availableMinutes =
-    schedule && localToday
-      ? getRemainingAvailability(localToday, schedule).reduce((sum, day) => {
-          if (day.date > goalTargetDate) return sum;
-          const occupied = otherGoalChallenges
-            .filter((item) => item.date === day.date)
-            .reduce((total, item) => total + item.durationMinutes, 0);
-          return sum + Math.max(0, day.minutes - occupied);
-        }, 0)
-      : 0;
-  return { isCurrentWeek, totalMinutes, availableMinutes };
-}
+export type { OtherGoalChallenge };
 
 export function RoadmapAvailability({
+  budget: providedBudget,
   proposal,
   schedule,
   localToday,
@@ -68,6 +26,7 @@ export function RoadmapAvailability({
   otherGoalChallenges,
   locale,
 }: {
+  budget?: WeeklyBudgetSummary;
   proposal: RoadmapProposalDTO | null;
   schedule: StudyScheduleDTO | null;
   localToday: string | null;
@@ -76,81 +35,151 @@ export function RoadmapAvailability({
   locale: string;
 }) {
   const t = useTranslations("Goals.roadmap");
-  const tDays = useTranslations("Goals.schedule.days");
-  const { isCurrentWeek, totalMinutes, availableMinutes } = getWeekSummary(
-    proposal,
-    schedule,
-    localToday,
-    goalTargetDate,
-    otherGoalChallenges,
-  );
+  const budget =
+    providedBudget ??
+    buildWeeklyBudgetSummary({
+      proposal,
+      schedule,
+      localToday,
+      goalTargetDate,
+      otherGoalChallenges,
+      locale,
+    });
+
+  const summaryLine =
+    budget.netRemaining < 0 || budget.hasConflict
+      ? t("budgetExplainerOver", {
+          over:
+            budget.netRemaining < 0
+              ? Math.abs(budget.netRemaining)
+              : budget.overCapacityMinutes,
+        })
+      : budget.netRemaining === 0 && budget.freeBeforeProposal > 0
+        ? t("budgetExplainerExact")
+        : t("budgetExplainerFree", { free: Math.max(0, budget.netRemaining) });
+
   return (
-    <aside className="min-w-0">
-      <Card>
-        <CardHeader>
-          <CardTitle role="heading" aria-level={2}>
-            {t("availabilityTitle")}
-          </CardTitle>
-          <CardDescription>{t("availabilityDescription")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <Typography variant="unstyled" className="font-medium tabular-nums">
-            {proposal?.status === "completed" && isCurrentWeek
-              ? t("loadSummary", {
-                  planned: totalMinutes,
-                  available: availableMinutes,
-                })
-              : t("availableSummary", { available: availableMinutes })}
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pr-9 lg:pr-0">
+          <Typography
+            variant="unstyled"
+            as="h2"
+            className="text-xs font-semibold text-foreground"
+          >
+            {t("budgetTitle")}
           </Typography>
-          {proposal?.status === "completed" && !isCurrentWeek ? (
-            <Typography variant="unstyled" className="text-muted-foreground">
-              {t("staleWeek")}
-            </Typography>
-          ) : null}
-          {otherGoalChallenges.length > 0 ? (
-            <div className="space-y-2">
-              <Typography variant="unstyled" as="h3" className="font-medium">
-                {t("otherGoalChallenges")}
-              </Typography>
-              <ul className="space-y-2">
-                {otherGoalChallenges.map((item) => (
-                  <li key={`${item.goalId}:${item.id}`} className="break-words">
-                    <span className="font-medium">{item.title}</span>
-                    <br />
-                    <span className="text-muted-foreground">
-                      {t("otherGoalChallengeDetail", {
-                        goal: item.goalOutcome,
-                        date: formatCalendarDate(item.date, locale),
-                        minutes: item.durationMinutes,
-                      })}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {schedule ? (
-            <dl className="space-y-1">
-              {STUDY_SCHEDULE_DAYS.map(({ field, dayKey }) => (
-                <div key={field} className="flex justify-between gap-3">
-                  <dt>{tDays(dayKey)}</dt>
-                  <dd className="tabular-nums">
-                    {t("minutes", { minutes: schedule[field] })}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
-          {schedule ? (
-            <Typography
-              variant="unstyled"
-              className="break-words text-muted-foreground"
-            >
-              {schedule.timezone}
-            </Typography>
-          ) : null}
-        </CardContent>
-      </Card>
-    </aside>
+          <Badge
+            variant={budget.hasConflict ? "destructive" : "secondary"}
+            className="gap-1 text-[11px]"
+          >
+            {budget.hasConflict ? (
+              <AlertTriangle className="size-3" />
+            ) : (
+              <CheckCircle2 className="size-3" />
+            )}
+            {budget.hasConflict ? t("conflictBadge") : t("fitsBadge")}
+          </Badge>
+        </div>
+        <div
+          className={cn(
+            "text-2xl font-bold tracking-tight tabular-nums",
+            budget.hasConflict ? "text-destructive" : "text-foreground",
+          )}
+        >
+          {t("budgetHeadline", {
+            used: budget.proposalTotal,
+            available: budget.freeBeforeProposal,
+          })}
+        </div>
+        <Typography
+          variant="unstyled"
+          as="p"
+          className="text-xs leading-relaxed text-muted-foreground"
+        >
+          {summaryLine}
+        </Typography>
+      </div>
+
+      {proposal?.status === "completed" && !budget.isCurrentWeek ? (
+        <Alert>
+          <AlertDescription className="text-xs">
+            {t("pastWeekShort")}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {/* shadcn-ignore: layout */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2 rounded-full bg-primary" />
+          {t("legendCurrent")}:{" "}
+          <strong className="text-foreground tabular-nums">
+            {t("minutes", { minutes: budget.proposalTotal })}
+          </strong>
+        </span>
+        {budget.otherGoalsTotal > 0 ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-amber-500/80" />
+            {t("legendOther")}:{" "}
+            <strong className="text-foreground tabular-nums">
+              {t("minutes", { minutes: budget.otherGoalsTotal })}
+            </strong>
+          </span>
+        ) : null}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2 rounded-full border border-border bg-muted" />
+          {t("legendFree")}:{" "}
+          <strong
+            className={cn(
+              "tabular-nums",
+              budget.netRemaining < 0 ? "text-destructive" : "text-foreground",
+            )}
+          >
+            {t("minutes", { minutes: budget.netRemaining })}
+          </strong>
+        </span>
+      </div>
+
+      {budget.days.length > 0 ? (
+        <RoadmapBudgetDays days={budget.days} />
+      ) : (
+        <Typography
+          variant="unstyled"
+          as="p"
+          className="text-xs text-muted-foreground"
+        >
+          {t("noSchedule")}
+        </Typography>
+      )}
+
+      {budget.otherGoalsGrouped.length > 0 ? (
+        <div className="space-y-2 border-t border-border/70 pt-3">
+          <Typography
+            variant="unstyled"
+            as="h3"
+            className="text-xs font-semibold text-foreground"
+          >
+            {t("otherGoalChallenges")}
+          </Typography>
+          <div className="space-y-1.5">
+            {budget.otherGoalsGrouped.map((group) => (
+              // shadcn-ignore: layout
+              <div
+                key={group.goalId}
+                className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-2.5 py-2 text-xs"
+              >
+                <span className="truncate text-foreground">
+                  {group.goalOutcome}
+                </span>
+                <Badge variant="outline" className="shrink-0 tabular-nums">
+                  {t("minutes", { minutes: group.totalMinutes })}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
