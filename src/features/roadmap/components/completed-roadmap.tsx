@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import { Typography } from "@/components/ui/typography";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Card,
@@ -17,12 +18,14 @@ export function CompletedRoadmap({
   masteredTopics = [],
   onToggleMastery,
   masteryPending = false,
+  onSelect,
 }: {
   proposal: RoadmapProposalDTO;
   locale: string;
   masteredTopics?: string[];
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending?: boolean;
+  onSelect?: (type: "milestone" | "challenge", id: string) => void;
 }) {
   const t = useTranslations("Goals.roadmap");
   return (
@@ -62,6 +65,16 @@ export function CompletedRoadmap({
                 >
                   {milestone.description}
                 </Typography>
+                {onSelect && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={t("viewDetails", { title: milestone.title })}
+                    onClick={() => onSelect("milestone", milestone.id)}
+                  >
+                    {t("viewNode")}
+                  </Button>
+                )}
                 {milestone.topics.length ? (
                   <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-muted-foreground">
                     {[...new Set(milestone.topics)].map((topic) => (
@@ -130,6 +143,18 @@ export function CompletedRoadmap({
                     >
                       {challenge.title}
                     </Typography>
+                    {onSelect && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={t("viewDetails", {
+                          title: challenge.title,
+                        })}
+                        onClick={() => onSelect("challenge", challenge.id)}
+                      >
+                        {t("viewNode")}
+                      </Button>
+                    )}
                     <Typography
                       variant="unstyled"
                       className="mt-1 text-sm text-muted-foreground"

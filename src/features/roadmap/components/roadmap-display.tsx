@@ -54,6 +54,7 @@ export function RoadmapDisplay({
   masteredTopics: string[];
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending: boolean;
+  onSelect?: (type: "milestone" | "challenge", id: string) => void;
 }) {
   return view === "map" ? (
     <RoadmapMap key={props.proposal.id} {...props} />

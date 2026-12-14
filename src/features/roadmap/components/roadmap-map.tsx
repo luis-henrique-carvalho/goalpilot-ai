@@ -24,6 +24,7 @@ export function RoadmapMap({
   masteredTopics,
   onToggleMastery,
   masteryPending,
+  onSelect,
 }: {
   proposal: RoadmapProposalDTO;
   goalTitle: string;
@@ -31,6 +32,7 @@ export function RoadmapMap({
   masteredTopics: string[];
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending: boolean;
+  onSelect?: (type: "milestone" | "challenge", id: string) => void;
 }) {
   const t = useTranslations("Goals.roadmap");
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -87,7 +89,11 @@ export function RoadmapMap({
               <Button
                 variant="ghost"
                 className="nodrag nopan h-auto w-full justify-start whitespace-normal break-words p-1 text-left"
-                onClick={() => setSelection({ type: "milestone", id: m.id })}
+                onClick={() =>
+                  onSelect
+                    ? onSelect("milestone", m.id)
+                    : setSelection({ type: "milestone", id: m.id })
+                }
               >
                 <span className="line-clamp-2 break-all">
                   {t("milestoneNumber", { number: index + 1 })}: {m.title}
@@ -135,7 +141,11 @@ export function RoadmapMap({
                 <Button
                   variant="ghost"
                   className="nodrag nopan h-auto w-full justify-start whitespace-normal break-words text-left"
-                  onClick={() => setSelection({ type: "challenge", id: c.id })}
+                  onClick={() =>
+                    onSelect
+                      ? onSelect("challenge", c.id)
+                      : setSelection({ type: "challenge", id: c.id })
+                  }
                 >
                   <span className="line-clamp-2 break-all">{c.title}</span>
                 </Button>
@@ -146,7 +156,7 @@ export function RoadmapMap({
         });
     });
     return { nodes, edges };
-  }, [proposal.challenges, milestones, expanded, goalTitle, t]);
+  }, [proposal.challenges, milestones, expanded, goalTitle, t, onSelect]);
   return (
     <div className="relative min-w-0">
       <div

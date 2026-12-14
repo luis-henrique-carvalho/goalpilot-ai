@@ -122,6 +122,231 @@ describe("RoadmapWorkspace", () => {
     refresh.mockReset();
   });
 
+  it("edits a milestone in its details panel without altering the active roadmap", async () => {
+    save.mockResolvedValue({ ok: true });
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "A new milestone" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          goalId: "goal-1",
+          proposalId: "proposal-1",
+          content: expect.objectContaining({
+            milestones: [expect.objectContaining({ title: "A new milestone" })],
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("protects unsaved node edits when changing the view", async () => {
+    save.mockResolvedValue({ ok: true });
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Unsaved" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    expect(await screen.findByText("Unsaved changes")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continue editing" }));
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
+      "Unsaved",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Discard changes" }),
+    );
+    expect(screen.queryByLabelText("Title")).toBeNull();
+  });
+
+  it("confirms challenge removal and saves the modified draft", async () => {
+    save.mockResolvedValue({ ok: true });
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "View details: Record an introduction",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(await screen.findByText("Remove challenge?")).toBeTruthy();
+    const dialog = screen.getByRole("alertdialog");
+    const { within } = await import("@testing-library/react");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.objectContaining({ challenges: [] }),
+        }),
+      ),
+    );
+  });
+
+  it.each(["Approve roadmap", "Generate another proposal", "Edit proposal"])(
+    "protects unsaved edits before %s",
+    async (action) => {
+      show({ proposal });
+      fireEvent.click(
+        screen.getByRole("button", { name: "View details: Tell a story" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+      fireEvent.change(screen.getByLabelText("Title"), {
+        target: { value: "Unsaved" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: action }));
+      expect(await screen.findByText("Unsaved changes")).toBeTruthy();
+      expect(approve).not.toHaveBeenCalled();
+      expect(generate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps saved values when switching nodes before refresh", async () => {
+    save.mockResolvedValue({ ok: true });
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Saved title" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "View details: Record an introduction",
+      }),
+    );
+    const { within } = await import("@testing-library/react");
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Save changes",
+      }),
+    );
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    expect(await screen.findByText("Saved title")).toBeTruthy();
+  });
+
+  it("adds a challenge linked to the selected milestone", async () => {
+    save.mockResolvedValue({ ok: true });
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add challenge" }));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "New practice" },
+    });
+    fireEvent.change(screen.getByLabelText("Instructions"), {
+      target: { value: "Practice it" },
+    });
+    fireEvent.change(screen.getByLabelText("Completion criterion"), {
+      target: { value: "Done well" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.objectContaining({
+            challenges: expect.arrayContaining([
+              expect.objectContaining({
+                title: "New practice",
+                milestoneId: "milestone-1",
+              }),
+            ]),
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("does not restore a removed challenge when another node is saved before refresh", async () => {
+    save.mockResolvedValue({ ok: true });
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "View details: Record an introduction",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    const { within } = await import("@testing-library/react");
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Remove",
+      }),
+    );
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Updated" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1][0].content.challenges).toEqual([]);
+  });
+
+  it("keeps changes saved in the full editor when editing a node before refresh", async () => {
+    save.mockResolvedValue({ ok: true });
+    show({ proposal });
+    fireEvent.click(screen.getByRole("button", { name: "Edit proposal" }));
+    fireEvent.change(
+      screen.getByLabelText("Title", {
+        selector: "input#milestone-title-milestone-1",
+      }),
+      { target: { value: "Full editor update" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    expect(await screen.findByText("Full editor update")).toBeTruthy();
+  });
+
+  it("opens the full editor with values just saved from a panel", async () => {
+    save.mockResolvedValue({ ok: true });
+    show({ proposal });
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details: Tell a story" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Panel update" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Edit proposal",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit proposal" }));
+    expect(
+      (
+        screen.getByLabelText("Title", {
+          selector: "input#milestone-title-milestone-1",
+        }) as HTMLInputElement
+      ).value,
+    ).toBe("Panel update");
+  });
+
   it("starts generation and refreshes the persisted status", async () => {
     generate.mockResolvedValue({ ok: true });
     show();
@@ -578,6 +803,12 @@ describe("RoadmapWorkspace", () => {
     show({ proposal });
     fireEvent.click(screen.getByRole("button", { name: "Edit proposal" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove challenge 1" }));
+    const { within } = await import("@testing-library/react");
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Remove",
+      }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
       expect(save).toHaveBeenCalledWith(

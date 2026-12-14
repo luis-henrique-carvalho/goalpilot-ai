@@ -130,7 +130,7 @@ export function useRoadmapActions({
         true,
       );
   }
-  function save(content: RoadmapContent) {
+  function save(content: RoadmapContent, afterSave?: () => void) {
     if (selected)
       run(
         () =>
@@ -140,7 +140,10 @@ export function useRoadmapActions({
             content,
           }),
         "saveError",
-        () => setEditing(false),
+        () => {
+          setEditing(false);
+          afterSave?.();
+        },
       );
   }
   function toggleMastery(topic: string, mastered: boolean) {

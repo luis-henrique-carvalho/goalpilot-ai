@@ -272,6 +272,17 @@
     "zoomOut": "Reduzir",
     "fitMap": "Enquadrar mapa",
     "expandFor": "Mostrar desafios de {title}",
-    "collapseFor": "Ocultar desafios de {title}"
+    "collapseFor": "Ocultar desafios de {title}",
+    "viewDetails": "Ver detalhes: {title}",
+    "viewNode": "Detalhes",
+    "editMilestoneNode": "Editar marco",
+    "editChallengeNode": "Editar desafio",
+    "unsavedTitle": "Alterações não salvas",
+    "unsavedDescription": "Salve ou descarte as alterações antes de sair deste item.",
+    "discardChanges": "Descartar alterações",
+    "continueEditing": "Continuar editando",
+    "confirmRemoveTitle": "Remover desafio?",
+    "confirmRemoveDescription": "O desafio será removido do rascunho.",
+    "confirmRemove": "Remover"
   }
 }

@@ -272,6 +272,17 @@
     "zoomOut": "Zoom out",
     "fitMap": "Fit map",
     "expandFor": "Show challenges for {title}",
-    "collapseFor": "Hide challenges for {title}"
+    "collapseFor": "Hide challenges for {title}",
+    "viewDetails": "View details: {title}",
+    "viewNode": "Details",
+    "editMilestoneNode": "Edit milestone",
+    "editChallengeNode": "Edit challenge",
+    "unsavedTitle": "Unsaved changes",
+    "unsavedDescription": "Save or discard changes before leaving this node.",
+    "discardChanges": "Discard changes",
+    "continueEditing": "Continue editing",
+    "confirmRemoveTitle": "Remove challenge?",
+    "confirmRemoveDescription": "This removes the challenge from the draft.",
+    "confirmRemove": "Remove"
   }
 }

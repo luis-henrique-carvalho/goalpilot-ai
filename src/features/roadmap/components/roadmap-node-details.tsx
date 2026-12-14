@@ -15,6 +15,7 @@ export function RoadmapNodeDetails({
   onToggleMastery,
   masteryPending,
   onClose,
+  embedded = false,
 }: {
   selectedMilestone?: RoadmapProposalDTO["milestones"][number];
   selectedChallenge?: RoadmapProposalDTO["challenges"][number];
@@ -24,12 +25,17 @@ export function RoadmapNodeDetails({
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending: boolean;
   onClose: () => void;
+  embedded?: boolean;
 }) {
   const t = useTranslations("Goals.roadmap");
   return (
     <aside
       aria-label={t("nodeDetails")}
-      className="fixed inset-x-0 bottom-0 z-40 max-h-[65vh] overflow-y-auto rounded-t-xl border bg-card p-4 shadow-lg md:absolute md:inset-x-auto md:top-4 md:right-4 md:bottom-auto md:w-80 md:rounded-lg"
+      className={
+        embedded
+          ? ""
+          : "fixed inset-x-0 bottom-0 z-40 max-h-[65vh] overflow-y-auto rounded-t-xl border bg-card p-4 shadow-lg md:absolute md:inset-x-auto md:top-4 md:right-4 md:bottom-auto md:w-80 md:rounded-lg"
+      }
     >
       <div className="flex items-start justify-between gap-3">
         <Typography
