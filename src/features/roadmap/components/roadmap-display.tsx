@@ -1,0 +1,63 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { RoadmapMap } from "@/features/roadmap/components/roadmap-map";
+import { CompletedRoadmap } from "@/features/roadmap/components/completed-roadmap";
+import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
+
+type View = "map" | "list";
+const eventName = "goalpilot-roadmap-view";
+let memoryView: View = "map";
+let writeFailed = false;
+function getView(): View {
+  if (writeFailed) return memoryView;
+  try {
+    return localStorage.getItem("goalpilot.roadmap.view") === "list"
+      ? "list"
+      : "map";
+  } catch {
+    return memoryView;
+  }
+}
+function subscribe(callback: () => void) {
+  window.addEventListener(eventName, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(eventName, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+export function useRoadmapView(): [View, (view: View) => void] {
+  const view = useSyncExternalStore(subscribe, getView, () => "map" as View);
+  return [
+    view,
+    (next) => {
+      memoryView = next;
+      try {
+        localStorage.setItem("goalpilot.roadmap.view", next);
+        writeFailed = false;
+      } catch {
+        writeFailed = true;
+      }
+      window.dispatchEvent(new Event(eventName));
+    },
+  ];
+}
+export function RoadmapDisplay({
+  view,
+  ...props
+}: {
+  view: View;
+  proposal: RoadmapProposalDTO;
+  goalTitle: string;
+  locale: string;
+  masteredTopics: string[];
+  onToggleMastery?: (topic: string, mastered: boolean) => void;
+  masteryPending: boolean;
+}) {
+  return view === "map" ? (
+    <RoadmapMap key={props.proposal.id} {...props} />
+  ) : (
+    <CompletedRoadmap {...props} />
+  );
+}

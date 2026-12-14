@@ -260,6 +260,24 @@ for (const locale of ["en", "pt-BR"] as const) {
     );
     const url = `/${locale}/goals/${goalId}/roadmap`;
     await page.goto(url);
+    const listLabel = locale === "en" ? "List" : "Lista";
+    const milestoneButton =
+      locale === "en"
+        ? "Milestone 1: Original milestone"
+        : "Marco 1: Original milestone";
+    await expect(
+      page.getByRole("button", { name: milestoneButton }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: milestoneButton }).click();
+    await expect(
+      page.getByRole("complementary", {
+        name: locale === "en" ? "Details" : "Detalhes",
+      }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: locale === "en" ? "Close" : "Fechar" })
+      .click();
+    await page.getByRole("button", { name: listLabel, exact: true }).click();
     await expect(page.getByText(labels.pending)).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Original milestone", exact: true }),
@@ -283,14 +301,18 @@ for (const locale of ["en", "pt-BR"] as const) {
     } finally {
       await ctx.cleanup();
     }
+    await page
+      .getByRole("button", {
+        name: locale === "en" ? "Proposal 1" : "Proposta 1",
+        exact: true,
+      })
+      .click({ timeout: 15_000 });
     await expect(
       page.getByRole("heading", { name: "New milestone", exact: true }),
-    ).toBeVisible({
-      timeout: 15_000,
-    });
+    ).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Original milestone", exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await page.getByRole("button", { name: labels.approve }).click();
     await expect(
       page.getByRole("alert").filter({ hasText: labels.capacity }),
@@ -315,6 +337,12 @@ for (const locale of ["en", "pt-BR"] as const) {
         .last(),
     ).toBeChecked();
     await page.reload();
+    await page
+      .getByRole("button", {
+        name: locale === "en" ? "Proposal 1" : "Proposta 1",
+        exact: true,
+      })
+      .click();
     await expect(
       page
         .getByRole("checkbox", {
@@ -323,7 +351,9 @@ for (const locale of ["en", "pt-BR"] as const) {
         .last(),
     ).toBeChecked();
     await page.getByRole("button", { name: labels.approve }).click();
-    await expect(page.getByText(labels.active)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: labels.active, exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "New milestone", exact: true }),
     ).toBeVisible();

@@ -93,12 +93,14 @@ export function useRoadmapActions({
   selected,
   setSelectedId,
   setEditing,
+  onApproved,
 }: {
   goalId: string;
   locale: AppLocale;
   selected: RoadmapProposalDTO | null;
   setSelectedId: Dispatch<SetStateAction<string | null>>;
   setEditing: Dispatch<SetStateAction<boolean>>;
+  onApproved: () => void;
 }) {
   const { isSubmitting, error, setError, run } = useRoadmapMutation();
   function generate() {
@@ -110,7 +112,7 @@ export function useRoadmapActions({
       run(
         () => approveRoadmapAction({ goalId, proposalId: selected.id }),
         "approvalError",
-        undefined,
+        onApproved,
         true,
       );
   }

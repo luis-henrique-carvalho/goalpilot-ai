@@ -49,6 +49,7 @@ export default async function RoadmapPage({
       <PageHeader title={t("title")} description={goal.outcome} />
       <RoadmapWorkspace
         goalId={goalId}
+        goalTitle={goal.outcome}
         goalTargetDate={goal.targetDate}
         locale={locale}
         proposal={proposal}

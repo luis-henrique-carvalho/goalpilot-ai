@@ -6,8 +6,11 @@ import { Typography } from "@/components/ui/typography";
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import type { AppLocale } from "@/i18n/routing";
-import { ActiveRoadmap } from "@/features/roadmap/components/active-roadmap";
-import { CompletedRoadmap } from "@/features/roadmap/components/completed-roadmap";
+import {
+  RoadmapDisplay,
+  useRoadmapView,
+} from "@/features/roadmap/components/roadmap-display";
+import { RoadmapControls } from "@/features/roadmap/components/roadmap-controls";
 import { RoadmapIntroduction } from "@/features/roadmap/components/roadmap-introduction";
 import { RoadmapEditor } from "@/features/roadmap/components/roadmap-editor";
 import { GenerationStatus } from "@/features/roadmap/components/generation-status";
@@ -24,6 +27,7 @@ import { useRoadmapActions } from "@/features/roadmap/hooks/use-roadmap-actions"
 
 interface RoadmapWorkspaceProps {
   goalId: string;
+  goalTitle?: string;
   goalTargetDate: string;
   locale: AppLocale;
   proposal: RoadmapProposalDTO | null;
@@ -36,9 +40,9 @@ interface RoadmapWorkspaceProps {
   isPro: boolean;
 }
 
-/** Shows the active roadmap and preserves the selected draft during generation. */
 export function RoadmapWorkspace({
   goalId,
+  goalTitle = "Learning goal",
   goalTargetDate,
   locale,
   proposal,
@@ -54,6 +58,8 @@ export function RoadmapWorkspace({
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [showActive, setShowActive] = useState(true);
+  const [view, changeView] = useRoadmapView();
   const allProposals =
     proposals ?? (proposal && !proposal.isActive ? [proposal] : []);
   const drafts = allProposals.filter(
@@ -80,6 +86,7 @@ export function RoadmapWorkspace({
     selected,
     setSelectedId,
     setEditing,
+    onApproved: () => setShowActive(true),
   });
 
   useEffect(() => {
@@ -109,14 +116,42 @@ export function RoadmapWorkspace({
           submitting={isSubmitting}
           onGenerate={generate}
         />
-        {active ? (
-          <ActiveRoadmap
-            proposal={active}
-            locale={locale}
-            masteredTopics={masteredTopics}
-            onToggleMastery={isPro && !editing ? toggleMastery : undefined}
-            masteryPending={isSubmitting}
+        {active || selected ? (
+          <RoadmapControls
+            disabled={editing || isSubmitting}
+            active={active}
+            drafts={drafts}
+            selected={selected}
+            showActive={showActive}
+            view={view}
+            onView={changeView}
+            onActive={() => setShowActive(true)}
+            onDraft={(id) => {
+              setSelectedId(id);
+              setShowActive(false);
+              setError(null);
+            }}
           />
+        ) : null}
+        {active && showActive && !editing ? (
+          <div className="space-y-4">
+            <Typography
+              variant="unstyled"
+              as="h2"
+              className="text-lg font-semibold"
+            >
+              {t("activeRoadmap")}
+            </Typography>
+            <RoadmapDisplay
+              proposal={active}
+              view={view}
+              goalTitle={goalTitle}
+              locale={locale}
+              masteredTopics={masteredTopics}
+              onToggleMastery={isPro ? toggleMastery : undefined}
+              masteryPending={isSubmitting}
+            />
+          </div>
         ) : null}
         <GenerationStatus
           proposal={generation}
@@ -133,7 +168,7 @@ export function RoadmapWorkspace({
             {t(error)}
           </Typography>
         ) : null}
-        {selected ? (
+        {selected && (!active || !showActive || editing) ? (
           <div className="space-y-4">
             <Typography
               variant="unstyled"
@@ -142,49 +177,23 @@ export function RoadmapWorkspace({
             >
               {t("proposedRoadmap")}
             </Typography>
-            {drafts.length > 1 ? (
-              <div
-                role="group"
-                aria-label={t("chooseProposal")}
-                className="flex flex-wrap gap-2"
-              >
-                {drafts.map((item, index) => (
-                  <Button
-                    key={item.id}
-                    variant={item.id === selected.id ? "default" : "outline"}
-                    aria-pressed={item.id === selected.id}
-                    disabled={editing || isSubmitting}
-                    onClick={() => {
-                      setSelectedId(item.id);
-                      setError(null);
-                    }}
-                  >
-                    {t("proposalOption", { number: index + 1 })}
-                  </Button>
-                ))}
-              </div>
-            ) : null}
             {editing ? (
               <RoadmapEditor
-                key={selected.id}
-                proposal={selected}
+                {...{ key: selected.id, proposal: selected }}
                 localToday={localToday}
                 saving={isSubmitting}
                 onSave={save}
-                onCancel={() => {
-                  setEditing(false);
-                  setError(null);
-                }}
+                onCancel={() => closeEditor(setEditing, setError)}
               />
             ) : (
               <>
-                <CompletedRoadmap
+                <RoadmapDisplay
                   proposal={selected}
+                  view={view}
+                  goalTitle={goalTitle}
                   locale={locale}
                   masteredTopics={masteredTopics}
-                  onToggleMastery={
-                    isPro && !editing ? toggleMastery : undefined
-                  }
+                  onToggleMastery={isPro ? toggleMastery : undefined}
                   masteryPending={isSubmitting}
                 />
                 {isPro ? (
@@ -223,7 +232,7 @@ export function RoadmapWorkspace({
       </section>
       <RoadmapAvailability
         goalTargetDate={goalTargetDate}
-        proposal={selected}
+        proposal={active && showActive ? active : selected}
         schedule={schedule}
         localToday={localToday}
         otherGoalChallenges={otherGoalChallenges}
@@ -231,4 +240,12 @@ export function RoadmapWorkspace({
       />
     </div>
   );
+}
+
+function closeEditor(
+  setEditing: (value: boolean) => void,
+  setError: (value: null) => void,
+) {
+  setEditing(false);
+  setError(null);
 }

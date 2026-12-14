@@ -254,6 +254,21 @@
     "masteryError": "Could not update this topic. Try again.",
     "fieldMilestone": "Milestone",
     "addChallenge": "Add challenge",
-    "removeChallenge": "Remove challenge {number}"
+    "removeChallenge": "Remove challenge {number}",
+    "mapView": "Map",
+    "listView": "List",
+    "mapRegion": "Learning roadmap map",
+    "nodeDetails": "Details",
+    "closeDetails": "Close",
+    "expandChallenges": "Show challenges",
+    "collapseChallenges": "Hide challenges",
+    "viewActive": "Active roadmap",
+    "viewVersion": "Choose roadmap version",
+    "mapControls": "Map controls",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fitMap": "Fit map",
+    "expandFor": "Show challenges for {title}",
+    "collapseFor": "Hide challenges for {title}"
   }
 }

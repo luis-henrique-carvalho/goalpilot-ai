@@ -26,7 +26,9 @@ export async function assertNoHorizontalOverflow(page: Page): Promise<void> {
       if (el.scrollWidth > el.clientWidth + 1) {
         clippedContainers.push({
           selector:
-            el.getAttribute("data-slot") ?? el.getAttribute("role") ?? el.tagName,
+            el.getAttribute("data-slot") ??
+            el.getAttribute("role") ??
+            el.tagName,
           scrollWidth: el.scrollWidth,
           clientWidth: el.clientWidth,
         });

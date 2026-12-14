@@ -7,6 +7,13 @@ import ptBrGoals from "../../../../messages/pt-BR/goals.json";
 import type { StudyScheduleDTO } from "@/features/goals/goals.schemas";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 
+class TestResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+vi.stubGlobal("ResizeObserver", TestResizeObserver);
+
 const generate = vi.fn();
 const approve = vi.fn();
 const save = vi.fn();
@@ -104,6 +111,7 @@ function show(
 
 describe("RoadmapWorkspace", () => {
   beforeEach(() => {
+    localStorage.setItem("goalpilot.roadmap.view", "list");
     generate.mockReset();
     approve.mockReset();
     save.mockReset();
@@ -218,6 +226,20 @@ describe("RoadmapWorkspace", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
+  it("returns to the active version after approving a selected draft", async () => {
+    approve.mockResolvedValue({ ok: true });
+    const active = { ...proposal, id: "active", isActive: true };
+    show({ proposal, proposals: [proposal], activeRoadmap: active });
+    fireEvent.click(screen.getByRole("button", { name: "Proposal 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve roadmap" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(
+      screen
+        .getByRole("button", { name: "Active roadmap" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
   it.each([
     ["STALE_WEEK", "This proposal is from a previous week"],
     ["CAPACITY_EXCEEDED", "available study time"],
@@ -274,7 +296,9 @@ describe("RoadmapWorkspace", () => {
       activeRoadmap: { ...proposal, isActive: true },
       isPro: false,
     });
-    expect(screen.getByText("Active roadmap")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Active roadmap" }),
+    ).toBeTruthy();
     expect(screen.getByText("Tell a story")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("background");
     expect(
@@ -540,5 +564,51 @@ describe("RoadmapWorkspace", () => {
       (screen.getByRole("button", { name: "Proposal 1" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+  it("switches from the saved list preference to the map and remembers the choice", async () => {
+    show({ proposal });
+    expect(
+      screen.getByRole("button", { name: "List" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    expect(
+      screen.getByRole("button", { name: "Map" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(localStorage.getItem("goalpilot.roadmap.view")).toBe("map");
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(screen.getByText("Tell a story")).toBeTruthy();
+  });
+  it("switches views when browser storage is readable but rejects writes", () => {
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("Quota exceeded", "QuotaExceededError");
+      });
+    try {
+      show({ proposal });
+      fireEvent.click(screen.getByRole("button", { name: "Map" }));
+      expect(
+        screen
+          .getByRole("button", { name: "Map" })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+    } finally {
+      setItem.mockRestore();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+  });
+  it("shows the active version first and changes to the selected draft", () => {
+    const active = {
+      ...proposal,
+      id: "active",
+      isActive: true,
+      milestones: [{ ...proposal.milestones[0], title: "Active path" }],
+    };
+    show({ proposal, proposals: [proposal], activeRoadmap: active });
+    expect(screen.getByText("Active path")).toBeTruthy();
+    expect(screen.queryByText("Tell a story")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Proposal 1" }));
+    expect(screen.getByText("Tell a story")).toBeTruthy();
+    expect(screen.queryByText("Active path")).toBeNull();
   });
 });

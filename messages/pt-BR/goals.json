@@ -254,6 +254,21 @@
     "masteryError": "Não foi possível atualizar este tópico. Tente novamente.",
     "fieldMilestone": "Marco",
     "addChallenge": "Adicionar desafio",
-    "removeChallenge": "Remover desafio {number}"
+    "removeChallenge": "Remover desafio {number}",
+    "mapView": "Mapa",
+    "listView": "Lista",
+    "mapRegion": "Mapa do roteiro de aprendizagem",
+    "nodeDetails": "Detalhes",
+    "closeDetails": "Fechar",
+    "expandChallenges": "Mostrar desafios",
+    "collapseChallenges": "Ocultar desafios",
+    "viewActive": "Roteiro vigente",
+    "viewVersion": "Escolher versão do roteiro",
+    "mapControls": "Controles do mapa",
+    "zoomIn": "Ampliar",
+    "zoomOut": "Reduzir",
+    "fitMap": "Enquadrar mapa",
+    "expandFor": "Mostrar desafios de {title}",
+    "collapseFor": "Ocultar desafios de {title}"
   }
 }
