@@ -137,3 +137,186 @@ describe("generated roadmap coherence", () => {
     ).toThrow();
   });
 });
+
+describe("v2 roadmap schema compatibility", () => {
+  it("preserves exact v1 object shapes without injecting v2 default properties", async () => {
+    const { roadmapContentSchema } = await import("./roadmap.schemas");
+    const v1 = {
+      milestones: [
+        {
+          id: "m1",
+          title: "Speak clearly",
+          description: "Explain a project",
+          targetDate: "2027-06-01",
+          topics: ["Introduction"],
+        },
+      ],
+      challenges: [
+        {
+          id: "c1",
+          milestoneId: "m1",
+          title: "Introduce yourself",
+          date: "2026-12-13",
+          durationMinutes: 30,
+          instructions: "Record your introduction",
+          completionCriterion: "Speak for two minutes",
+        },
+      ],
+    };
+    expect(roadmapContentSchema.parse(v1)).toEqual(v1);
+  });
+
+  it("validates optional v2 pedagogical fields on milestones and challenges", async () => {
+    const { validateRoadmapContent } = await import("./roadmap.schemas");
+    const v2 = {
+      pedagogicalSummary: "Build pronunciation confidence before live Q&A.",
+      milestones: [
+        {
+          id: "m1",
+          title: "Foundations",
+          description: "Core pacing and clarity",
+          whyThisPhaseNow: "Sets baseline rhythm for all future speaking.",
+          targetDate: "2027-03-01",
+          durationWeeks: 4,
+          estimatedHours: 12,
+          competencyGoal: "Speak 3 minutes with clear signposting.",
+          exitProof: "Record an unscripted 3-minute project overview.",
+          exitCriteria: ["Clear opening", "Zero filler pauses > 3s"],
+          subSkills: [
+            {
+              topic: "Signposting",
+              whatYouWillMaster: "Transition smoothly between sections.",
+              commonMistake: "Jumping straight into details without framing.",
+            },
+          ],
+          topics: ["Signposting"],
+          prerequisiteMilestoneIds: [],
+        },
+        {
+          id: "m2",
+          title: "Live Q&A",
+          description: "Handle follow-up questions",
+          targetDate: "2027-06-01",
+          topics: ["Clarification"],
+          prerequisiteMilestoneIds: ["m1"],
+        },
+      ],
+      challenges: [
+        {
+          id: "c1",
+          milestoneId: "m1",
+          title: "Baseline intro",
+          date: "2026-12-13",
+          durationMinutes: 30,
+          instructions: "Record your baseline overview",
+          completionCriterion: "2-minute audio uploaded",
+          whyItMatters: "Establishes your starting pace and clarity.",
+          conceptBriefing: {
+            summary: "Use Problem -> Approach -> Result framing.",
+            mentalModel: "Three-beat elevator arc.",
+            keyTakeaways: ["Lead with the user problem"],
+          },
+          commonPitfalls: [
+            {
+              pitfall: "Reading slides word for word",
+              howToAvoid: "Use a 3-bullet cue card only",
+            },
+          ],
+          steps: [
+            {
+              title: "Outline 3 bullets",
+              minutes: 10,
+              instructions: "Write 3 short bullets",
+              starterPromptOrCode: "1) Problem: ...\n2) Approach: ...",
+              checkpoint: "Each bullet is under 10 words",
+            },
+            {
+              title: "Record take",
+              minutes: 20,
+              instructions: "Speak from the cue card",
+              checkpoint: "Audio lasts 2 minutes",
+            },
+          ],
+          deliverable: {
+            artifact: "2-minute voice memo",
+            constraints: ["No script reading", "Include 1 concrete metric"],
+          },
+          hint: "Pause 1 second between bullets.",
+          workedExample: {
+            title: "Sample API migration pitch",
+            scenario: "Explaining a 2-week database migration",
+            annotatedExample: "Problem: queries timed out... -> Approach: ...",
+            explanation: "Notice the 12-word opening hook.",
+          },
+          selfCheckRubric: [
+            {
+              criterion: "Structure",
+              doneWell: "All 3 beats are clearly signposted.",
+              doneShallow: "Rambles without clear transitions.",
+            },
+          ],
+          resources: [
+            {
+              title: "Technical Speaking Guide",
+              url: "https://example.com/guide",
+              searchQuery: "technical presentation structure 3 beats",
+              focusSection: "Section 2: Signposting",
+              whyReadThis: "Shows concise transition phrases.",
+            },
+          ],
+          isReferenceChallenge: true,
+        },
+      ],
+    };
+
+    const parsed = validateRoadmapContent(
+      v2,
+      [{ date: "2026-12-13", minutes: 45 }],
+      "2027-06-01",
+    );
+    expect(parsed).toEqual(v2);
+  });
+
+  it("rejects unknown or self-referencing prerequisiteMilestoneIds", async () => {
+    const { validateRoadmapContent } = await import("./roadmap.schemas");
+    const capacity = [{ date: "2026-12-13", minutes: 0 }];
+    expect(() =>
+      validateRoadmapContent(
+        {
+          milestones: [
+            {
+              id: "m1",
+              title: "Start",
+              description: "Practice",
+              targetDate: "2027-06-01",
+              topics: [],
+              prerequisiteMilestoneIds: ["m1"],
+            },
+          ],
+          challenges: [],
+        },
+        capacity,
+        "2027-06-01",
+      ),
+    ).toThrow();
+    expect(() =>
+      validateRoadmapContent(
+        {
+          milestones: [
+            {
+              id: "m1",
+              title: "Start",
+              description: "Practice",
+              targetDate: "2027-06-01",
+              topics: [],
+              prerequisiteMilestoneIds: ["missing"],
+            },
+          ],
+          challenges: [],
+        },
+        capacity,
+        "2027-06-01",
+      ),
+    ).toThrow();
+  });
+});

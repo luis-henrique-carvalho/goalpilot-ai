@@ -12,7 +12,11 @@ import {
   type RoadmapContent,
   type RoadmapProposalDTO,
 } from "@/features/roadmap/roadmap.schemas";
-import { RoadmapError } from "./roadmap.server";
+import {
+  hydrateProposalDTOs,
+  replaceProposalContent,
+  RoadmapError,
+} from "./roadmap-persistence.server";
 
 type Database = typeof defaultDb;
 type Owner = { userId: string; goalId: string; db?: Database };
@@ -47,17 +51,10 @@ export async function getRoadmapProposalsForUser(
       desc(learningRoadmapProposal.createdAt),
       desc(learningRoadmapProposal.id),
     );
-  return rows.map(({ proposal }) => ({
-    id: proposal.id,
-    goalId: proposal.goalId,
-    status: proposal.status as RoadmapProposalDTO["status"],
-    isActive: false,
-    weekStart: proposal.weekStart,
-    timezone: proposal.timezone,
-    ...(proposal.contentJson
-      ? roadmapContentSchema.parse(JSON.parse(proposal.contentJson))
-      : { milestones: [], challenges: [] }),
-  }));
+  return hydrateProposalDTOs(
+    database,
+    rows.map(({ proposal }) => proposal),
+  );
 }
 
 export async function saveRoadmapProposalForUser(
@@ -65,41 +62,52 @@ export async function saveRoadmapProposalForUser(
 ): Promise<void> {
   const database = params.db ?? defaultDb;
   const content = roadmapContentSchema.parse(params.content);
-  const [updated] = await database
-    .update(learningRoadmapProposal)
-    .set({ contentJson: JSON.stringify(content) })
-    .where(
-      and(
-        eq(learningRoadmapProposal.id, params.proposalId),
-        eq(learningRoadmapProposal.userId, params.userId),
-        eq(learningRoadmapProposal.goalId, params.goalId),
-        eq(learningRoadmapProposal.status, "completed"),
-      ),
-    )
-    .returning({ id: learningRoadmapProposal.id });
-  if (updated) return;
-  const [owned] = await database
-    .select({ id: learningRoadmapProposal.id })
-    .from(learningRoadmapProposal)
-    .innerJoin(
-      learningGoal,
-      and(
-        eq(learningGoal.id, learningRoadmapProposal.goalId),
-        eq(learningGoal.userId, params.userId),
-      ),
-    )
-    .where(
-      and(
-        eq(learningRoadmapProposal.id, params.proposalId),
-        eq(learningRoadmapProposal.userId, params.userId),
-        eq(learningRoadmapProposal.goalId, params.goalId),
-      ),
-    )
-    .limit(1);
-  throw new RoadmapError(
-    owned ? "NOT_READY" : "NOT_FOUND",
-    owned ? "Only drafts can be edited" : "Proposal not found",
-  );
+  await database.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(learningRoadmapProposal)
+      .set({
+        pedagogicalSummary: content.pedagogicalSummary ?? null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(learningRoadmapProposal.id, params.proposalId),
+          eq(learningRoadmapProposal.userId, params.userId),
+          eq(learningRoadmapProposal.goalId, params.goalId),
+          eq(learningRoadmapProposal.status, "completed"),
+        ),
+      )
+      .returning({ id: learningRoadmapProposal.id });
+    if (!updated) {
+      const [owned] = await tx
+        .select({ id: learningRoadmapProposal.id })
+        .from(learningRoadmapProposal)
+        .innerJoin(
+          learningGoal,
+          and(
+            eq(learningGoal.id, learningRoadmapProposal.goalId),
+            eq(learningGoal.userId, params.userId),
+          ),
+        )
+        .where(
+          and(
+            eq(learningRoadmapProposal.id, params.proposalId),
+            eq(learningRoadmapProposal.userId, params.userId),
+            eq(learningRoadmapProposal.goalId, params.goalId),
+          ),
+        )
+        .limit(1);
+      throw new RoadmapError(
+        owned ? "NOT_READY" : "NOT_FOUND",
+        owned ? "Only drafts can be edited" : "Proposal not found",
+      );
+    }
+    await replaceProposalContent(tx, {
+      proposalId: params.proposalId,
+      content,
+      regenerateIds: false,
+    });
+  });
 }
 
 export async function getMasteredTopicsForUser(

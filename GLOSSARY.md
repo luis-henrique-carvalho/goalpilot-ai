@@ -9,16 +9,28 @@ The outcome a **User** aims to achieve by an agreed date through learning, such 
 _Avoid_: Task, Topic
 
 **Diagnostic** (diagnóstico):
-The initial guided conversation with the **Coach** that turns a vague intention into a confirmed **Learning Goal** with a target date, **Study Schedule** availability, success criterion, optional **Baseline**, and first **Challenge**.
+The initial guided conversation with the **Coach** that turns a vague intention into a confirmed **Learning Goal** with a target date, **Study Schedule** availability, success criterion, optional **Baseline**, **Diagnostic Brief**, and first **Challenge**.
 _Avoid_: Onboarding quiz, Course intake
+
+**Diagnostic Brief** (briefing do diagnóstico):
+The structured learner context captured during the **Diagnostic** (such as tools or stack, blockers, study preferences, and practical constraints) that informs **Learning Roadmap** generation and **Coach** adjustments.
+_Avoid_: Raw transcript, Prompt notes
 
 **Baseline** (linha de base):
 The starting measurement or initial reference point for a **Learning Goal**'s success criterion, which may remain pending until the **User** completes an initial **Challenge**.
 _Avoid_: Final target, Practice count
 
 **Learning Roadmap** (roteiro de aprendizagem):
-The sequence of milestones leading to a **Learning Goal**, with detailed **Challenges** for the current week.
+The sequence of **Milestones** leading to a **Learning Goal**, with detailed **Challenges** for the current week.
 _Avoid_: Plan (reserved for billing)
+
+**Milestone** (marco):
+A sequenced capability phase of a **Learning Roadmap** toward a **Learning Goal**, defined by a target date, competency objective, and **Exit Proof**.
+_Avoid_: Step, Week module, Course chapter
+
+**Exit Proof** (prova de saída):
+The concrete evidence and objective criteria showing a **User** has achieved a **Milestone**'s competency objective.
+_Avoid_: Quiz score, Completion checkbox
 
 **Coach** (coach):
 The guide that proposes **Challenges**, reviews practice results and suggests adjustments to a **Learning Roadmap**.

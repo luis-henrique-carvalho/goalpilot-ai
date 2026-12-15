@@ -9,11 +9,12 @@ import {
   studySchedule,
 } from "@/db/schema";
 import { getLocalIsoDate } from "@/features/goals/goals.schemas";
+import { getWeekStart } from "@/features/roadmap/roadmap.schemas";
 import {
-  getWeekStart,
-  roadmapContentSchema,
-} from "@/features/roadmap/roadmap.schemas";
-import { RoadmapError } from "./roadmap.server";
+  hydrateProposalDTO,
+  replaceProposalContent,
+  RoadmapError,
+} from "./roadmap-persistence.server";
 
 /** Make an independently editable proposal without changing the active roadmap. */
 export async function copyActiveRoadmapForUser(params: {
@@ -59,14 +60,11 @@ export async function copyActiveRoadmapForUser(params: {
       .limit(1);
     if (!active)
       throw new RoadmapError("NOT_FOUND", "Active roadmap not found");
-    let content;
-    try {
-      content = roadmapContentSchema.parse(
-        JSON.parse(active.contentJson ?? "null"),
-      );
-    } catch {
+
+    const content = await hydrateProposalDTO(tx, active);
+    if (content.milestones.length === 0)
       throw new RoadmapError("INVALID_ROADMAP", "Invalid active roadmap");
-    }
+
     const weekStart = getWeekStart(
       getLocalIsoDate(schedule.timezone, params.now),
     );
@@ -76,11 +74,23 @@ export async function copyActiveRoadmapForUser(params: {
       id: proposalId,
       userId: params.userId,
       goalId: params.goalId,
+      parentProposalId: active.id,
       status: "completed",
       locale: active.locale,
       weekStart,
       timezone: schedule.timezone,
-      contentJson: JSON.stringify({ ...content, challenges }),
+      pedagogicalSummary: active.pedagogicalSummary,
+    });
+    await replaceProposalContent(tx, {
+      proposalId,
+      content: {
+        ...(content.pedagogicalSummary !== undefined
+          ? { pedagogicalSummary: content.pedagogicalSummary }
+          : {}),
+        milestones: content.milestones,
+        challenges,
+      },
+      regenerateIds: true,
     });
     return {
       proposalId,

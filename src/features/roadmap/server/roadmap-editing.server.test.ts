@@ -88,15 +88,29 @@ describe("roadmap drafts and mastered topics (postgres-test)", () => {
       content,
       db: ctx.db,
     });
+    const proposalsAfterFirst = await getRoadmapProposalsForUser(owner);
+    const hydratedFirst = proposalsAfterFirst.find((item) => item.id === first);
+    expect(hydratedFirst).toBeDefined();
+    const stableMilestoneId = hydratedFirst!.milestones[0]!.id;
     const edited = {
-      ...content,
-      milestones: [{ ...content.milestones[0], title: "My edited milestone" }],
+      pedagogicalSummary: "Edited summary",
+      milestones: [
+        {
+          ...hydratedFirst!.milestones[0]!,
+          title: "My edited milestone",
+        },
+      ],
+      challenges: hydratedFirst!.challenges,
     };
     await saveRoadmapProposalForUser({
       ...owner,
       proposalId: first,
       content: edited,
     });
+    const proposalsAfterEdit = await getRoadmapProposalsForUser(owner);
+    expect(
+      proposalsAfterEdit.find((item) => item.id === first)?.milestones[0]?.id,
+    ).toBe(stableMilestoneId);
     const second = await createRoadmapProposalForUser({
       ...owner,
       locale: "en",
@@ -105,8 +119,12 @@ describe("roadmap drafts and mastered topics (postgres-test)", () => {
       expect.arrayContaining([
         expect.objectContaining({
           id: first,
+          pedagogicalSummary: "Edited summary",
           milestones: [
-            expect.objectContaining({ title: "My edited milestone" }),
+            expect.objectContaining({
+              id: stableMilestoneId,
+              title: "My edited milestone",
+            }),
           ],
         }),
         expect.objectContaining({ id: second, status: "pending" }),

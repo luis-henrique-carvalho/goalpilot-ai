@@ -130,8 +130,10 @@ async function saveGeneratedRoadmap(params: {
   today: string;
   timezone: string;
   content: RoadmapContent;
+  generationMetadata: Record<string, unknown>;
 }) {
-  const { userId, proposalId, today, timezone, content } = params;
+  const { userId, proposalId, today, timezone, content, generationMetadata } =
+    params;
   const latestContext = await loadRoadmapGenerationContext({
     userId,
     proposalId,
@@ -156,6 +158,7 @@ async function saveGeneratedRoadmap(params: {
     weekStart: getWeekStart(today),
     timezone,
     content,
+    generationMetadata,
   });
 }
 
@@ -244,6 +247,11 @@ export const generateRoadmapJob = inngest.createFunction(
           today,
           timezone: context.schedule.timezone,
           content,
+          generationMetadata: {
+            provider: result.provider,
+            model: result.model,
+            usage: result.usage,
+          },
         }),
       );
       await step.run("record-success", async () => {

@@ -16,21 +16,13 @@ import {
   type RoadmapContent,
   type RoadmapProposalDTO,
 } from "@/features/roadmap/roadmap.schemas";
+import {
+  hydrateProposalDTO,
+  replaceProposalContent,
+  RoadmapError,
+} from "./roadmap-persistence.server";
 
-export class RoadmapError extends Error {
-  constructor(
-    public readonly code:
-      | "NOT_FOUND"
-      | "IN_PROGRESS"
-      | "NOT_READY"
-      | "STALE_WEEK"
-      | "INVALID_ROADMAP"
-      | "CAPACITY_EXCEEDED",
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export { RoadmapError };
 
 type Database = typeof defaultDb;
 type Deps = { db?: Database };
@@ -107,22 +99,7 @@ export async function getLatestRoadmapForUser(
     )
     .limit(1);
   if (!row) return null;
-  const proposal = row.proposal;
-  const content = proposal.contentJson
-    ? roadmapContentSchema.parse(JSON.parse(proposal.contentJson))
-    : { milestones: [], challenges: [] };
-  return {
-    id: proposal.id,
-    goalId: proposal.goalId,
-    status:
-      proposal.status === "active" || proposal.status === "archived"
-        ? "completed"
-        : (proposal.status as RoadmapProposalDTO["status"]),
-    isActive: proposal.status === "active",
-    weekStart: proposal.weekStart,
-    timezone: proposal.timezone,
-    ...content,
-  };
+  return hydrateProposalDTO(database, row.proposal);
 }
 
 export async function loadRoadmapGenerationContext(
@@ -177,24 +154,38 @@ export async function completeRoadmapProposal(
     weekStart: string;
     timezone: string;
     content: RoadmapContent;
+    generationMetadata?: Record<string, unknown>;
   } & Deps,
 ): Promise<void> {
   const database = params.db ?? defaultDb;
-  await database
-    .update(learningRoadmapProposal)
-    .set({
-      status: "completed",
-      weekStart: params.weekStart,
-      timezone: params.timezone,
-      contentJson: JSON.stringify(params.content),
-    })
-    .where(
-      and(
-        eq(learningRoadmapProposal.id, params.proposalId),
-        eq(learningRoadmapProposal.userId, params.userId),
-        eq(learningRoadmapProposal.status, "pending"),
-      ),
-    );
+  const parsed = roadmapContentSchema.parse(params.content);
+  await database.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(learningRoadmapProposal)
+      .set({
+        status: "completed",
+        weekStart: params.weekStart,
+        timezone: params.timezone,
+        pedagogicalSummary: parsed.pedagogicalSummary ?? null,
+        generationMetadataJson: params.generationMetadata
+          ? JSON.stringify(params.generationMetadata)
+          : null,
+      })
+      .where(
+        and(
+          eq(learningRoadmapProposal.id, params.proposalId),
+          eq(learningRoadmapProposal.userId, params.userId),
+          eq(learningRoadmapProposal.status, "pending"),
+        ),
+      )
+      .returning({ id: learningRoadmapProposal.id });
+    if (!updated) return;
+    await replaceProposalContent(tx, {
+      proposalId: params.proposalId,
+      content: parsed,
+      regenerateIds: true,
+    });
+  });
 }
 
 export async function failRoadmapProposal(

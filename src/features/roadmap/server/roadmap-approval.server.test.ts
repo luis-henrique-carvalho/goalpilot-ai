@@ -5,6 +5,8 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import {
   learningGoal,
+  learningRoadmapChallenge,
+  learningRoadmapMilestone,
   learningRoadmapProposal,
   studySchedule,
   user,
@@ -15,6 +17,7 @@ import {
   getActiveRoadmapForUser,
   getOtherGoalChallengesForUser,
 } from "./roadmap-approval.server";
+import { replaceProposalContent } from "./roadmap-persistence.server";
 
 const monday = new Date("2026-12-14T12:00:00Z");
 const weekStart = "2026-12-14";
@@ -90,7 +93,11 @@ describe("roadmap approval (postgres-test)", () => {
       locale: "en",
       weekStart,
       timezone: "UTC",
-      contentJson: JSON.stringify(content(minutes)),
+    });
+    await replaceProposalContent(ctx.db, {
+      proposalId,
+      content: content(minutes),
+      regenerateIds: true,
     });
     return { userId, goalId, proposalId, now: monday, db: ctx.db };
   }
@@ -202,12 +209,15 @@ describe("roadmap approval (postgres-test)", () => {
     const first = await proposal(owner, 45);
     await approveRoadmapForUser(first);
     const draft = await proposal(owner, 30, first.goalId);
-    const invalid = content(30);
-    invalid.challenges[0].milestoneId = "missing";
+    const [foreignMilestone] = await ctx.db
+      .select({ id: learningRoadmapMilestone.id })
+      .from(learningRoadmapMilestone)
+      .where(eq(learningRoadmapMilestone.proposalId, first.proposalId))
+      .limit(1);
     await ctx.db
-      .update(learningRoadmapProposal)
-      .set({ contentJson: JSON.stringify(invalid) })
-      .where(eq(learningRoadmapProposal.id, draft.proposalId));
+      .update(learningRoadmapChallenge)
+      .set({ milestoneId: foreignMilestone.id })
+      .where(eq(learningRoadmapChallenge.proposalId, draft.proposalId));
     await expect(approveRoadmapForUser(draft)).rejects.toMatchObject({
       code: "INVALID_ROADMAP",
     });

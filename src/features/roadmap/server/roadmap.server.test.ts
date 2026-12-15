@@ -81,26 +81,85 @@ describe("roadmap generation and retrieval (postgres-test)", () => {
       weekStart: "2026-12-07",
       timezone: "UTC",
       db: ctx.db,
+      generationMetadata: { provider: "openai", model: "gpt-4o" },
       content: {
+        pedagogicalSummary: "Focus on spoken clarity first.",
         milestones: [
           {
             id: "m1",
             title: "Speak clearly",
             description: "Present a project",
+            whyThisPhaseNow: "Establishes baseline fluency.",
             targetDate: "2027-06-01",
-            topics: [],
+            durationWeeks: 3,
+            estimatedHours: 10,
+            competencyGoal: "Present in 3 minutes",
+            exitProof: "Recorded demo",
+            exitCriteria: ["No long pauses"],
+            subSkills: [
+              {
+                topic: "Pacing",
+                whatYouWillMaster: "Steady cadence",
+                commonMistake: "Rushing openings",
+              },
+            ],
+            topics: ["Pacing"],
+          },
+          {
+            id: "m2",
+            title: "Handle Q&A",
+            description: "Answer follow-up questions",
+            targetDate: "2027-09-01",
+            topics: ["Clarification"],
+            prerequisiteMilestoneIds: ["m1"],
           },
         ],
-        challenges: [],
+        challenges: [
+          {
+            id: "c1",
+            milestoneId: "m1",
+            title: "Record baseline",
+            date: "2026-12-13",
+            durationMinutes: 20,
+            instructions: "Record 2 minutes",
+            completionCriterion: "Uploaded take",
+            isReferenceChallenge: true,
+          },
+        ],
       },
     });
-    expect(
-      await getLatestRoadmapForUser({ ...owner, db: ctx.db }),
-    ).toMatchObject({
+    const hydrated = await getLatestRoadmapForUser({ ...owner, db: ctx.db });
+    expect(hydrated).toMatchObject({
       id,
       status: "completed",
-      milestones: [{ title: "Speak clearly" }],
+      pedagogicalSummary: "Focus on spoken clarity first.",
+      milestones: [
+        {
+          title: "Speak clearly",
+          whyThisPhaseNow: "Establishes baseline fluency.",
+          durationWeeks: 3,
+          estimatedHours: 10,
+        },
+        {
+          title: "Handle Q&A",
+        },
+      ],
+      challenges: [
+        {
+          title: "Record baseline",
+          isReferenceChallenge: true,
+        },
+      ],
     });
+    expect(hydrated?.milestones[0]?.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+    expect(hydrated?.milestones[1]?.prerequisiteMilestoneIds).toEqual([
+      hydrated?.milestones[0]?.id,
+    ]);
+    expect(hydrated?.challenges[0]?.milestoneId).toBe(
+      hydrated?.milestones[0]?.id,
+    );
   });
   it("prevents duplicate pending generations and allows retry after a failure", async () => {
     const owner = await seed();

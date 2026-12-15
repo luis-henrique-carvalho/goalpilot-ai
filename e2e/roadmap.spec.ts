@@ -6,6 +6,8 @@ import { createEmailVerificationToken } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import {
   learningGoal,
+  learningRoadmapChallenge,
+  learningRoadmapMilestone,
   learningRoadmapProposal,
   studySchedule,
   subscription,
@@ -142,6 +144,42 @@ function roadmap(
   };
 }
 
+type E2eDb = ReturnType<typeof createE2eDb>["db"];
+type E2eTx = Parameters<Parameters<E2eDb["transaction"]>[0]>[0];
+
+async function seedProposalContent(
+  db: E2eDb | E2eTx,
+  proposalId: string,
+  data: ReturnType<typeof roadmap>,
+) {
+  await db.insert(learningRoadmapMilestone).values(
+    data.milestones.map((m, orderIndex) => ({
+      id: m.id,
+      proposalId,
+      orderIndex,
+      title: m.title,
+      description: m.description,
+      targetDate: m.targetDate,
+      topicsJson: JSON.stringify(m.topics),
+    })),
+  );
+  if (data.challenges.length > 0) {
+    await db.insert(learningRoadmapChallenge).values(
+      data.challenges.map((c, orderIndex) => ({
+        id: c.id,
+        proposalId,
+        milestoneId: c.milestoneId,
+        orderIndex,
+        title: c.title,
+        date: c.date,
+        durationMinutes: c.durationMinutes,
+        instructions: c.instructions,
+        completionCriterion: c.completionCriterion,
+      })),
+    );
+  }
+}
+
 async function seedJourney(userId: string, locale: Locale) {
   const ctx = createE2eDb();
   const goalId = randomUUID();
@@ -191,31 +229,27 @@ async function seedJourney(userId: string, locale: Locale) {
       },
     ]);
     const oldDate = new Date(Date.now() - 10_000);
+    const activeProposalId = randomUUID();
+    const otherActiveProposalId = randomUUID();
     await ctx.db.insert(learningRoadmapProposal).values([
       {
-        id: randomUUID(),
+        id: activeProposalId,
         userId,
         goalId,
         locale,
         weekStart: start,
         timezone: "UTC",
         status: "active",
-        contentJson: JSON.stringify(
-          roadmap("Original milestone", 5, today, deadline),
-        ),
         createdAt: oldDate,
       },
       {
-        id: randomUUID(),
+        id: otherActiveProposalId,
         userId,
         goalId: otherGoalId,
         locale,
         weekStart: start,
         timezone: "UTC",
         status: "active",
-        contentJson: JSON.stringify(
-          roadmap("Other goal milestone", 45, today, deadline),
-        ),
         createdAt: oldDate,
       },
       {
@@ -229,6 +263,16 @@ async function seedJourney(userId: string, locale: Locale) {
         createdAt: new Date(),
       },
     ]);
+    await seedProposalContent(
+      ctx.db,
+      activeProposalId,
+      roadmap("Original milestone", 5, today, deadline),
+    );
+    await seedProposalContent(
+      ctx.db,
+      otherActiveProposalId,
+      roadmap("Other goal milestone", 45, today, deadline),
+    );
     return { goalId, proposalId, today, deadline };
   } finally {
     await ctx.cleanup();
@@ -289,15 +333,17 @@ for (const locale of ["en", "pt-BR"] as const) {
     // The job and its AI provider are tested separately; complete the pending job at its persisted output boundary.
     const ctx = createE2eDb();
     try {
-      await ctx.db
-        .update(learningRoadmapProposal)
-        .set({
-          status: "completed",
-          contentJson: JSON.stringify(
-            roadmap("New milestone", 30, today, deadline),
-          ),
-        })
-        .where(eq(learningRoadmapProposal.id, proposalId));
+      await ctx.db.transaction(async (tx) => {
+        await tx
+          .update(learningRoadmapProposal)
+          .set({ status: "completed" })
+          .where(eq(learningRoadmapProposal.id, proposalId));
+        await seedProposalContent(
+          tx,
+          proposalId,
+          roadmap("New milestone", 30, today, deadline),
+        );
+      });
     } finally {
       await ctx.cleanup();
     }
