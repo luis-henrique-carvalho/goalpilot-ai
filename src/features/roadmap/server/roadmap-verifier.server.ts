@@ -153,21 +153,26 @@ export async function defaultCheckUrlReachable(
   try {
     let response = await probe("HEAD");
     if (response.status === 405) {
+      await response.body?.cancel().catch(() => undefined);
       response = await probe("GET");
     }
 
-    if (response.status >= 200 && response.status < 300) {
-      return true;
-    }
+    try {
+      if (response.status >= 200 && response.status < 300) {
+        return true;
+      }
 
-    if (response.status >= 300 && response.status < 400) {
-      const location = response.headers.get("location");
-      if (!location) return false;
-      const resolved = new URL(location, rawUrl).href;
-      return isSafePublicHttpsUrl(resolved);
-    }
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get("location");
+        if (!location) return false;
+        const resolved = new URL(location, rawUrl).href;
+        return isSafePublicHttpsUrl(resolved);
+      }
 
-    return false;
+      return false;
+    } finally {
+      await response.body?.cancel().catch(() => undefined);
+    }
   } catch {
     return false;
   }

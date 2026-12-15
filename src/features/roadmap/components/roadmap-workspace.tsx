@@ -105,7 +105,7 @@ export function RoadmapWorkspace({
             drafts={c.drafts}
             editing={c.editing}
             isPro={isPro}
-            isSubmitting={c.actions.isSubmitting}
+            isSubmitting={c.actions.isSubmitting || c.coach.isSubmitting}
             showActive={c.showActive || c.waitingForCopy}
             view={c.view}
             budget={c.budget}
@@ -157,7 +157,7 @@ export function RoadmapWorkspace({
           !c.activeCoachPreview &&
           c.hasUnsavedCoachDraft ? (
             <RoadmapUnsavedCoachBanner
-              isSubmitting={c.actions.isSubmitting}
+              isSubmitting={c.actions.isSubmitting || c.coach.isSubmitting}
               onDiscard={c.discardUnsavedCoachDraft}
               onSave={() => c.savePanel()}
             />
@@ -179,7 +179,7 @@ export function RoadmapWorkspace({
             hasDisplayedProposal={Boolean(c.displayedProposal)}
             isViewingActive={c.isViewingActive}
             showGenerateAnother={c.showGenerateAnother}
-            isSubmitting={c.actions.isSubmitting}
+            isSubmitting={c.actions.isSubmitting || c.coach.isSubmitting}
             onEditProposal={c.handleEditProposal}
             onGenerateAnother={() => c.guardDraft(c.handleGenerate)}
           />
