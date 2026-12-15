@@ -46,6 +46,7 @@ import {
   verifyMilestonesTopology,
   type CuratedResource,
   type CuratedSourceCandidate,
+  type NormalizedChallengeDesign,
 } from "@/features/roadmap/server/roadmap-verifier.server";
 import {
   resolveStageAiTarget,
@@ -862,6 +863,7 @@ async function runStage3VerifyAndCritique(params: {
   usageTotals: UsageTotals;
 }): Promise<{
   content: RoadmapContent;
+  normalizedChallenges: NormalizedChallengeDesign[];
   criticPassed: boolean;
   repairAttempted: boolean;
 }> {
@@ -925,6 +927,7 @@ async function runStage3VerifyAndCritique(params: {
       params.architect,
       verification.normalizedChallenges,
     ),
+    normalizedChallenges: verification.normalizedChallenges,
     criticPassed: criticOutput.passes,
     repairAttempted,
   };
@@ -1263,7 +1266,78 @@ async function executeAllRoadmapStages(params: {
     runStructuredAi,
     usageTotals,
   });
-  return { curation, stage3 };
+  return { architect, curation, stage3 };
+}
+
+export interface RoadmapPipelineEvalResult {
+  architect: MilestoneArchitectOutput;
+  challenges: NormalizedChallengeDesign[];
+  verifiedUrls: string[];
+  content: RoadmapContent;
+  criticPassed: boolean;
+  repairAttempted: boolean;
+  webSearchFallback: boolean;
+  usage: {
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+  };
+}
+
+function createDirectPipelineStep(): RoadmapStep {
+  return {
+    run: async (_id: string, fn: () => unknown) => fn(),
+    ai: {
+      wrap: async (
+        _id: string,
+        fn: (...args: unknown[]) => Promise<unknown>,
+        ...args: unknown[]
+      ) => fn(...args),
+    },
+  } as unknown as RoadmapStep;
+}
+
+/**
+ * Runs the 3-stage Roadmap AI pipeline (Architect -> Curator + Week Designer -> Verifier + Critic)
+ * directly for an in-memory `RoadmapContext`, without database persistence.
+ */
+export async function executeRoadmapPipelineForContext(params: {
+  context: RoadmapContext;
+  today: string;
+  deps?: RoadmapJobDeps;
+}): Promise<RoadmapPipelineEvalResult> {
+  const deps = params.deps ?? {};
+  const resolveTarget = deps.resolveStageTarget ?? resolveStageAiTarget;
+  const plannerTarget = resolveTarget("roadmap_planner");
+  const designerTarget = resolveTarget("roadmap_designer");
+  const criticTarget = resolveTarget("roadmap_critic");
+  const usageTotals: UsageTotals = {
+    inputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+  };
+
+  const { architect, curation, stage3 } = await executeAllRoadmapStages({
+    step: createDirectPipelineStep(),
+    today: params.today,
+    context: params.context,
+    deps,
+    plannerTarget,
+    designerTarget,
+    criticTarget,
+    usageTotals,
+  });
+
+  return {
+    architect,
+    challenges: stage3.normalizedChallenges,
+    verifiedUrls: curation.verifiedUrls,
+    content: stage3.content,
+    criticPassed: stage3.criticPassed,
+    repairAttempted: stage3.repairAttempted,
+    webSearchFallback: curation.webSearchFallback,
+    usage: { ...usageTotals },
+  };
 }
 
 async function runRoadmapStagesAndPersist(params: {
