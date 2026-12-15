@@ -649,4 +649,158 @@ describe("goals.server (postgres-test)", () => {
       }),
     ).rejects.toMatchObject({ code: "ZERO_WEEKLY_MINUTES" });
   });
+
+  it("persists and deserializes diagnosticContextJson, keeps telemetry free of brief text, and handles null/malformed rows", async () => {
+    const userId = await seedUser("BriefPersistence");
+
+    const created = await createLearningGoalForUser({
+      userId,
+      db: ctx.db,
+      today: "2099-06-01",
+      input: {
+        outcome: "Ship a full-stack Drizzle app",
+        targetDate: "2099-09-01",
+        successCriterion: "All Postgres tests pass",
+        firstChallenge: "Write schema migration",
+        studySchedule: {
+          timezone: "UTC",
+          mondayMinutes: 60,
+          tuesdayMinutes: 0,
+          wednesdayMinutes: 60,
+          thursdayMinutes: 0,
+          fridayMinutes: 0,
+          saturdayMinutes: 0,
+          sundayMinutes: 0,
+        },
+        diagnosticContext: {
+          toolsOrStack: ["  Drizzle  ", "PostgreSQL", "Drizzle"],
+          blockers: ["SECRET_BRIEF_BLOCKER"],
+          studyPreferences: ["TDD loops"],
+          constraints: ["Weeknights only"],
+          notes: "  SECRET_BRIEF_NOTE  ",
+        },
+      },
+    });
+
+    expect(created.diagnosticContext).toEqual({
+      toolsOrStack: ["Drizzle", "PostgreSQL"],
+      blockers: ["SECRET_BRIEF_BLOCKER"],
+      studyPreferences: ["TDD loops"],
+      constraints: ["Weeknights only"],
+      notes: "SECRET_BRIEF_NOTE",
+    });
+
+    const listed = await listLearningGoalsForUser(userId, { db: ctx.db });
+    expect(listed[0]?.diagnosticContext).toEqual(created.diagnosticContext);
+
+    const events = await ctx.db
+      .select()
+      .from(learningAnalyticsEvent)
+      .where(eq(learningAnalyticsEvent.userId, userId));
+    expect(events).toHaveLength(1);
+    expect(events[0]?.metadataJson ?? "").not.toContain("SECRET_BRIEF_BLOCKER");
+    expect(events[0]?.metadataJson ?? "").not.toContain("SECRET_BRIEF_NOTE");
+    expect(events[0]?.metadataJson ?? "").not.toContain("Drizzle");
+
+    // Updating without diagnosticContext preserves existing diagnosticContextJson
+    const partialUpdate = await updateLearningGoalForUser({
+      userId,
+      db: ctx.db,
+      today: "2099-06-01",
+      input: {
+        goalId: created.id,
+        targetDate: "2099-10-01",
+        studySchedule: {
+          timezone: "UTC",
+          mondayMinutes: 90,
+          tuesdayMinutes: 0,
+          wednesdayMinutes: 60,
+          thursdayMinutes: 0,
+          fridayMinutes: 0,
+          saturdayMinutes: 0,
+          sundayMinutes: 0,
+        },
+      },
+    });
+    expect(partialUpdate.goal.diagnosticContext).toEqual(
+      created.diagnosticContext,
+    );
+
+    // Updating with a new diagnosticContext updates persisted JSON
+    const updatedBrief = await updateLearningGoalForUser({
+      userId,
+      db: ctx.db,
+      today: "2099-06-01",
+      input: {
+        goalId: created.id,
+        targetDate: "2099-10-15",
+        studySchedule: {
+          timezone: "UTC",
+          mondayMinutes: 90,
+          tuesdayMinutes: 0,
+          wednesdayMinutes: 60,
+          thursdayMinutes: 0,
+          fridayMinutes: 0,
+          saturdayMinutes: 0,
+          sundayMinutes: 0,
+        },
+        diagnosticContext: {
+          toolsOrStack: ["Vitest"],
+          blockers: [],
+          studyPreferences: ["Integration tests"],
+          constraints: [],
+          notes: null,
+        },
+      },
+    });
+    expect(updatedBrief.goal.diagnosticContext).toEqual({
+      toolsOrStack: ["Vitest"],
+      blockers: [],
+      studyPreferences: ["Integration tests"],
+      constraints: [],
+      notes: null,
+    });
+
+    // Updating with diagnosticContext: null clears persisted JSON
+    const clearedBrief = await updateLearningGoalForUser({
+      userId,
+      db: ctx.db,
+      today: "2099-06-01",
+      input: {
+        goalId: created.id,
+        targetDate: "2099-10-15",
+        studySchedule: {
+          timezone: "UTC",
+          mondayMinutes: 90,
+          tuesdayMinutes: 0,
+          wednesdayMinutes: 60,
+          thursdayMinutes: 0,
+          fridayMinutes: 0,
+          saturdayMinutes: 0,
+          sundayMinutes: 0,
+        },
+        diagnosticContext: null,
+      },
+    });
+    expect(clearedBrief.goal.diagnosticContext).toBeNull();
+
+    // Corrupt / malformed diagnosticContextJson returns null safely on read
+    await ctx.db
+      .update(learningGoal)
+      .set({ diagnosticContextJson: "{invalid-json" })
+      .where(eq(learningGoal.id, created.id));
+    const afterCorruptJson = await listLearningGoalsForUser(userId, {
+      db: ctx.db,
+    });
+    expect(afterCorruptJson[0]?.diagnosticContext).toBeNull();
+
+    await ctx.db
+      .update(learningGoal)
+      .set({ diagnosticContextJson: JSON.stringify({ toolsOrStack: 123 }) })
+      .where(eq(learningGoal.id, created.id));
+    const afterInvalidShape = await listLearningGoalsForUser(userId, {
+      db: ctx.db,
+    });
+    expect(afterInvalidShape[0]?.diagnosticContext).toBeNull();
+  });
 });

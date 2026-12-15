@@ -15,12 +15,15 @@ import {
   calculateWeeklyMinutes,
   createLearningGoalInputSchemaForToday,
   deleteLearningGoalInputSchema,
+  diagnosticBriefSchema,
   evaluateGoalFeasibility,
   getLocalIsoDate,
+  normalizeDiagnosticBrief,
   resolveGoalValidationErrorCode,
   updateLearningGoalInputSchemaForToday,
   type BaselineStatus,
   type CreateLearningGoalInput,
+  type DiagnosticBrief,
   type LearningAnalyticsEventType,
   type LearningGoalDTO,
   type ParsedLearningGoalInput,
@@ -93,6 +96,31 @@ function mapStudyScheduleToDTO(row: StudySchedule): StudyScheduleDTO {
   };
 }
 
+function parseDiagnosticContextJson(
+  raw: string | null,
+): DiagnosticBrief | null {
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsedJson: unknown = JSON.parse(raw);
+    const validated = diagnosticBriefSchema.safeParse(parsedJson);
+    if (!validated.success) {
+      return null;
+    }
+    return normalizeDiagnosticBrief(validated.data);
+  } catch {
+    return null;
+  }
+}
+
+function serializeDiagnosticContext(
+  brief: DiagnosticBrief | null,
+): string | null {
+  const normalized = normalizeDiagnosticBrief(brief);
+  return normalized ? JSON.stringify(normalized) : null;
+}
+
 function mapLearningGoalToDTO(row: LearningGoal): LearningGoalDTO {
   return {
     id: row.id,
@@ -105,6 +133,7 @@ function mapLearningGoalToDTO(row: LearningGoal): LearningGoalDTO {
     baselineValue: row.baselineValue,
     baselineStatus: normalizeBaselineStatus(row.baselineStatus),
     firstChallenge: row.firstChallenge,
+    diagnosticContext: parseDiagnosticContextJson(row.diagnosticContextJson),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -216,6 +245,9 @@ async function persistLearningGoalTransaction(
         baselineValue: data.baselineValue,
         baselineStatus: data.baselineStatus,
         firstChallenge: data.firstChallenge,
+        diagnosticContextJson: serializeDiagnosticContext(
+          data.diagnosticContext,
+        ),
       })
       .returning();
 
@@ -241,6 +273,13 @@ async function persistLearningGoalUpdateTransaction(
       .update(learningGoal)
       .set({
         targetDate: data.targetDate,
+        ...(data.diagnosticContext !== undefined
+          ? {
+              diagnosticContextJson: serializeDiagnosticContext(
+                data.diagnosticContext,
+              ),
+            }
+          : {}),
         updatedAt: new Date(),
       })
       .where(

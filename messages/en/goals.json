@@ -83,6 +83,44 @@
     "submitButton": "Save Learning Goal",
     "submittingButton": "Saving Learning Goal..."
   },
+  "brief": {
+    "title": "Diagnostic brief",
+    "optionalBadge": "Optional",
+    "itemsCount": "{count, plural, one {# detail} other {# details}}",
+    "description": "Optional context from your Diagnostic to tailor your Learning Roadmap.",
+    "listHint": "Separate multiple items with commas.",
+    "clearButton": "Clear brief",
+    "removeItemAriaLabel": "Remove {item}",
+    "categories": {
+      "toolsOrStack": "Stack",
+      "blockers": "Blockers",
+      "studyPreferences": "Preferences",
+      "constraints": "Constraints"
+    },
+    "fields": {
+      "toolsOrStack": {
+        "label": "Tools or stack",
+        "placeholder": "e.g., TypeScript, VS Code, Lightroom"
+      },
+      "blockers": {
+        "label": "Current blockers",
+        "placeholder": "e.g., Async state, lighting ratios"
+      },
+      "studyPreferences": {
+        "label": "Study preferences",
+        "placeholder": "e.g., Hands-on drills, short checklists"
+      },
+      "constraints": {
+        "label": "Practical constraints",
+        "placeholder": "e.g., Weeknights only, no audio on commute"
+      },
+      "notes": {
+        "label": "Additional notes",
+        "placeholder": "Any extra context that helps your Coach tailor challenges...",
+        "hint": "Up to 1,000 characters."
+      }
+    }
+  },
   "schedule": {
     "legend": "Shared Study Schedule",
     "description": "Set your available study minutes per day (Monday through Sunday). This schedule is shared across your Learning Goals.",

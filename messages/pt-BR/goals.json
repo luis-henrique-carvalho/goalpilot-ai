@@ -83,6 +83,44 @@
     "submitButton": "Salvar meta de aprendizagem",
     "submittingButton": "Salvando meta..."
   },
+  "brief": {
+    "title": "Briefing do Diagnóstico",
+    "optionalBadge": "Opcional",
+    "itemsCount": "{count, plural, one {# detalhe} other {# detalhes}}",
+    "description": "Contexto opcional do seu Diagnóstico para personalizar seu Roteiro de aprendizagem.",
+    "listHint": "Separe múltiplos itens com vírgulas.",
+    "clearButton": "Limpar briefing",
+    "removeItemAriaLabel": "Remover {item}",
+    "categories": {
+      "toolsOrStack": "Stack",
+      "blockers": "Travas",
+      "studyPreferences": "Preferências",
+      "constraints": "Restrições"
+    },
+    "fields": {
+      "toolsOrStack": {
+        "label": "Ferramentas ou stack",
+        "placeholder": "Ex.: TypeScript, VS Code, Lightroom"
+      },
+      "blockers": {
+        "label": "Travas atuais",
+        "placeholder": "Ex.: Estado assíncrono, proporção de luz"
+      },
+      "studyPreferences": {
+        "label": "Preferências de estudo",
+        "placeholder": "Ex.: Exercícios práticos, checklists curtos"
+      },
+      "constraints": {
+        "label": "Restrições práticas",
+        "placeholder": "Ex.: Apenas noites úteis, sem áudio no trajeto"
+      },
+      "notes": {
+        "label": "Notas complementares",
+        "placeholder": "Qualquer contexto extra que ajude seu Coach a ajustar os desafios...",
+        "hint": "Até 1.000 caracteres."
+      }
+    }
+  },
   "schedule": {
     "legend": "Agenda de estudos compartilhada",
     "description": "Defina seus minutos disponíveis por dia (segunda a domingo). Esta agenda é compartilhada entre suas Metas de aprendizagem.",

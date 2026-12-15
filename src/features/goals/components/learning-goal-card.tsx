@@ -3,6 +3,7 @@
 import {
   ArrowRightIcon,
   CalendarIcon,
+  FileTextIcon,
   FlagIcon,
   LockIcon,
   TargetIcon,
@@ -24,9 +25,11 @@ import { Typography } from "@/components/ui/typography";
 import { DeleteLearningGoalDialog } from "@/features/goals/components/delete-learning-goal-dialog";
 import { EditLearningGoalDialog } from "@/features/goals/components/edit-learning-goal-dialog";
 import { formatCalendarDate } from "@/features/goals/goal-date-utils";
-import type {
-  LearningGoalDTO,
-  StudyScheduleDTO,
+import {
+  DIAGNOSTIC_BRIEF_LIST_KEYS,
+  normalizeDiagnosticBrief,
+  type LearningGoalDTO,
+  type StudyScheduleDTO,
 } from "@/features/goals/goals.schemas";
 import { Link } from "@/i18n/navigation";
 
@@ -48,9 +51,11 @@ export function LearningGoalCard({
   studySchedule,
 }: LearningGoalCardProps) {
   const t = useTranslations("Goals.dashboard");
+  const tBrief = useTranslations("Goals.brief");
   const formattedTargetDate = formatCalendarDate(goal.targetDate, locale);
   const isBaselinePending =
     goal.baselineStatus === "pending" || !goal.baselineValue;
+  const brief = normalizeDiagnosticBrief(goal.diagnosticContext);
 
   return (
     <Card>
@@ -142,6 +147,49 @@ export function LearningGoalCard({
             {goal.firstChallenge}
           </Typography>
         </div>
+
+        {brief ? (
+          <div className="flex min-w-0 flex-col gap-1.5 border-t border-border/60 pt-3">
+            <div className="flex items-center gap-1.5">
+              <FileTextIcon
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Typography variant="muted" className="text-xs font-medium">
+                {tBrief("title")}
+              </Typography>
+            </div>
+            {DIAGNOSTIC_BRIEF_LIST_KEYS.map((key) =>
+              brief[key].length > 0 ? (
+                <div
+                  key={key}
+                  className="flex min-w-0 flex-wrap items-center gap-1.5"
+                >
+                  <Typography variant="muted" as="span" className="text-xs">
+                    {tBrief(`categories.${key}`)}:
+                  </Typography>
+                  {brief[key].map((item) => (
+                    <Badge
+                      key={item}
+                      variant="secondary"
+                      className="h-auto max-w-full whitespace-normal break-words text-left"
+                    >
+                      {item}
+                    </Badge>
+                  ))}
+                </div>
+              ) : null,
+            )}
+            {brief.notes ? (
+              <Typography
+                variant="muted"
+                className="min-w-0 break-words text-xs leading-snug"
+              >
+                {brief.notes}
+              </Typography>
+            ) : null}
+          </div>
+        ) : null}
       </CardContent>
 
       <CardFooter className="flex flex-wrap items-center justify-between gap-2">

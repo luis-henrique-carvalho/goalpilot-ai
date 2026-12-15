@@ -1,0 +1,1 @@
+ALTER TABLE "learning_goal" ADD COLUMN "diagnostic_context_json" text;

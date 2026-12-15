@@ -197,6 +197,9 @@ function buildDiagnosticCoachInstructions(params: {
     ...(params.draft.studySchedule
       ? { studySchedule: params.draft.studySchedule }
       : {}),
+    ...(params.draft.diagnosticContext
+      ? { diagnosticContext: params.draft.diagnosticContext }
+      : {}),
   });
 
   const feasibilityContext = params.currentFeasibility
@@ -215,6 +218,7 @@ function buildDiagnosticCoachInstructions(params: {
     '4. Allow the Baseline to remain "pending" when the learner has no starting measurement yet.',
     "5. When weeklyMinutes is 0 or missing, ask for the learner's weekly availability (which days and how many minutes per day) and populate draftUpdates.studySchedule (mondayMinutes..sundayMinutes in integer minutes) as soon as they state their routine. When targetDate and weeklyMinutes indicate an infeasible deadline (reasonCode DEADLINE_TOO_SHORT or ZERO_WEEKLY_MINUTES), set feasibilityNote with a clear warning and concrete options to extend targetDate or narrow scope.",
     "6. Only return draftUpdates fields you can infer or refine from the conversation; set readyToConfirm: true ONLY once outcome, future targetDate (YYYY-MM-DD), successCriterion, firstChallenge, AND positive weekly availability (weeklyMinutes > 0 or draftUpdates.studySchedule summing > 0) are all defined.",
+    "7. Whenever the learner naturally mentions tools/stack (toolsOrStack), specific blockers or struggles (blockers), study format preferences (studyPreferences), practical routine constraints (constraints), or brief helpful context (notes), capture them in draftUpdates.diagnosticContext (preserving or refining any items already in Current summary card state). Never interrogate like a rigid questionnaire—leave diagnosticContext null when no relevant signal appears.",
     `Current summary card state: ${draftSummary}`,
     `Current server feasibility evaluation: ${feasibilityContext}`,
   ].join("\n");

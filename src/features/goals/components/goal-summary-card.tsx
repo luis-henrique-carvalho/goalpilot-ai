@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
+import { DiagnosticBriefFields } from "@/features/goals/components/diagnostic-brief-fields";
 import { GoalFeasibilityAlert } from "@/features/goals/components/goal-feasibility-alert";
 import { GoalServerErrorAlert } from "@/features/goals/components/goal-server-error-alert";
 import { GoalSummaryFields } from "@/features/goals/components/goal-summary-fields";
@@ -113,6 +114,12 @@ export function GoalSummaryCard({
             draft={draft}
             errors={fieldErrors}
             onFieldChange={onFieldChange}
+          />
+
+          <DiagnosticBriefFields
+            value={draft.diagnosticContext}
+            disabled={isSubmitting}
+            onChange={(next) => onFieldChange("diagnosticContext", next)}
           />
 
           <Separator />

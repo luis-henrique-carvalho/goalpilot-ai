@@ -3,6 +3,7 @@ import { assertStrictAiOutputSchema } from "@/test-utils/ai-schema-assertions";
 import {
   createLearningGoalInputSchema,
   deleteLearningGoalInputSchema,
+  diagnosticBriefSchema,
   diagnosticCoachModelOutputSchema,
   diagnosticCoachRawModelOutputSchema,
   diagnosticTurnRequestSchema,
@@ -11,6 +12,7 @@ import {
   getLocalIsoDate,
   MAX_DAILY_MINUTES,
   normalizeCoachModelOutput,
+  normalizeDiagnosticBrief,
   resolveEffectiveDiagnosticWeeklyMinutes,
   studyScheduleInputSchema,
   updateLearningGoalInputSchema,
@@ -162,6 +164,54 @@ describe("goals.schemas", () => {
           studySchedule: validSchedule,
         }).success,
       ).toBe(false);
+    });
+
+    it("accepts optional diagnosticContext and normalizes empty briefs to null", () => {
+      const withBrief = createLearningGoalInputSchema.safeParse({
+        outcome: "Build a GraphQL API",
+        targetDate: "2099-06-01",
+        successCriterion: "Ship tested resolvers",
+        firstChallenge: "Define schema types",
+        studySchedule: validSchedule,
+        diagnosticContext: {
+          toolsOrStack: ["  TypeScript ", "PostgreSQL", "TypeScript"],
+          blockers: ["N+1 queries"],
+          studyPreferences: ["Hands-on labs"],
+          constraints: ["Weeknights only"],
+          notes: "  Prefers concise examples  ",
+        },
+      });
+
+      expect(withBrief.success).toBe(true);
+      if (withBrief.success) {
+        expect(withBrief.data.diagnosticContext).toEqual({
+          toolsOrStack: ["TypeScript", "PostgreSQL"],
+          blockers: ["N+1 queries"],
+          studyPreferences: ["Hands-on labs"],
+          constraints: ["Weeknights only"],
+          notes: "Prefers concise examples",
+        });
+      }
+
+      const withEmptyBrief = createLearningGoalInputSchema.safeParse({
+        outcome: "Build a GraphQL API",
+        targetDate: "2099-06-01",
+        successCriterion: "Ship tested resolvers",
+        firstChallenge: "Define schema types",
+        studySchedule: validSchedule,
+        diagnosticContext: {
+          toolsOrStack: [],
+          blockers: [],
+          studyPreferences: [],
+          constraints: [],
+          notes: "   ",
+        },
+      });
+
+      expect(withEmptyBrief.success).toBe(true);
+      if (withEmptyBrief.success) {
+        expect(withEmptyBrief.data.diagnosticContext).toBeNull();
+      }
     });
   });
 
@@ -439,6 +489,7 @@ describe("goals.schemas", () => {
           baselineValue: null,
           baselineStatus: null,
           firstChallenge: null,
+          diagnosticContext: null,
           studySchedule: {
             mondayMinutes: 44.6,
             tuesdayMinutes: 900,
@@ -471,6 +522,7 @@ describe("goals.schemas", () => {
           baselineValue: null,
           baselineStatus: "pending",
           firstChallenge: null,
+          diagnosticContext: null,
           studySchedule: {
             mondayMinutes: 44.6,
             tuesdayMinutes: 900,
@@ -524,6 +576,7 @@ describe("goals.schemas", () => {
           baselineValue: null,
           baselineStatus: null,
           firstChallenge: null,
+          diagnosticContext: null,
           studySchedule: null,
         },
       });
@@ -548,6 +601,13 @@ describe("goals.schemas", () => {
           baselineValue: null,
           baselineStatus: null,
           firstChallenge: null,
+          diagnosticContext: {
+            toolsOrStack: ["  ", ""],
+            blockers: null,
+            studyPreferences: null,
+            constraints: null,
+            notes: "   ",
+          },
           studySchedule: {
             mondayMinutes: null,
             tuesdayMinutes: null,
@@ -566,6 +626,45 @@ describe("goals.schemas", () => {
         readyToConfirm: false,
         draftUpdates: {},
       });
+    });
+
+    it("normalizes non-empty diagnosticContext from raw model output and omits empty fields", () => {
+      const normalized = normalizeCoachModelOutput({
+        reply: "Got it, we will build with VS Code and Vitest.",
+        feasibilityNote: null,
+        readyToConfirm: false,
+        draftUpdates: {
+          outcome: null,
+          targetDate: null,
+          currentLevel: null,
+          successCriterion: null,
+          targetValue: null,
+          baselineValue: null,
+          baselineStatus: null,
+          firstChallenge: null,
+          studySchedule: null,
+          diagnosticContext: {
+            toolsOrStack: ["  VS Code ", "Vitest", "VS Code", "  "],
+            blockers: ["Mocking Drizzle transactions"],
+            studyPreferences: null,
+            constraints: ["No laptop on weekends"],
+            notes: "  Prefers 30-min focused drills  ",
+          },
+        },
+      });
+
+      expect(normalized.draftUpdates).toEqual({
+        diagnosticContext: {
+          toolsOrStack: ["VS Code", "Vitest"],
+          blockers: ["Mocking Drizzle transactions"],
+          studyPreferences: [],
+          constraints: ["No laptop on weekends"],
+          notes: "Prefers 30-min focused drills",
+        },
+      });
+      expect(
+        diagnosticCoachModelOutputSchema.safeParse(normalized).success,
+      ).toBe(true);
     });
   });
 
@@ -656,8 +755,49 @@ describe("goals.schemas", () => {
     });
   });
 
+  describe("diagnosticBriefSchema and normalizeDiagnosticBrief", () => {
+    it("defaults omitted lists/notes and validates limits", () => {
+      const parsed = diagnosticBriefSchema.safeParse({
+        toolsOrStack: ["  Python  ", "pytest"],
+      });
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data).toEqual({
+          toolsOrStack: ["Python", "pytest"],
+          blockers: [],
+          studyPreferences: [],
+          constraints: [],
+          notes: null,
+        });
+      }
+
+      expect(
+        diagnosticBriefSchema.safeParse({
+          toolsOrStack: ["   "],
+        }).success,
+      ).toBe(false);
+
+      expect(
+        diagnosticBriefSchema.safeParse({
+          notes: "a".repeat(1001),
+        }).success,
+      ).toBe(false);
+
+      expect(normalizeDiagnosticBrief(null)).toBeNull();
+      expect(
+        normalizeDiagnosticBrief({
+          toolsOrStack: ["  "],
+          blockers: [],
+          studyPreferences: [],
+          constraints: [],
+          notes: "  ",
+        }),
+      ).toBeNull();
+    });
+  });
+
   describe("updateLearningGoalInputSchema", () => {
-    it("accepts a non-empty goalId, future targetDate, and valid studySchedule", () => {
+    it("accepts a non-empty goalId, future targetDate, and valid studySchedule without adding diagnosticContext", () => {
       const parsed = updateLearningGoalInputSchema.safeParse({
         goalId: "  goal_123  ",
         targetDate: "2099-09-01",
@@ -668,6 +808,43 @@ describe("goals.schemas", () => {
       if (parsed.success) {
         expect(parsed.data.goalId).toBe("goal_123");
         expect(parsed.data.targetDate).toBe("2099-09-01");
+        expect("diagnosticContext" in parsed.data).toBe(false);
+      }
+    });
+
+    it("accepts and normalizes optional diagnosticContext on update", () => {
+      const withBrief = updateLearningGoalInputSchema.safeParse({
+        goalId: "goal_123",
+        targetDate: "2099-09-01",
+        studySchedule: validSchedule,
+        diagnosticContext: {
+          toolsOrStack: ["Anki", "Anki"],
+          blockers: [],
+          studyPreferences: ["Spaced repetition"],
+          constraints: [],
+          notes: "  ",
+        },
+      });
+      expect(withBrief.success).toBe(true);
+      if (withBrief.success) {
+        expect(withBrief.data.diagnosticContext).toEqual({
+          toolsOrStack: ["Anki"],
+          blockers: [],
+          studyPreferences: ["Spaced repetition"],
+          constraints: [],
+          notes: null,
+        });
+      }
+
+      const withNull = updateLearningGoalInputSchema.safeParse({
+        goalId: "goal_123",
+        targetDate: "2099-09-01",
+        studySchedule: validSchedule,
+        diagnosticContext: null,
+      });
+      expect(withNull.success).toBe(true);
+      if (withNull.success) {
+        expect(withNull.data.diagnosticContext).toBeNull();
       }
     });
 

@@ -4,8 +4,12 @@ import {
   hasRequiredGoalSummaryFields,
   mergeCoachDraftUpdates,
 } from "@/features/goals/diagnostic-draft-utils";
+import {
+  buildCreateGoalPayload,
+  buildUpdateGoalPayload,
+  type GoalDraftValues,
+} from "@/features/goals/goal-date-utils";
 import { getLocalIsoDate } from "@/features/goals/goals.schemas";
-import type { GoalDraftValues } from "@/features/goals/goal-date-utils";
 
 function makeBaseDraft(
   overrides: Partial<GoalDraftValues> = {},
@@ -105,6 +109,54 @@ describe("diagnostic-draft-utils", () => {
       });
       expect(withEmptyTz.studySchedule.timezone).toBe("Europe/Lisbon");
     });
+
+    it("merges partial diagnosticContext without clobbering existing fields or creating empty brief", () => {
+      const emptyCurrent = makeBaseDraft();
+      const unchanged = mergeCoachDraftUpdates(emptyCurrent, {
+        diagnosticContext: {
+          toolsOrStack: [],
+          blockers: [],
+          studyPreferences: [],
+          constraints: [],
+          notes: null,
+        },
+      });
+      expect(unchanged.diagnosticContext).toBeUndefined();
+
+      const withInitial = mergeCoachDraftUpdates(emptyCurrent, {
+        diagnosticContext: {
+          toolsOrStack: ["VS Code", "TypeScript"],
+          blockers: ["Generics"],
+          studyPreferences: [],
+          constraints: [],
+          notes: "Prefers short tasks",
+        },
+      });
+      expect(withInitial.diagnosticContext).toEqual({
+        toolsOrStack: ["VS Code", "TypeScript"],
+        blockers: ["Generics"],
+        studyPreferences: [],
+        constraints: [],
+        notes: "Prefers short tasks",
+      });
+
+      const merged = mergeCoachDraftUpdates(withInitial, {
+        diagnosticContext: {
+          toolsOrStack: [],
+          blockers: [],
+          studyPreferences: ["Hands-on drills"],
+          constraints: ["Weeknights only"],
+          notes: null,
+        },
+      });
+      expect(merged.diagnosticContext).toEqual({
+        toolsOrStack: ["VS Code", "TypeScript"],
+        blockers: ["Generics"],
+        studyPreferences: ["Hands-on drills"],
+        constraints: ["Weeknights only"],
+        notes: "Prefers short tasks",
+      });
+    });
   });
 
   describe("buildDiagnosticDraftPayload", () => {
@@ -162,6 +214,146 @@ describe("diagnostic-draft-utils", () => {
         saturdayMinutes: 0,
         sundayMinutes: 0,
       });
+      expect("diagnosticContext" in payload).toBe(false);
+    });
+
+    it("includes normalized diagnosticContext when populated and omits when empty", () => {
+      const emptyDraft = makeBaseDraft({
+        diagnosticContext: {
+          toolsOrStack: [],
+          blockers: [],
+          studyPreferences: [],
+          constraints: [],
+          notes: "   ",
+        },
+      });
+      expect(
+        "diagnosticContext" in
+          buildDiagnosticDraftPayload(emptyDraft, 90, "UTC"),
+      ).toBe(false);
+
+      const populatedDraft = makeBaseDraft({
+        diagnosticContext: {
+          toolsOrStack: ["  Figma ", "Figma"],
+          blockers: ["Auto-layout"],
+          studyPreferences: ["Daily critiques"],
+          constraints: [],
+          notes: "  Evening only  ",
+        },
+      });
+      expect(
+        buildDiagnosticDraftPayload(populatedDraft, 90, "UTC")
+          .diagnosticContext,
+      ).toEqual({
+        toolsOrStack: ["Figma"],
+        blockers: ["Auto-layout"],
+        studyPreferences: ["Daily critiques"],
+        constraints: [],
+        notes: "Evening only",
+      });
+    });
+  });
+
+  describe("buildCreateGoalPayload", () => {
+    it("includes normalized diagnosticContext when non-empty and omits when empty", () => {
+      const withoutBrief = buildCreateGoalPayload(
+        makeBaseDraft({
+          outcome: "Learn SQL",
+          targetDate: "2099-09-01",
+          successCriterion: "Optimize 5 queries",
+          firstChallenge: "Run EXPLAIN ANALYZE",
+        }),
+      );
+      expect("diagnosticContext" in withoutBrief).toBe(false);
+
+      const withBrief = buildCreateGoalPayload(
+        makeBaseDraft({
+          outcome: "Learn SQL",
+          targetDate: "2099-09-01",
+          successCriterion: "Optimize 5 queries",
+          firstChallenge: "Run EXPLAIN ANALYZE",
+          diagnosticContext: {
+            toolsOrStack: ["PostgreSQL"],
+            blockers: ["Window functions"],
+            studyPreferences: [],
+            constraints: [],
+            notes: null,
+          },
+        }),
+      );
+      expect(withBrief.diagnosticContext).toEqual({
+        toolsOrStack: ["PostgreSQL"],
+        blockers: ["Window functions"],
+        studyPreferences: [],
+        constraints: [],
+        notes: null,
+      });
+    });
+  });
+
+  describe("buildUpdateGoalPayload", () => {
+    const baseSchedule = {
+      timezone: "America/Sao_Paulo",
+      mondayMinutes: 45,
+      tuesdayMinutes: 45,
+      wednesdayMinutes: 45,
+      thursdayMinutes: 45,
+      fridayMinutes: 45,
+      saturdayMinutes: 60,
+      sundayMinutes: 0,
+    };
+
+    it("omits diagnosticContext when neither initial nor updated brief has content", () => {
+      const payload = buildUpdateGoalPayload({
+        goalId: "goal_1",
+        targetDate: "2099-09-01",
+        studySchedule: baseSchedule,
+        diagnosticContext: null,
+        initialDiagnosticContext: undefined,
+      });
+
+      expect("diagnosticContext" in payload).toBe(false);
+    });
+
+    it("includes normalized diagnosticContext when populated and sends null when cleared", () => {
+      const updated = buildUpdateGoalPayload({
+        goalId: "goal_1",
+        targetDate: "2099-09-01",
+        studySchedule: baseSchedule,
+        diagnosticContext: {
+          toolsOrStack: [" TypeScript ", "TypeScript"],
+          blockers: [],
+          studyPreferences: ["Drills"],
+          constraints: [],
+          notes: "  Evening only  ",
+        },
+        initialDiagnosticContext: null,
+      });
+
+      expect(updated.diagnosticContext).toEqual({
+        toolsOrStack: ["TypeScript"],
+        blockers: [],
+        studyPreferences: ["Drills"],
+        constraints: [],
+        notes: "Evening only",
+      });
+
+      const cleared = buildUpdateGoalPayload({
+        goalId: "goal_1",
+        targetDate: "2099-09-01",
+        studySchedule: baseSchedule,
+        diagnosticContext: null,
+        initialDiagnosticContext: {
+          toolsOrStack: ["TypeScript"],
+          blockers: [],
+          studyPreferences: [],
+          constraints: [],
+          notes: null,
+        },
+      });
+
+      expect("diagnosticContext" in cleared).toBe(true);
+      expect(cleared.diagnosticContext).toBeNull();
     });
   });
 

@@ -4,10 +4,10 @@
 
 **Blocked by:** 01: Persistência relacional de marcos e desafios + migração limpa + domínio
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Schema e migração adicionam `diagnostic_context_json` nullable em `learning_goal`; metas legadas sem esse campo continuam sendo lidas, editadas e usadas na geração normalmente.
-- [ ] Output estruturado estrito do **Coach** no Diagnóstico (`Output.object`) extrai e normaliza `diagnosticContext` quando houver sinal na conversa, mantendo compatibilidade estrita do schema com OpenAI/Gemini e fixtures existentes.
-- [ ] Card de resumo da **Learning Goal** e diálogo de edição exibem um bloco enxuto/opcional para visualizar ou ajustar o **Diagnostic Brief** sem alterar os seletores e comportamentos obrigatórios dos 7 campos principais.
-- [ ] Telemetria (`learning_analytics_event`) continua livre de qualquer texto livre proveniente de `diagnosticContext`.
-- [ ] Testes unitários, de integração e E2E de diagnóstico e edição de meta passam integralmente.
+- [x] Schema e migração adicionam `diagnostic_context_json` nullable em `learning_goal`; metas legadas sem esse campo continuam sendo lidas, editadas e usadas na geração normalmente.
+- [x] Output estruturado estrito do **Coach** no Diagnóstico (`Output.object`) extrai e normaliza `diagnosticContext` quando houver sinal na conversa, mantendo compatibilidade estrita do schema com OpenAI/Gemini e fixtures existentes.
+- [x] Card de resumo da **Learning Goal** e diálogo de edição exibem um bloco enxuto/opcional para visualizar ou ajustar o **Diagnostic Brief** sem alterar os seletores e comportamentos obrigatórios dos 7 campos principais.
+- [x] Telemetria (`learning_analytics_event`) continua livre de qualquer texto livre proveniente de `diagnosticContext`.
+- [x] Testes unitários, de integração e E2E de diagnóstico e edição de meta passam integralmente.

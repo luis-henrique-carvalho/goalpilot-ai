@@ -408,4 +408,151 @@ describe("LearningGoalsDashboard", () => {
         ?.getAttribute("href"),
     ).toBe("/billing");
   });
+
+  it("renders compact Diagnostic brief chips only when diagnosticContext is populated and allows editing or clearing it", async () => {
+    const goalWithBrief: LearningGoalDTO = {
+      ...sampleGoalPending,
+      diagnosticContext: {
+        toolsOrStack: ["Mirrorless camera", "50mm lens"],
+        blockers: ["Harsh midday shadows"],
+        studyPreferences: ["Outdoor drills"],
+        constraints: ["Mornings only"],
+        notes: "Focus on natural window light first",
+      },
+    };
+
+    mockUpdateLearningGoalAction
+      .mockResolvedValueOnce({
+        ok: true,
+        goal: {
+          ...goalWithBrief,
+          diagnosticContext: {
+            toolsOrStack: ["Mirrorless camera", "Reflector"],
+            blockers: ["Harsh midday shadows"],
+            studyPreferences: ["Outdoor drills"],
+            constraints: ["Mornings only"],
+            notes: "Updated note",
+          },
+        },
+        studySchedule: sampleSchedule,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        goal: {
+          ...goalWithBrief,
+          diagnosticContext: null,
+        },
+        studySchedule: sampleSchedule,
+      });
+
+    const { rerender } = render(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <LearningGoalsDashboard
+          goals={[sampleGoalPending]}
+          studySchedule={sampleSchedule}
+          entitlement={proEntitlement}
+          locale="en"
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.queryByText(enGoals.brief.title)).toBeNull();
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <LearningGoalsDashboard
+          goals={[goalWithBrief]}
+          studySchedule={sampleSchedule}
+          entitlement={proEntitlement}
+          locale="en"
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText(enGoals.brief.title)).toBeTruthy();
+    expect(screen.getByText("Mirrorless camera")).toBeTruthy();
+    expect(screen.getByText("Harsh midday shadows")).toBeTruthy();
+    expect(
+      screen.getByText("Focus on natural window light first"),
+    ).toBeTruthy();
+
+    // Open Edit dialog, expand Diagnostic brief, edit tools & notes, and save
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Edit Build a 10-portrait natural light portfolio",
+      }),
+    );
+
+    expect(await screen.findByText("Edit Learning Goal")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Diagnostic brief/i }));
+
+    fireEvent.change(
+      screen.getByLabelText(enGoals.brief.fields.toolsOrStack.label),
+      { target: { value: "Mirrorless camera, Reflector" } },
+    );
+    fireEvent.change(screen.getByLabelText(enGoals.brief.fields.notes.label), {
+      target: { value: "Updated note" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(mockUpdateLearningGoalAction).toHaveBeenNthCalledWith(1, {
+        goalId: "goal_1",
+        targetDate: "2027-06-15",
+        studySchedule: {
+          timezone: "America/Sao_Paulo",
+          mondayMinutes: 45,
+          tuesdayMinutes: 45,
+          wednesdayMinutes: 45,
+          thursdayMinutes: 45,
+          fridayMinutes: 45,
+          saturdayMinutes: 60,
+          sundayMinutes: 0,
+        },
+        diagnosticContext: {
+          toolsOrStack: ["Mirrorless camera", "Reflector"],
+          blockers: ["Harsh midday shadows"],
+          studyPreferences: ["Outdoor drills"],
+          constraints: ["Mornings only"],
+          notes: "Updated note",
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText("Edit Learning Goal")).toBeNull();
+    });
+
+    // Re-open Edit dialog and clear Diagnostic brief completely -> sends diagnosticContext: null
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Edit Build a 10-portrait natural light portfolio",
+      }),
+    );
+    expect(await screen.findByText("Edit Learning Goal")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Diagnostic brief/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: enGoals.brief.clearButton }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(mockUpdateLearningGoalAction).toHaveBeenNthCalledWith(2, {
+        goalId: "goal_1",
+        targetDate: "2027-06-15",
+        studySchedule: {
+          timezone: "America/Sao_Paulo",
+          mondayMinutes: 45,
+          tuesdayMinutes: 45,
+          wednesdayMinutes: 45,
+          thursdayMinutes: 45,
+          fridayMinutes: 45,
+          saturdayMinutes: 60,
+          sundayMinutes: 0,
+        },
+        diagnosticContext: null,
+      });
+    });
+  });
 });

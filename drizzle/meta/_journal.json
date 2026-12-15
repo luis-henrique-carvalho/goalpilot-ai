@@ -43,6 +43,13 @@
       "when": 1797335766838,
       "tag": "0005_roadmap_relational_normalization",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797336418920,
+      "tag": "0006_diagnostic_context_json",
+      "breakpoints": true
     }
   ]
 }

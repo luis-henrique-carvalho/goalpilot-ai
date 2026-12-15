@@ -154,6 +154,7 @@ export const learningGoal = pgTable(
     baselineValue: text("baseline_value"),
     baselineStatus: text("baseline_status").default("pending").notNull(),
     firstChallenge: text("first_challenge").notNull(),
+    diagnosticContextJson: text("diagnostic_context_json"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()

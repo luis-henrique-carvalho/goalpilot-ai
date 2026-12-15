@@ -25,12 +25,14 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
+import { DiagnosticBriefFields } from "@/features/goals/components/diagnostic-brief-fields";
 import { GoalFeasibilityAlert } from "@/features/goals/components/goal-feasibility-alert";
 import { GoalServerErrorAlert } from "@/features/goals/components/goal-server-error-alert";
 import { StudyScheduleFields } from "@/features/goals/components/study-schedule-fields";
 import {
   addDaysToCalendarDate,
   applyBalancedWeekdaySchedule,
+  buildUpdateGoalPayload,
   focusFirstInvalidEditGoalField,
   mapGoalMutationServerError,
   toStudyScheduleInput,
@@ -43,6 +45,8 @@ import {
   getLocalIsoDate,
   isValidIanaTimeZone,
   isValidIsoCalendarDate,
+  normalizeDiagnosticBrief,
+  type DiagnosticBrief,
   type LearningGoalDTO,
   type StudyScheduleDTO,
   type StudyScheduleInput,
@@ -79,16 +83,11 @@ function deriveEditGoalFeasibility(
   };
 }
 
-/**
- * Modal dialog allowing active Pro subscribers to edit a Learning Goal's target date
- * and shared Monday–Sunday Study Schedule with live workload feasibility feedback.
- */
-export function EditLearningGoalDialog({
-  goal,
-  studySchedule,
-}: EditLearningGoalDialogProps) {
+function useEditLearningGoalForm(
+  goal: LearningGoalDTO,
+  studySchedule: StudyScheduleDTO | null,
+) {
   const router = useRouter();
-  const tEdit = useTranslations("Goals.editDialog");
   const tErrors = useTranslations("Goals.errors");
   const tToast = useTranslations("Goals.toast");
 
@@ -97,6 +96,10 @@ export function EditLearningGoalDialog({
   const [schedule, setSchedule] = useState<StudyScheduleInput>(() =>
     toStudyScheduleInput(studySchedule, "UTC"),
   );
+  const [diagnosticContext, setDiagnosticContext] =
+    useState<DiagnosticBrief | null>(() =>
+      normalizeDiagnosticBrief(goal.diagnosticContext),
+    );
   const [fieldErrors, setFieldErrors] = useState<EditGoalFormErrors>({});
   const [serverError, setServerError] = useState<{
     message: string;
@@ -107,8 +110,11 @@ export function EditLearningGoalDialog({
 
   const scheduleIdPrefix = `edit-goal-${goal.id}`;
   const targetDateInputId = `${scheduleIdPrefix}-target-date`;
-  const { effectiveZone, weeklyMinutes, feasibility, showFeasibilityAlert } =
-    deriveEditGoalFeasibility(targetDate, schedule, submitAttempted);
+  const feasibilityState = deriveEditGoalFeasibility(
+    targetDate,
+    schedule,
+    submitAttempted,
+  );
 
   function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen && isSubmitting) return;
@@ -116,6 +122,7 @@ export function EditLearningGoalDialog({
     if (nextOpen) {
       setTargetDate(goal.targetDate);
       setSchedule(toStudyScheduleInput(studySchedule, "UTC"));
+      setDiagnosticContext(normalizeDiagnosticBrief(goal.diagnosticContext));
       setFieldErrors({});
       setServerError(null);
       setSubmitAttempted(false);
@@ -136,16 +143,27 @@ export function EditLearningGoalDialog({
   }
 
   function handleExtendDeadline() {
-    setTargetDate(addDaysToCalendarDate(targetDate, 28, effectiveZone));
+    setTargetDate(
+      addDaysToCalendarDate(targetDate, 28, feasibilityState.effectiveZone),
+    );
     setFieldErrors((prev) =>
       prev.targetDate ? { ...prev, targetDate: undefined } : prev,
     );
   }
 
   function handleApplyBalancedSchedule() {
-    setSchedule((prev) => applyBalancedWeekdaySchedule(prev, weeklyMinutes));
+    setSchedule((prev) =>
+      applyBalancedWeekdaySchedule(prev, feasibilityState.weeklyMinutes),
+    );
     setFieldErrors((prev) =>
       prev.weeklyMinutes ? { ...prev, weeklyMinutes: undefined } : prev,
+    );
+  }
+
+  function handleTargetDateChange(nextDate: string) {
+    setTargetDate(nextDate);
+    setFieldErrors((prev) =>
+      prev.targetDate ? { ...prev, targetDate: undefined } : prev,
     );
   }
 
@@ -154,7 +172,13 @@ export function EditLearningGoalDialog({
     setSubmitAttempted(true);
     setServerError(null);
 
-    const payload = { goalId: goal.id, targetDate, studySchedule: schedule };
+    const payload = buildUpdateGoalPayload({
+      goalId: goal.id,
+      targetDate,
+      studySchedule: schedule,
+      diagnosticContext,
+      initialDiagnosticContext: goal.diagnosticContext,
+    });
     const validationErrors = validateUpdateGoalPayload(payload, (key) =>
       tErrors(key),
     );
@@ -187,6 +211,57 @@ export function EditLearningGoalDialog({
       setIsSubmitting(false);
     }
   }
+
+  return {
+    open,
+    targetDate,
+    schedule,
+    diagnosticContext,
+    setDiagnosticContext,
+    fieldErrors,
+    serverError,
+    isSubmitting,
+    scheduleIdPrefix,
+    targetDateInputId,
+    ...feasibilityState,
+    handleOpenChange,
+    handleScheduleChange,
+    handleExtendDeadline,
+    handleApplyBalancedSchedule,
+    handleTargetDateChange,
+    handleSubmit,
+  };
+}
+
+/**
+ * Modal dialog allowing active Pro subscribers to edit a Learning Goal's target date,
+ * optional Diagnostic Brief, and shared Monday–Sunday Study Schedule with live workload feasibility feedback.
+ */
+export function EditLearningGoalDialog({
+  goal,
+  studySchedule,
+}: EditLearningGoalDialogProps) {
+  const tEdit = useTranslations("Goals.editDialog");
+  const {
+    open,
+    targetDate,
+    schedule,
+    diagnosticContext,
+    setDiagnosticContext,
+    fieldErrors,
+    serverError,
+    isSubmitting,
+    scheduleIdPrefix,
+    targetDateInputId,
+    feasibility,
+    showFeasibilityAlert,
+    handleOpenChange,
+    handleScheduleChange,
+    handleExtendDeadline,
+    handleApplyBalancedSchedule,
+    handleTargetDateChange,
+    handleSubmit,
+  } = useEditLearningGoalForm(goal, studySchedule);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -230,12 +305,7 @@ export function EditLearningGoalDialog({
                 value={targetDate}
                 aria-invalid={Boolean(fieldErrors.targetDate)}
                 disabled={isSubmitting}
-                onChange={(event) => {
-                  setTargetDate(event.target.value);
-                  setFieldErrors((prev) =>
-                    prev.targetDate ? { ...prev, targetDate: undefined } : prev,
-                  );
-                }}
+                onChange={(event) => handleTargetDateChange(event.target.value)}
               />
               <FieldDescription>{tEdit("targetDateHint")}</FieldDescription>
               {fieldErrors.targetDate ? (
@@ -243,6 +313,13 @@ export function EditLearningGoalDialog({
               ) : null}
             </Field>
           </FieldGroup>
+
+          <DiagnosticBriefFields
+            idPrefix={`${scheduleIdPrefix}-brief`}
+            value={diagnosticContext}
+            disabled={isSubmitting}
+            onChange={setDiagnosticContext}
+          />
 
           <Separator />
 
