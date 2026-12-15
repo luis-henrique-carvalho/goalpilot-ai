@@ -313,14 +313,26 @@ for (const locale of ["en", "pt-BR"] as const) {
       page.getByRole("button", { name: milestoneButton }),
     ).toBeVisible();
     await page.getByRole("button", { name: milestoneButton }).click();
-    const detailsDialog = page.getByRole("dialog", {
+    await expect(
+      page.getByRole("dialog", {
+        name: locale === "en" ? "Details" : "Detalhes",
+      }),
+    ).toHaveCount(0);
+    const studyView = page.getByRole("region", {
       name: locale === "en" ? "Details" : "Detalhes",
     });
-    await expect(detailsDialog).toBeVisible();
-    await detailsDialog
-      .getByRole("button", { name: locale === "en" ? "Close" : "Fechar" })
+    await expect(studyView).toBeVisible();
+    await expect(
+      studyView.getByRole("navigation", {
+        name: locale === "en" ? "Roadmap navigation" : "Navegação do roteiro",
+      }),
+    ).toBeVisible();
+    await studyView
+      .getByRole("button", {
+        name: locale === "en" ? "Back to Map" : "Voltar ao Mapa",
+      })
       .click();
-    await expect(detailsDialog).toHaveCount(0);
+    await expect(studyView).toHaveCount(0);
     await page.getByRole("button", { name: listLabel, exact: true }).click();
     await expect(page.getByText(labels.pending)).toBeVisible();
     await expect(
@@ -409,7 +421,7 @@ for (const locale of ["en", "pt-BR"] as const) {
     await expect(
       page.getByText("Original milestone", { exact: true }),
     ).toHaveCount(0);
-    // Copy the active roadmap, edit a node in the mobile modal, and protect unsaved changes.
+    // Copy the active roadmap, edit a node in the inline Focused Study View on mobile, and protect unsaved changes.
     await page.setViewportSize({ width: 390, height: 844 });
     await page
       .getByRole("button", {
@@ -429,28 +441,68 @@ for (const locale of ["en", "pt-BR"] as const) {
       .getByRole("button", {
         name:
           locale === "en"
+            ? "View details: Practice New milestone"
+            : "Ver detalhes: Practice New milestone",
+      })
+      .click();
+    const challengeStudyView = page.getByRole("region", {
+      name: locale === "en" ? "Details" : "Detalhes",
+    });
+    await expect(challengeStudyView).toBeVisible();
+    await expect(
+      challengeStudyView.getByRole("tab", {
+        name: locale === "en" ? "1. Learn" : "1. Aprender",
+      }),
+    ).toBeVisible();
+    await challengeStudyView
+      .getByRole("tab", {
+        name: locale === "en" ? "2. Practice" : "2. Praticar",
+      })
+      .click();
+    await challengeStudyView
+      .getByRole("tab", {
+        name: locale === "en" ? "3. Verify" : "3. Verificar",
+      })
+      .click();
+    await challengeStudyView
+      .getByRole("button", {
+        name: locale === "en" ? "Back to List" : "Voltar à Lista",
+      })
+      .click();
+    await expect(challengeStudyView).toHaveCount(0);
+    await page
+      .getByRole("button", {
+        name:
+          locale === "en"
             ? "View details: New milestone"
             : "Ver detalhes: New milestone",
       })
       .click();
-    const mobileModal = page.getByRole("dialog", {
+    await expect(
+      page.getByRole("dialog", {
+        name: locale === "en" ? "Details" : "Detalhes",
+      }),
+    ).toHaveCount(0);
+    const mobileStudyView = page.getByRole("region", {
       name: locale === "en" ? "Details" : "Detalhes",
     });
-    await expect(mobileModal).toBeVisible();
-    await mobileModal
+    await expect(mobileStudyView).toBeVisible();
+    await mobileStudyView
       .getByRole("button", {
         name: locale === "en" ? "Edit milestone" : "Editar marco",
       })
       .click();
-    const titleField = mobileModal.getByLabel(
+    const titleField = mobileStudyView.getByLabel(
       locale === "en" ? "Title" : "Título",
       {
         exact: true,
       },
     );
     await titleField.fill("Edited milestone");
-    await mobileModal
-      .getByRole("button", { name: locale === "en" ? "Close" : "Fechar" })
+    await mobileStudyView
+      .getByRole("button", {
+        name: locale === "en" ? "Back to List" : "Voltar à Lista",
+      })
       .click();
     const unsavedDialog = page.getByRole("alertdialog");
     await expect(unsavedDialog).toBeVisible();
@@ -460,11 +512,13 @@ for (const locale of ["en", "pt-BR"] as const) {
       })
       .click();
     await expect(titleField).toHaveValue("Edited milestone");
-    await mobileModal
-      .getByRole("button", { name: locale === "en" ? "Close" : "Fechar" })
+    await mobileStudyView
+      .getByRole("button", {
+        name: locale === "en" ? "Back to List" : "Voltar à Lista",
+      })
       .click();
     await unsavedDialog.getByRole("button", { name: labels.save }).click();
-    await expect(mobileModal).toHaveCount(0);
+    await expect(mobileStudyView).toHaveCount(0);
     await page
       .getByRole("button", {
         name: locale === "en" ? "Map" : "Mapa",

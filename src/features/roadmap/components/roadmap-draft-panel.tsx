@@ -9,6 +9,7 @@ import type {
   RoadmapContent,
   RoadmapProposalDTO,
 } from "@/features/roadmap/roadmap.schemas";
+import { normalizeRoadmapContent } from "./roadmap-draft-helpers";
 import { RoadmapNodeDetails } from "./roadmap-node-details";
 import { RoadmapNodeForm } from "./roadmap-node-form";
 import { RemoveDialog } from "./roadmap-remove-dialog";
@@ -33,6 +34,7 @@ export function RoadmapDraftPanel({
   onSave,
   onCancelEdit,
   onClose,
+  onSelectNode,
   onAdd,
   onRemove,
 }: {
@@ -53,6 +55,7 @@ export function RoadmapDraftPanel({
   onSave: () => void;
   onCancelEdit: () => void;
   onClose: () => void;
+  onSelectNode?: (type: "milestone" | "challenge", id: string) => void;
   onAdd: (id: string) => void;
   onRemove: (value: RoadmapContent) => void;
 }) {
@@ -78,6 +81,9 @@ export function RoadmapDraftPanel({
   if (!m && !c) return null;
 
   const canEditDraft = isPro && !isViewingActive;
+  const canRemoveCurrentNode = Boolean(
+    c || (m && content.milestones.length > 1),
+  );
 
   const patchMilestone = (values: Partial<NonNullable<typeof m>>) =>
     onChange({
@@ -102,6 +108,12 @@ export function RoadmapDraftPanel({
           <RoadmapNodeDetails
             selectedMilestone={m}
             milestoneIndex={milestoneIndex >= 0 ? milestoneIndex : 0}
+            allMilestones={sortedMilestones}
+            milestoneChallenges={
+              m
+                ? content.challenges.filter((item) => item.milestoneId === m.id)
+                : []
+            }
             selectedChallenge={c}
             challengeMilestoneTitle={
               content.milestones.find((x) => x.id === c?.milestoneId)?.title
@@ -110,7 +122,7 @@ export function RoadmapDraftPanel({
             masteredTopics={masteredTopics}
             onToggleMastery={onToggleMastery}
             masteryPending={masteryPending}
-            onClose={onClose}
+            onSelectNode={onSelectNode}
           />
           {error ? (
             <Alert variant="destructive" role="alert">
@@ -161,7 +173,7 @@ export function RoadmapDraftPanel({
                   {t("addChallenge")}
                 </Button>
               ) : null}
-              {c ? (
+              {canRemoveCurrentNode ? (
                 <Button
                   type="button"
                   size="sm"
@@ -191,7 +203,11 @@ export function RoadmapDraftPanel({
         />
       )}
       <RemoveDialog
-        {...{ removeOpen, setRemoveOpen, onRemove, content, selection }}
+        removeOpen={removeOpen}
+        setRemoveOpen={setRemoveOpen}
+        onRemove={(next) => onRemove(normalizeRoadmapContent(next))}
+        content={content}
+        selection={selection}
       />
     </div>
   );

@@ -7,7 +7,7 @@ import {
   type NodeProps,
   type Position,
 } from "@xyflow/react";
-import { Calendar, Clock } from "lucide-react";
+import { Calendar, Clock, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Typography } from "@/components/ui/typography";
@@ -22,6 +22,9 @@ export type ChallengeNodeData = {
   dateLabel: string;
   durationLabel: string;
   criterion: string;
+  isReferenceChallenge?: boolean;
+  referenceBadgeLabel?: string;
+  metaSummary?: string;
   selected: boolean;
   targetPosition: Position;
 };
@@ -52,18 +55,29 @@ export function ChallengeFlowNode({
         position={data.targetPosition}
         className="!size-2 !border-border !bg-primary"
       />
-      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+      <div className="flex items-center justify-between gap-1.5 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-1">
           <Calendar className="size-3" />
           {data.dateLabel}
         </span>
-        <Badge
-          variant="secondary"
-          className="gap-1 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground tabular-nums"
-        >
-          <Clock className="size-3" />
-          {data.durationLabel}
-        </Badge>
+        <div className="flex items-center gap-1">
+          {data.isReferenceChallenge && data.referenceBadgeLabel ? (
+            <Badge
+              variant="secondary"
+              className="gap-1 px-1.5 py-0 text-[10px]"
+            >
+              <Sparkles className="size-2.5" />
+              {data.referenceBadgeLabel}
+            </Badge>
+          ) : null}
+          <Badge
+            variant="secondary"
+            className="gap-1 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground tabular-nums"
+          >
+            <Clock className="size-3" />
+            {data.durationLabel}
+          </Badge>
+        </div>
       </div>
       <div className="mt-1.5 line-clamp-2 text-xs font-semibold leading-snug break-words text-foreground">
         {data.title}
@@ -72,7 +86,7 @@ export function ChallengeFlowNode({
         variant="unstyled"
         className="mt-1 line-clamp-1 text-[11px] text-muted-foreground break-words"
       >
-        {data.criterion}
+        {data.metaSummary ?? data.criterion}
       </Typography>
     </Button>
   );

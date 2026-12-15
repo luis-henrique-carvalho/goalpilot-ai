@@ -143,6 +143,36 @@ export function ChallengeEditor({
             }
           />
         </div>
+        {singleMode ? (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor={`challenge-why-${item.id}`}>
+                {t("fieldWhyItMatters")}
+              </Label>
+              <Textarea
+                id={`challenge-why-${item.id}`}
+                maxLength={4000}
+                value={item.whyItMatters ?? ""}
+                onChange={(event) =>
+                  onChange(index, { whyItMatters: event.target.value })
+                }
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`challenge-hint-${item.id}`}>
+                {t("fieldHint")}
+              </Label>
+              <Textarea
+                id={`challenge-hint-${item.id}`}
+                maxLength={4000}
+                value={item.hint ?? ""}
+                onChange={(event) =>
+                  onChange(index, { hint: event.target.value })
+                }
+              />
+            </div>
+          </>
+        ) : null}
         {onRemove ? (
           <Button
             type="button"

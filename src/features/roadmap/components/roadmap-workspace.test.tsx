@@ -224,24 +224,25 @@ describe("RoadmapWorkspace", () => {
     );
   });
 
-  it("opens active roadmap nodes in read-only modal with mastery toggle and immutable hint", async () => {
+  it("opens active roadmap nodes in read-only focused study view with mastery toggle and immutable hint", async () => {
     mastery.mockResolvedValue({ ok: true });
     const active = { ...proposal, id: "active-1", isActive: true };
     show({ proposal: active, activeRoadmap: active });
     fireEvent.click(
       screen.getByRole("button", { name: "View details: Tell a story" }),
     );
-    const modal = screen.getByRole("dialog", { name: "Details" });
+    expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull();
+    const studyView = screen.getByRole("region", { name: "Details" });
     expect(
-      within(modal).getByText(
+      within(studyView).getByText(
         "The active roadmap cannot be edited directly. Create a change proposal to suggest adjustments.",
       ),
     ).toBeTruthy();
     expect(
-      within(modal).queryByRole("button", { name: "Edit milestone" }),
+      within(studyView).queryByRole("button", { name: "Edit milestone" }),
     ).toBeNull();
     fireEvent.click(
-      within(modal).getByRole("checkbox", {
+      within(studyView).getByRole("checkbox", {
         name: /Speaking.*Already mastered/,
       }),
     );
@@ -254,7 +255,7 @@ describe("RoadmapWorkspace", () => {
     );
   });
 
-  it("renders a bottom Sheet for the node modal and weekly load drawer on mobile viewports", () => {
+  it("renders inline focused study view on mobile without dialog and keeps bottom Sheet for weekly load drawer", () => {
     setViewportWidth(390);
     show({ proposal });
     fireEvent.click(screen.getByRole("button", { name: "Load: 45/180 min" }));
@@ -267,8 +268,8 @@ describe("RoadmapWorkspace", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "View details: Tell a story" }),
     );
-    const nodeSheet = screen.getByRole("dialog", { name: "Details" });
-    expect(nodeSheet.getAttribute("data-side")).toBe("bottom");
+    expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Details" })).toBeTruthy();
   });
 
   it("keeps saved values when switching nodes before refresh", async () => {
@@ -289,15 +290,17 @@ describe("RoadmapWorkspace", () => {
     );
     await waitFor(() => expect(save).toHaveBeenCalled());
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull(),
+      expect(screen.queryByRole("region", { name: "Details" })).toBeNull(),
     );
     fireEvent.click(
       screen.getByRole("button", { name: "View details: Saved title" }),
     );
-    const details = await screen.findByRole("dialog", {
+    const details = await screen.findByRole("region", {
       name: "Details",
     });
-    expect(within(details).getByText("Saved title")).toBeTruthy();
+    expect(
+      within(details).getByRole("heading", { name: "Saved title" }),
+    ).toBeTruthy();
   });
 
   it("adds a challenge linked to the selected milestone", async () => {
@@ -381,10 +384,12 @@ describe("RoadmapWorkspace", () => {
         name: "View details: Full editor update",
       }),
     );
-    const details = await screen.findByRole("dialog", {
+    const details = await screen.findByRole("region", {
       name: "Details",
     });
-    expect(within(details).getByText("Full editor update")).toBeTruthy();
+    expect(
+      within(details).getByRole("heading", { name: "Full editor update" }),
+    ).toBeTruthy();
   });
 
   it("opens the full editor with values just saved from a panel", async () => {
@@ -399,7 +404,7 @@ describe("RoadmapWorkspace", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to List" }));
     await waitFor(() =>
       expect(
         (
@@ -1027,14 +1032,15 @@ describe("RoadmapWorkspace", () => {
     ).toBe(true);
   });
 
-  it("renders a single dialog for RoadmapNodeModal and omits Challenge 1 legend and Remove challenge button in panel edit mode", () => {
+  it("renders inline focused study view without dialog and omits Challenge 1 legend and Remove challenge button in panel edit mode", () => {
     show({ proposal });
     fireEvent.click(
       screen.getByRole("button", {
         name: "View details: Record an introduction",
       }),
     );
-    expect(screen.getAllByRole("dialog", { name: "Details" })).toHaveLength(1);
+    expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Details" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Edit challenge" }));
     expect(screen.queryByText("Challenge 1")).toBeNull();
     expect(
@@ -1181,7 +1187,7 @@ describe("RoadmapWorkspace", () => {
     );
   });
 
-  it("resets modal state on Approve -> Copy and Edit proposal -> Save", async () => {
+  it("resets focused study state on Approve -> Copy and Edit proposal -> Save", async () => {
     approve.mockResolvedValue({ ok: true });
     copy.mockResolvedValue({
       ok: true,
@@ -1194,8 +1200,8 @@ describe("RoadmapWorkspace", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "View details: Tell a story" }),
     );
-    expect(screen.getByRole("dialog", { name: "Details" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("region", { name: "Details" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to List" }));
     fireEvent.click(
       within(getDesktopSidebar()).getByRole("button", {
         name: "Approve roadmap",
@@ -1217,7 +1223,7 @@ describe("RoadmapWorkspace", () => {
         />
       </NextIntlClientProvider>,
     );
-    expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Details" })).toBeNull();
 
     fireEvent.click(
       within(getDesktopSidebar()).getByRole("button", {
@@ -1240,22 +1246,22 @@ describe("RoadmapWorkspace", () => {
         />
       </NextIntlClientProvider>,
     );
-    expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Details" })).toBeNull();
 
     fireEvent.click(
       screen.getByRole("button", { name: "View details: Tell a story" }),
     );
-    expect(screen.getByRole("dialog", { name: "Details" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("region", { name: "Details" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to List" }));
     fireEvent.click(
       within(getDesktopSidebar()).getByRole("button", {
         name: "Edit proposal",
       }),
     );
-    expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Details" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Details" })).toBeNull();
   });
 
   it("sorts and numbers milestones by targetDate in CompletedRoadmap", () => {
@@ -1297,7 +1303,7 @@ describe("RoadmapWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel editing" }));
     expect(screen.queryByLabelText("Title")).toBeNull();
-    expect(screen.getByRole("dialog", { name: "Details" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Details" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
     fireEvent.change(screen.getByLabelText("Title"), {
@@ -1309,11 +1315,13 @@ describe("RoadmapWorkspace", () => {
       within(dialog).getByRole("button", { name: "Discard changes" }),
     );
     expect(screen.queryByLabelText("Title")).toBeNull();
-    const details = screen.getByRole("dialog", { name: "Details" });
-    expect(within(details).getByText("Tell a story")).toBeTruthy();
+    const details = screen.getByRole("region", { name: "Details" });
+    expect(
+      within(details).getByRole("heading", { name: "Tell a story" }),
+    ).toBeTruthy();
   });
 
-  it("closes modal cleanly when discarding an unsaved newly added challenge", async () => {
+  it("exits focused study view cleanly when discarding an unsaved newly added challenge", async () => {
     show({ proposal });
     fireEvent.click(
       screen.getByRole("button", { name: "View details: Tell a story" }),
@@ -1324,10 +1332,10 @@ describe("RoadmapWorkspace", () => {
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Discard changes" }),
     );
-    expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Details" })).toBeNull();
   });
 
-  it("renders View mode group, map region landmark, custom nodes, and opens modal from map click", async () => {
+  it("renders View mode group, map region landmark, custom nodes, and opens focused study view from map click", async () => {
     const offsetWidthDesc = Object.getOwnPropertyDescriptor(
       HTMLElement.prototype,
       "offsetWidth",
@@ -1413,8 +1421,12 @@ describe("RoadmapWorkspace", () => {
         name: "View details: Record an introduction",
       });
       fireEvent.click(challengeBtn);
-      const dialog = await screen.findByRole("dialog", { name: "Details" });
-      expect(within(dialog).getByText("Record an introduction")).toBeTruthy();
+      const studyView = await screen.findByRole("region", { name: "Details" });
+      expect(
+        within(studyView).getByRole("heading", {
+          name: "Record an introduction",
+        }),
+      ).toBeTruthy();
     } finally {
       vi.stubGlobal("ResizeObserver", prevResizeObserver);
       if (offsetWidthDesc)
@@ -1432,7 +1444,7 @@ describe("RoadmapWorkspace", () => {
     }
   });
 
-  it("clears stale modal errors on close, cancel edit, node switch, and switching to active", async () => {
+  it("clears stale focused study errors on close, cancel edit, node switch, and switching to active", async () => {
     save.mockResolvedValue({ ok: false, errorCode: "INVALID_INPUT" });
     const active = {
       ...proposal,
@@ -1443,7 +1455,7 @@ describe("RoadmapWorkspace", () => {
     show({ proposal, proposals: [proposal], activeRoadmap: active });
     fireEvent.click(screen.getByRole("button", { name: "Proposal 1" }));
 
-    // 1. Close clears modal error so it does not leak to page banner
+    // 1. Close clears study view error so it does not leak to page banner
     fireEvent.click(
       screen.getByRole("button", { name: "View details: Tell a story" }),
     );
@@ -1453,10 +1465,10 @@ describe("RoadmapWorkspace", () => {
       "Could not save",
     );
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Details" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
 
-    // 2. Cancel edit clears modal error
+    // 2. Cancel edit clears study view error
     fireEvent.click(
       screen.getByRole("button", { name: "View details: Tell a story" }),
     );
@@ -1466,10 +1478,10 @@ describe("RoadmapWorkspace", () => {
       "Could not save",
     );
     fireEvent.click(screen.getByRole("button", { name: "Cancel editing" }));
-    expect(screen.getByRole("dialog", { name: "Details" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Details" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
 
-    // 3. Switching to another node clears modal error
+    // 3. Switching to another node via the weekly sessions rail clears error
     fireEvent.click(screen.getByRole("button", { name: "Edit milestone" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect((await screen.findByRole("alert")).textContent).toContain(
@@ -1477,18 +1489,18 @@ describe("RoadmapWorkspace", () => {
     );
     fireEvent.click(
       screen.getByRole("button", {
-        name: "View details: Record an introduction",
-        hidden: true,
+        name: /Record an introduction/,
       }),
     );
     expect(
-      within(screen.getByRole("dialog", { name: "Details" })).getByText(
-        "Record an introduction",
+      within(screen.getByRole("region", { name: "Details" })).getByRole(
+        "heading",
+        { name: "Record an introduction" },
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
 
-    // 4. Switching to active roadmap clears modal error
+    // 4. Switching to active roadmap clears study view error
     fireEvent.click(screen.getByRole("button", { name: "Edit challenge" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect((await screen.findByRole("alert")).textContent).toContain(
@@ -1496,13 +1508,12 @@ describe("RoadmapWorkspace", () => {
     );
     const activeButton = screen.getByRole("button", {
       name: "Active roadmap",
-      hidden: true,
     });
     await waitFor(() =>
       expect(activeButton.hasAttribute("disabled")).toBe(false),
     );
     fireEvent.click(activeButton);
-    expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Details" })).toBeNull();
     expect(screen.getByText("Active path")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });

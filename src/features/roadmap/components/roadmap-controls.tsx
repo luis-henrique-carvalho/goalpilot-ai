@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 import type { WeeklyBudgetSummary } from "./roadmap-budget";
@@ -32,6 +33,7 @@ export function RoadmapControls({
   onOpenMobileBudget,
   onCopyActive,
   onApprove,
+  trailingSlot,
 }: {
   active: RoadmapProposalDTO | null;
   disabled: boolean;
@@ -49,6 +51,7 @@ export function RoadmapControls({
   onOpenMobileBudget: () => void;
   onCopyActive: () => void;
   onApprove: () => void;
+  trailingSlot?: ReactNode;
 }) {
   const t = useTranslations("Goals.roadmap");
   const isViewingActive = Boolean(active && showActive);
@@ -93,6 +96,7 @@ export function RoadmapControls({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        {trailingSlot}
         <div
           className="inline-flex rounded-lg border border-border bg-card p-0.5"
           role="group"

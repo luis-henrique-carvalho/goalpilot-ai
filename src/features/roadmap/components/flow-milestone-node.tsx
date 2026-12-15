@@ -1,12 +1,7 @@
 "use client";
 
 import { useContext } from "react";
-import {
-  Handle,
-  type Node,
-  type NodeProps,
-  type Position,
-} from "@xyflow/react";
+import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import {
   Calendar,
   ChevronDown,
@@ -29,6 +24,7 @@ export type MilestoneNodeData = {
   expanded: boolean;
   selected: boolean;
   prefixLabel: string;
+  estimatedHoursLabel?: string;
   topicsLabel: string;
   challengesLabel: string;
   toggleLabel: string;
@@ -59,9 +55,21 @@ export function MilestoneFlowNode({
         className="!size-2 !border-border !bg-muted-foreground/50"
       />
       <Handle
+        id="prereq-in"
+        type="target"
+        position={Position.Top}
+        className="!size-2 !border-border !bg-primary/70"
+      />
+      <Handle
         type="source"
         position={data.sourcePosition}
         className="!size-2 !border-border !bg-primary"
+      />
+      <Handle
+        id="prereq-out"
+        type="source"
+        position={Position.Bottom}
+        className="!size-2 !border-border !bg-primary/70"
       />
       <Button
         type="button"
@@ -73,7 +81,7 @@ export function MilestoneFlowNode({
         }}
         className="nodrag nopan block h-auto w-full cursor-pointer whitespace-normal p-0 text-left font-normal hover:bg-transparent focus-visible:ring-2"
       >
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-1.5">
           <Badge
             variant="secondary"
             className="gap-1 text-[11px] font-semibold"
@@ -81,10 +89,20 @@ export function MilestoneFlowNode({
             <Flag className="size-3" />
             {data.prefixLabel}
           </Badge>
-          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums">
-            <Calendar className="size-3" />
-            {data.targetDate}
-          </span>
+          <div className="flex items-center gap-1">
+            {data.estimatedHoursLabel ? (
+              <Badge
+                variant="outline"
+                className="px-1.5 py-0 text-[10px] tabular-nums"
+              >
+                {data.estimatedHoursLabel}
+              </Badge>
+            ) : null}
+            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums">
+              <Calendar className="size-3" />
+              {data.targetDate}
+            </span>
+          </div>
         </div>
         <div className="mt-2 line-clamp-2 text-sm font-semibold leading-snug break-words text-foreground">
           {data.title}

@@ -2,27 +2,30 @@
 // shadcn-ignore: workspace orchestrator composing Shadcn subcomponents
 
 import { useTranslations } from "next-intl";
-import type { StudyScheduleDTO } from "@/features/goals/goals.schemas";
+import type {
+  DiagnosticBrief,
+  StudyScheduleDTO,
+} from "@/features/goals/goals.schemas";
 import { GenerationStatus } from "@/features/roadmap/components/generation-status";
 import { type OtherGoalChallenge } from "@/features/roadmap/components/roadmap-availability";
-import { RoadmapDisplay } from "@/features/roadmap/components/roadmap-display";
 import { RoadmapIntroduction } from "@/features/roadmap/components/roadmap-introduction";
 import { RoadmapMessages } from "@/features/roadmap/components/roadmap-messages";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 import type { AppLocale } from "@/i18n/routing";
-import { RoadmapEditor } from "./roadmap-editor";
+import { AddMilestoneDialogButton } from "./roadmap-add-milestone-dialog";
 import { GuardedControls } from "./roadmap-guarded-controls";
 import { RoadmapMobileActions } from "./roadmap-mobile-actions";
 import { RoadmapMobileBudgetSheet } from "./roadmap-mobile-budget-sheet";
-import { RoadmapNodeModal } from "./roadmap-node-modal";
 import { RoadmapSidebar } from "./roadmap-sidebar";
 import { UnsavedDialog } from "./roadmap-unsaved-dialog";
+import { RoadmapWorkspaceBody } from "./roadmap-workspace-body";
 import { useRoadmapWorkspaceController } from "./use-roadmap-workspace-controller";
 
 interface RoadmapWorkspaceProps {
   goalId: string;
   goalTitle?: string;
   goalTargetDate: string;
+  diagnosticContext?: DiagnosticBrief | null;
   locale: AppLocale;
   proposal: RoadmapProposalDTO | null;
   proposals?: RoadmapProposalDTO[];
@@ -38,6 +41,7 @@ export function RoadmapWorkspace({
   goalId,
   goalTitle = "Learning goal",
   goalTargetDate,
+  diagnosticContext = null,
   locale,
   proposal,
   proposals,
@@ -62,9 +66,22 @@ export function RoadmapWorkspace({
     isPro,
   });
 
-  const modalOpen = Boolean(
-    c.displayedProposal && c.panel.node && c.panel.content,
+  const focusedNodeOpen = Boolean(
+    !c.editing && c.displayedProposal && c.panel.node && c.panel.content,
   );
+  const addMilestoneSlot =
+    !focusedNodeOpen &&
+    !c.editing &&
+    isPro &&
+    !c.isViewingActive &&
+    c.currentDraft ? (
+      <AddMilestoneDialogButton
+        proposal={c.currentDraft}
+        goalTargetDate={goalTargetDate}
+        disabled={c.actions.isSubmitting}
+        onSaveContent={(next) => c.savePanel(undefined, next)}
+      />
+    ) : null;
 
   return (
     <div className="space-y-4">
@@ -96,6 +113,7 @@ export function RoadmapWorkspace({
             onOpenMobileBudget={() => c.setMobileBudgetOpen(true)}
             onCopyActive={c.actions.copyActive}
             onApprove={c.actions.approve}
+            trailingSlot={addMilestoneSlot}
           />
           <GenerationStatus
             proposal={c.generation}
@@ -105,34 +123,19 @@ export function RoadmapWorkspace({
           />
           <RoadmapMessages
             copyWarning={c.copyWarning}
-            error={modalOpen ? null : c.actions.error}
+            error={focusedNodeOpen ? null : c.actions.error}
           />
-          {c.editing && c.currentDraft ? (
-            <RoadmapEditor
-              key={c.currentDraft.id}
-              proposal={c.currentDraft}
-              localToday={localToday}
-              saving={c.actions.isSubmitting}
-              onSave={(value) => c.savePanel(undefined, value)}
-              onCancel={() => {
-                c.setEditing(false);
-                c.actions.setError(null);
-              }}
-            />
-          ) : c.displayedProposal ? (
-            <RoadmapDisplay
-              view={c.view}
-              proposal={c.displayedProposal}
-              goalTitle={goalTitle}
-              goalTargetDate={goalTargetDate}
-              locale={locale}
-              masteredTopics={masteredTopics}
-              onToggleMastery={isPro ? c.actions.toggleMastery : undefined}
-              masteryPending={c.actions.isSubmitting}
-              selectedNode={c.panel.node}
-              onSelect={c.selectNode}
-            />
-          ) : null}
+          <RoadmapWorkspaceBody
+            c={c}
+            goalTitle={goalTitle}
+            goalTargetDate={goalTargetDate}
+            diagnosticContext={diagnosticContext}
+            locale={locale}
+            masteredTopics={masteredTopics}
+            localToday={localToday}
+            isPro={isPro}
+            focusedNodeOpen={focusedNodeOpen}
+          />
           <RoadmapMobileActions
             isPro={isPro}
             editing={c.editing}
@@ -148,6 +151,7 @@ export function RoadmapWorkspace({
         <RoadmapSidebar
           budget={c.budget}
           displayedProposal={c.displayedProposal}
+          diagnosticContext={diagnosticContext}
           schedule={schedule}
           localToday={localToday}
           goalTargetDate={goalTargetDate}
@@ -165,41 +169,6 @@ export function RoadmapWorkspace({
         />
       </div>
 
-      <RoadmapNodeModal
-        proposal={c.displayedProposal}
-        selection={c.panel.node}
-        content={c.panel.content}
-        locale={locale}
-        masteredTopics={masteredTopics}
-        onToggleMastery={isPro ? c.actions.toggleMastery : undefined}
-        masteryPending={c.actions.isSubmitting}
-        isPro={isPro}
-        isViewingActive={c.isViewingActive}
-        localToday={localToday}
-        editing={c.panel.panelEditing}
-        setEditing={c.panel.setPanelEditing}
-        error={c.actions.error}
-        onChange={(value) => {
-          c.panel.setContent(value);
-          c.panel.setDirty(true);
-        }}
-        onSave={() => c.savePanel()}
-        onCancelEdit={() =>
-          c.panel.guard((saved) => {
-            c.actions.setError(null);
-            c.panel.cancelPanelEdit(c.displayedProposal, saved);
-          })
-        }
-        onClose={() =>
-          c.panel.guard(() => {
-            c.actions.setError(null);
-            c.panel.resetPanel();
-          })
-        }
-        onAdd={(id) => c.panel.setNode({ type: "challenge", id })}
-        onRemove={(value) => c.savePanel(undefined, value)}
-      />
-
       <UnsavedDialog
         pending={c.panel.pending}
         setPending={c.panel.setPending}
@@ -207,12 +176,12 @@ export function RoadmapWorkspace({
         isSubmitting={c.actions.isSubmitting}
         savePanel={c.savePanel}
       />
-
       <RoadmapMobileBudgetSheet
         open={c.mobileBudgetOpen}
         onOpenChange={c.setMobileBudgetOpen}
         budget={c.budget}
         proposal={c.displayedProposal}
+        diagnosticContext={diagnosticContext}
         schedule={schedule}
         localToday={localToday}
         goalTargetDate={goalTargetDate}
