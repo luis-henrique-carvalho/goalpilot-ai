@@ -15,6 +15,7 @@ export function UnsavedDialog({
   pending,
   setPending,
   setDirty,
+  onDiscard,
   isSubmitting,
   savePanel,
 }: {
@@ -23,6 +24,7 @@ export function UnsavedDialog({
     React.SetStateAction<((saved?: RoadmapContent) => void) | null>
   >;
   setDirty: React.Dispatch<React.SetStateAction<boolean>>;
+  onDiscard?: () => void;
   isSubmitting: boolean;
   savePanel: (
     after?: (saved: RoadmapContent) => void,
@@ -55,6 +57,7 @@ export function UnsavedDialog({
               const next = pending;
               setPending(null);
               setDirty(false);
+              onDiscard?.();
               next?.();
             }}
           >

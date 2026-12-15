@@ -11,12 +11,14 @@ import type {
   DiagnosticBrief,
   StudyScheduleDTO,
 } from "@/features/goals/goals.schemas";
+import type { RoadmapCoachSessionMessage } from "@/features/roadmap/hooks/use-roadmap-coach";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 import {
   RoadmapAvailability,
   type OtherGoalChallenge,
 } from "./roadmap-availability";
 import type { WeeklyBudgetSummary } from "./roadmap-budget";
+import { RoadmapCoachHistoryCard } from "./roadmap-coach-history-card";
 import { RoadmapDiagnosticBriefSummary } from "./roadmap-diagnostic-brief-summary";
 
 export function RoadmapMobileBudgetSheet({
@@ -30,6 +32,7 @@ export function RoadmapMobileBudgetSheet({
   goalTargetDate,
   otherGoalChallenges,
   locale,
+  coachMessages = [],
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -41,6 +44,7 @@ export function RoadmapMobileBudgetSheet({
   goalTargetDate: string;
   otherGoalChallenges: OtherGoalChallenge[];
   locale: string;
+  coachMessages?: RoadmapCoachSessionMessage[];
 }) {
   const t = useTranslations("Goals.roadmap");
 
@@ -66,6 +70,7 @@ export function RoadmapMobileBudgetSheet({
           otherGoalChallenges={otherGoalChallenges}
           locale={locale}
         />
+        <RoadmapCoachHistoryCard messages={coachMessages} />
       </SheetContent>
     </Sheet>
   );

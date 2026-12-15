@@ -22,6 +22,7 @@ export function RoadmapNodeDetails({
   challengeMilestoneTitle,
   locale,
   masteredTopics,
+  isHighlighted = false,
   onToggleMastery,
   masteryPending,
   onSelectNode,
@@ -34,6 +35,7 @@ export function RoadmapNodeDetails({
   challengeMilestoneTitle?: string;
   locale: string;
   masteredTopics: string[];
+  isHighlighted?: boolean;
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending: boolean;
   onSelectNode?: (type: "milestone" | "challenge", id: string) => void;
@@ -91,6 +93,14 @@ export function RoadmapNodeDetails({
                 </Badge>
               ) : null}
             </>
+          ) : null}
+          {isHighlighted ? (
+            <Badge
+              variant="secondary"
+              className="border-amber-500/40 bg-amber-500/15"
+            >
+              {t("coachPreviewNodeBadge")}
+            </Badge>
           ) : null}
         </div>
 

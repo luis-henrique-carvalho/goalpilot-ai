@@ -572,3 +572,218 @@ for (const locale of ["en", "pt-BR"] as const) {
     );
   });
 }
+
+test("coach refinement on active roadmap auto-clones, previews, applies, and saves while preserving active roadmap", async ({
+  page,
+}) => {
+  const learner = await signUp(page, "en");
+  usersToCleanup.push(learner.id);
+
+  const ctx = createE2eDb();
+  const goalId = randomUUID();
+  const activeProposalId = randomUUID();
+  const today = datePlusDays(0);
+  const deadline = datePlusDays(60);
+  const start = weekStart(today);
+  const activeData = roadmap("Active milestone", 40, today, deadline);
+
+  try {
+    await ctx.db.insert(subscription).values({
+      id: randomUUID(),
+      userId: learner.id,
+      stripeCustomerId: `cus_${randomUUID()}`,
+      stripeSubscriptionId: `sub_${randomUUID()}`,
+      planKey: "pro",
+      status: "active",
+      currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000),
+    });
+    await ctx.db.insert(studySchedule).values({
+      id: randomUUID(),
+      userId: learner.id,
+      timezone: "UTC",
+      mondayMinutes: 60,
+      tuesdayMinutes: 60,
+      wednesdayMinutes: 60,
+      thursdayMinutes: 60,
+      fridayMinutes: 60,
+      saturdayMinutes: 60,
+      sundayMinutes: 60,
+    });
+    await ctx.db.insert(learningGoal).values({
+      id: goalId,
+      userId: learner.id,
+      outcome: "Photography portfolio",
+      targetDate: deadline,
+      successCriterion: "Ten portraits",
+      firstChallenge: "Take a portrait",
+    });
+    await ctx.db.insert(learningRoadmapProposal).values({
+      id: activeProposalId,
+      userId: learner.id,
+      goalId,
+      locale: "en",
+      weekStart: start,
+      timezone: "UTC",
+      status: "active",
+      createdAt: new Date(Date.now() - 10_000),
+    });
+    await seedProposalContent(ctx.db, activeProposalId, activeData);
+  } finally {
+    await ctx.cleanup();
+  }
+
+  const clonedProposalId = randomUUID();
+  const clonedMilestoneId = randomUUID();
+  const clonedChallengeId = randomUUID();
+
+  await page.route("**/api/goals/*/roadmap/coach", async (route) => {
+    const dbCtx = createE2eDb();
+    try {
+      await dbCtx.db.transaction(async (tx) => {
+        await tx.insert(learningRoadmapProposal).values({
+          id: clonedProposalId,
+          userId: learner.id,
+          goalId,
+          parentProposalId: activeProposalId,
+          locale: "en",
+          weekStart: start,
+          timezone: "UTC",
+          status: "completed",
+          createdAt: new Date(),
+        });
+        await seedProposalContent(tx, clonedProposalId, {
+          milestones: [
+            {
+              id: clonedMilestoneId,
+              title: activeData.milestones[0].title,
+              description: activeData.milestones[0].description,
+              targetDate: deadline,
+              topics: activeData.milestones[0].topics,
+            },
+          ],
+          challenges: [
+            {
+              id: clonedChallengeId,
+              milestoneId: clonedMilestoneId,
+              title: activeData.challenges[0].title,
+              date: today,
+              durationMinutes: 40,
+              instructions: activeData.challenges[0].instructions,
+              completionCriterion: activeData.challenges[0].completionCriterion,
+            },
+          ],
+        });
+      });
+    } finally {
+      await dbCtx.cleanup();
+    }
+
+    const clonedDraftDto = {
+      id: clonedProposalId,
+      goalId,
+      parentProposalId: activeProposalId,
+      status: "completed",
+      isActive: false,
+      weekStart: start,
+      timezone: "UTC",
+      milestones: [
+        {
+          id: clonedMilestoneId,
+          title: activeData.milestones[0].title,
+          description: activeData.milestones[0].description,
+          targetDate: deadline,
+          topics: activeData.milestones[0].topics,
+        },
+      ],
+      challenges: [
+        {
+          id: clonedChallengeId,
+          milestoneId: clonedMilestoneId,
+          title: activeData.challenges[0].title,
+          date: today,
+          durationMinutes: 40,
+          instructions: activeData.challenges[0].instructions,
+          completionCriterion: activeData.challenges[0].completionCriterion,
+        },
+      ],
+    };
+
+    const proposedContent = {
+      milestones: clonedDraftDto.milestones,
+      challenges: [
+        {
+          ...clonedDraftDto.challenges[0],
+          title: "Lighter natural light drill",
+          durationMinutes: 20,
+        },
+      ],
+    };
+
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true,
+        reply: "Shortened today's challenge to 20 minutes.",
+        changeSummary: "Updated today's challenge to 20 min.",
+        changedNodeIds: [clonedChallengeId],
+        proposedContent,
+        draftProposal: clonedDraftDto,
+      }),
+    });
+  });
+
+  await page.goto(`/en/goals/${goalId}/roadmap`);
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await expect(
+    page.getByText("Practice Active milestone", { exact: true }),
+  ).toBeVisible();
+
+  await page
+    .getByLabel("Adjust roadmap with Coach")
+    .fill("Make today's session 20 minutes");
+  await page.getByRole("button", { name: "Propose adjustment" }).click();
+
+  await expect(
+    page.getByRole("button", { name: "Proposal 1", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  const previewBanner = page.getByRole("region", {
+    name: "Preview of Coach’s suggested adjustment",
+  });
+  await expect(previewBanner).toBeVisible();
+  await expect(
+    previewBanner.getByText("Shortened today's challenge to 20 minutes."),
+  ).toBeVisible();
+
+  const highlightedNode = page.getByRole("button", {
+    name: "View details: Lighter natural light drill",
+  });
+  await expect(highlightedNode).toHaveAttribute("data-highlighted", "true");
+
+  await previewBanner.getByRole("button", { name: "Apply to draft" }).click();
+  await expect(previewBanner).toHaveCount(0);
+
+  const unsavedNotice = page.getByRole("status").filter({
+    hasText: "Coach changes applied to draft.",
+  });
+  await expect(unsavedNotice).toBeVisible();
+  await unsavedNotice.getByRole("button", { name: "Save changes" }).click();
+  await expect(unsavedNotice).toHaveCount(0);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Proposal 1", exact: true }).click();
+  await expect(
+    page.getByText("Lighter natural light drill", { exact: true }),
+  ).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "Active roadmap", exact: true })
+    .click();
+  await expect(
+    page.getByText("Practice Active milestone", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Lighter natural light drill", { exact: true }),
+  ).toHaveCount(0);
+});

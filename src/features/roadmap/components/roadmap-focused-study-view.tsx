@@ -19,6 +19,7 @@ export function RoadmapFocusedStudyView({
   view,
   locale,
   masteredTopics,
+  highlightedNodeIds = [],
   onToggleMastery,
   masteryPending,
   isPro,
@@ -41,6 +42,7 @@ export function RoadmapFocusedStudyView({
   view: "map" | "list";
   locale: string;
   masteredTopics: string[];
+  highlightedNodeIds?: readonly string[];
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending: boolean;
   isPro: boolean;
@@ -140,6 +142,7 @@ export function RoadmapFocusedStudyView({
               selection={selection}
               locale={locale}
               masteredTopics={masteredTopics}
+              highlightedNodeIds={highlightedNodeIds}
               onToggleMastery={onToggleMastery}
               masteryPending={masteryPending}
               isPro={isPro}
@@ -163,6 +166,7 @@ export function RoadmapFocusedStudyView({
         <RoadmapWeekSessionsRail
           challenges={content.challenges}
           selection={selection}
+          highlightedNodeIds={highlightedNodeIds}
           onSelectChallenge={(id) => onSelectNode("challenge", id)}
         />
       </div>

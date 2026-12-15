@@ -17,6 +17,7 @@ export function GuardedControls({
   view,
   budget,
   guard,
+  guardDraft,
   resetPanel,
   changeView,
   setShowActive,
@@ -38,6 +39,7 @@ export function GuardedControls({
   view: "map" | "list";
   budget: WeeklyBudgetSummary;
   guard: (a: () => void) => void;
+  guardDraft?: (a: () => void) => void;
   resetPanel: () => void;
   changeView: (v: "map" | "list") => void;
   setShowActive: React.Dispatch<React.SetStateAction<boolean>>;
@@ -49,6 +51,7 @@ export function GuardedControls({
   onApprove: () => void;
   trailingSlot?: ReactNode;
 }) {
+  const versionGuard = guardDraft ?? guard;
   return active || selected ? (
     <RoadmapControls
       disabled={editing || isSubmitting}
@@ -69,7 +72,7 @@ export function GuardedControls({
         })
       }
       onActive={() =>
-        guard(() => {
+        versionGuard(() => {
           resetPanel();
           setShowActive(true);
           setCopyWarning(false);
@@ -77,7 +80,7 @@ export function GuardedControls({
         })
       }
       onDraft={(id) =>
-        guard(() => {
+        versionGuard(() => {
           resetPanel();
           setSelectedId(id);
           setShowActive(false);
@@ -87,7 +90,7 @@ export function GuardedControls({
       }
       onOpenMobileBudget={onOpenMobileBudget}
       onCopyActive={onCopyActive}
-      onApprove={() => guard(onApprove)}
+      onApprove={() => versionGuard(onApprove)}
     />
   ) : null;
 }

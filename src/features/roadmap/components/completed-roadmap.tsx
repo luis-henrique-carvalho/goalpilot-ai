@@ -9,6 +9,7 @@ export function CompletedRoadmap({
   proposal,
   locale,
   masteredTopics = [],
+  highlightedNodeIds = [],
   onToggleMastery,
   masteryPending = false,
   onSelect,
@@ -16,6 +17,7 @@ export function CompletedRoadmap({
   proposal: RoadmapProposalDTO;
   locale: string;
   masteredTopics?: string[];
+  highlightedNodeIds?: readonly string[];
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending?: boolean;
   onSelect?: (type: "milestone" | "challenge", id: string) => void;
@@ -29,10 +31,29 @@ export function CompletedRoadmap({
 
   if (!sortedMilestones.length) return null;
 
+  const highlightedSet = new Set(highlightedNodeIds);
+  const autoOpenIds =
+    highlightedSet.size === 0
+      ? openIds
+      : Array.from(
+          new Set([
+            ...openIds,
+            ...sortedMilestones
+              .filter(
+                (m) =>
+                  highlightedSet.has(m.id) ||
+                  proposal.challenges.some(
+                    (c) => c.milestoneId === m.id && highlightedSet.has(c.id),
+                  ),
+              )
+              .map((m) => m.id),
+          ]),
+        );
+
   return (
     <Accordion
       multiple
-      value={openIds}
+      value={autoOpenIds}
       onValueChange={setOpenIds}
       className="divide-y divide-border rounded-xl border border-border bg-card"
     >
@@ -46,6 +67,7 @@ export function CompletedRoadmap({
           )}
           locale={locale}
           masteredTopics={masteredTopics}
+          highlightedNodeIds={highlightedNodeIds}
           onToggleMastery={onToggleMastery}
           masteryPending={masteryPending}
           onSelect={onSelect}

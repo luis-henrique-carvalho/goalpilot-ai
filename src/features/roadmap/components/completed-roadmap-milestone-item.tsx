@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, Check, Pencil, Sparkles } from "lucide-react";
+import { Calendar, Check, Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   AccordionContent,
@@ -13,6 +13,7 @@ import { Typography } from "@/components/ui/typography";
 import { formatCalendarDate } from "@/features/goals/goal-date-utils";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 import { cn } from "@/lib/utils";
+import { CompletedRoadmapChallengeButton } from "./completed-roadmap-challenge-button";
 
 type Milestone = RoadmapProposalDTO["milestones"][number];
 type Challenge = RoadmapProposalDTO["challenges"][number];
@@ -23,6 +24,7 @@ export function CompletedRoadmapMilestoneItem({
   challenges,
   locale,
   masteredTopics,
+  highlightedNodeIds = [],
   onToggleMastery,
   masteryPending,
   onSelect,
@@ -32,20 +34,39 @@ export function CompletedRoadmapMilestoneItem({
   challenges: Challenge[];
   locale: string;
   masteredTopics: string[];
+  highlightedNodeIds?: readonly string[];
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending: boolean;
   onSelect?: (type: "milestone" | "challenge", id: string) => void;
 }) {
   const t = useTranslations("Goals.roadmap");
+  const highlightedSet = new Set(highlightedNodeIds);
+  const milestoneHighlighted = highlightedSet.has(milestone.id);
 
   return (
-    <AccordionItem value={milestone.id} className="px-4">
+    <AccordionItem
+      value={milestone.id}
+      data-highlighted={milestoneHighlighted ? "true" : undefined}
+      className={cn(
+        "px-4",
+        milestoneHighlighted &&
+          "bg-amber-500/10 ring-1 ring-inset ring-amber-500/40",
+      )}
+    >
       <AccordionTrigger className="py-3.5 hover:no-underline">
         <div className="flex min-w-0 flex-1 flex-col gap-1 pr-3 text-left">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <Badge variant="outline" className="text-[11px]">
               {t("milestoneNumber", { number: index + 1 })}
             </Badge>
+            {milestoneHighlighted ? (
+              <Badge
+                variant="secondary"
+                className="border-amber-500/40 bg-amber-500/15 text-[10px]"
+              >
+                {t("coachPreviewNodeBadge")}
+              </Badge>
+            ) : null}
             {milestone.estimatedHours != null ? (
               <Badge variant="secondary" className="text-[11px] tabular-nums">
                 {t("estimatedHoursShort", { hours: milestone.estimatedHours })}
@@ -152,40 +173,13 @@ export function CompletedRoadmapMilestoneItem({
             </Typography>
             <div className="space-y-2">
               {challenges.map((challenge) => (
-                <Button
+                <CompletedRoadmapChallengeButton
                   key={challenge.id}
-                  type="button"
-                  variant="outline"
-                  aria-label={t("viewDetails", { title: challenge.title })}
-                  onClick={() => onSelect?.("challenge", challenge.id)}
-                  className="h-auto w-full justify-between gap-3 rounded-lg bg-muted/20 p-2.5 text-left font-normal whitespace-normal hover:border-primary/40 hover:bg-muted/40"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-semibold break-words text-foreground">
-                        {challenge.title}
-                      </span>
-                      {challenge.isReferenceChallenge ? (
-                        <Badge
-                          variant="secondary"
-                          className="gap-1 px-1.5 py-0 text-[10px]"
-                        >
-                          <Sparkles className="size-2.5" />
-                          {t("referenceChallengeBadge")}
-                        </Badge>
-                      ) : null}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-muted-foreground">
-                      {formatCalendarDate(challenge.date, locale)}
-                      {challenge.steps && challenge.steps.length > 0
-                        ? ` · ${t("stepsCountShort", { count: challenge.steps.length })}`
-                        : ""}
-                    </div>
-                  </div>
-                  <Badge variant="secondary" className="shrink-0 tabular-nums">
-                    {t("minutes", { minutes: challenge.durationMinutes })}
-                  </Badge>
-                </Button>
+                  challenge={challenge}
+                  locale={locale}
+                  highlighted={highlightedSet.has(challenge.id)}
+                  onSelect={onSelect}
+                />
               ))}
             </div>
           </div>

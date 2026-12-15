@@ -23,6 +23,7 @@ export type MilestoneNodeData = {
   challengeCount: number;
   expanded: boolean;
   selected: boolean;
+  highlighted?: boolean;
   prefixLabel: string;
   estimatedHoursLabel?: string;
   topicsLabel: string;
@@ -42,11 +43,14 @@ export function MilestoneFlowNode({
 
   return (
     <div
+      data-highlighted={data.highlighted ? "true" : undefined}
       className={cn(
         "w-60 rounded-xl border bg-card p-3 text-card-foreground shadow-sm transition-shadow hover:shadow-md",
-        data.selected
-          ? "border-primary ring-2 ring-primary/35"
-          : "border-border",
+        data.highlighted
+          ? "border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/30"
+          : data.selected
+            ? "border-primary ring-2 ring-primary/35"
+            : "border-border",
       )}
     >
       <Handle

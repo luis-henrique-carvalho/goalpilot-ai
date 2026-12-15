@@ -21,6 +21,7 @@ export function RoadmapDraftPanel({
   selection,
   locale,
   masteredTopics,
+  highlightedNodeIds = [],
   onToggleMastery,
   masteryPending,
   isPro,
@@ -42,6 +43,7 @@ export function RoadmapDraftPanel({
   selection: NodeSelection;
   locale: string;
   masteredTopics: string[];
+  highlightedNodeIds?: readonly string[];
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending: boolean;
   isPro: boolean;
@@ -120,6 +122,7 @@ export function RoadmapDraftPanel({
             }
             locale={locale}
             masteredTopics={masteredTopics}
+            isHighlighted={highlightedNodeIds.includes(selection.id)}
             onToggleMastery={onToggleMastery}
             masteryPending={masteryPending}
             onSelectNode={onSelectNode}

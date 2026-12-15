@@ -50,16 +50,17 @@ export function RoadmapWorkspaceBody({
     focusedNodeOpen &&
     c.displayedProposal &&
     c.panel.node &&
-    c.panel.content
+    c.effectivePanelContent
   ) {
     return (
       <RoadmapFocusedStudyView
         proposal={c.displayedProposal}
         selection={c.panel.node}
-        content={c.panel.content}
+        content={c.effectivePanelContent}
         view={c.view}
         locale={locale}
         masteredTopics={masteredTopics}
+        highlightedNodeIds={c.highlightedNodeIds}
         onToggleMastery={isPro ? c.actions.toggleMastery : undefined}
         masteryPending={c.actions.isSubmitting}
         isPro={isPro}
@@ -71,6 +72,9 @@ export function RoadmapWorkspaceBody({
         onChange={(value) => {
           c.panel.setContent(value);
           c.panel.setDirty(true);
+          if (c.hasUnsavedCoachDraft && c.currentDraft) {
+            c.setUnsavedDraft({ id: c.currentDraft.id, content: value });
+          }
         }}
         onSave={() => c.savePanel()}
         onCancelEdit={() =>
@@ -112,6 +116,7 @@ export function RoadmapWorkspaceBody({
         onToggleMastery={isPro ? c.actions.toggleMastery : undefined}
         masteryPending={c.actions.isSubmitting}
         selectedNode={c.panel.node}
+        highlightedNodeIds={c.highlightedNodeIds}
         onSelect={c.selectNode}
       />
     </>

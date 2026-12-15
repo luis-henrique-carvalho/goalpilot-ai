@@ -455,10 +455,10 @@ export function verifyMilestonesTopology(
   return { ok: defects.length === 0, defects };
 }
 
-function normalizeStepMinutes(
-  steps: ChallengeDesignOutput["steps"],
+export function normalizeStepMinutes<T extends { minutes: number }>(
+  steps: readonly T[],
   durationMinutes: number,
-): ChallengeDesignOutput["steps"] {
+): T[] {
   if (steps.length === 0 || durationMinutes < steps.length) {
     return steps.map((step) => ({
       ...step,

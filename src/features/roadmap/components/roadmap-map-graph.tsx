@@ -52,6 +52,7 @@ function appendChallenges({
   isLeft,
   locale,
   selectedNode,
+  highlightedSet,
   labels,
   nodes,
   edges,
@@ -63,6 +64,7 @@ function appendChallenges({
   isLeft: boolean;
   locale: string;
   selectedNode?: MapNodeSelection | null;
+  highlightedSet: ReadonlySet<string>;
   labels: GraphLabels;
   nodes: Node[];
   edges: Edge[];
@@ -90,6 +92,7 @@ function appendChallenges({
         metaSummary: formatChallengeMetaSummary(c, labels),
         selected:
           selectedNode?.type === "challenge" && selectedNode.id === c.id,
+        highlighted: highlightedSet.has(c.id),
         targetPosition: isLeft ? Position.Right : Position.Left,
       } satisfies ChallengeNodeData,
     });
@@ -116,6 +119,7 @@ export function buildRoadmapGraph({
   goalTargetDate,
   locale,
   selectedNode,
+  highlightedNodeIds = [],
   labels,
   onToggleExpand,
 }: {
@@ -126,9 +130,11 @@ export function buildRoadmapGraph({
   goalTargetDate?: string;
   locale: string;
   selectedNode?: MapNodeSelection | null;
+  highlightedNodeIds?: readonly string[];
   labels: GraphLabels;
   onToggleExpand: (id: string) => void;
 }) {
+  const highlightedSet = new Set(highlightedNodeIds);
   const positions = layoutRoadmap(milestones, challenges, expanded);
   const milestoneIdSet = new Set(milestones.map((m) => m.id));
   const nodes: Node[] = [
@@ -173,6 +179,7 @@ export function buildRoadmapGraph({
         expanded: open,
         selected:
           selectedNode?.type === "milestone" && selectedNode.id === m.id,
+        highlighted: highlightedSet.has(m.id),
         prefixLabel: labels.milestoneNumberLabel(index + 1),
         estimatedHoursLabel:
           m.estimatedHours != null
@@ -228,6 +235,7 @@ export function buildRoadmapGraph({
         isLeft,
         locale,
         selectedNode,
+        highlightedSet,
         labels,
         nodes,
         edges,

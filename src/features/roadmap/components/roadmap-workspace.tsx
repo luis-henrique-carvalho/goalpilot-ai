@@ -13,10 +13,13 @@ import { RoadmapMessages } from "@/features/roadmap/components/roadmap-messages"
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 import type { AppLocale } from "@/i18n/routing";
 import { AddMilestoneDialogButton } from "./roadmap-add-milestone-dialog";
+import { RoadmapCoachBar } from "./roadmap-coach-bar";
+import { RoadmapCoachPreviewBanner } from "./roadmap-coach-preview-banner";
 import { GuardedControls } from "./roadmap-guarded-controls";
 import { RoadmapMobileActions } from "./roadmap-mobile-actions";
 import { RoadmapMobileBudgetSheet } from "./roadmap-mobile-budget-sheet";
 import { RoadmapSidebar } from "./roadmap-sidebar";
+import { RoadmapUnsavedCoachBanner } from "./roadmap-unsaved-coach-banner";
 import { UnsavedDialog } from "./roadmap-unsaved-dialog";
 import { RoadmapWorkspaceBody } from "./roadmap-workspace-body";
 import { useRoadmapWorkspaceController } from "./use-roadmap-workspace-controller";
@@ -67,7 +70,10 @@ export function RoadmapWorkspace({
   });
 
   const focusedNodeOpen = Boolean(
-    !c.editing && c.displayedProposal && c.panel.node && c.panel.content,
+    !c.editing &&
+    c.displayedProposal &&
+    c.panel.node &&
+    c.effectivePanelContent,
   );
   const addMilestoneSlot =
     !focusedNodeOpen &&
@@ -78,7 +84,7 @@ export function RoadmapWorkspace({
       <AddMilestoneDialogButton
         proposal={c.currentDraft}
         goalTargetDate={goalTargetDate}
-        disabled={c.actions.isSubmitting}
+        disabled={c.actions.isSubmitting || c.coach.isSubmitting}
         onSaveContent={(next) => c.savePanel(undefined, next)}
       />
     ) : null;
@@ -104,6 +110,7 @@ export function RoadmapWorkspace({
             view={c.view}
             budget={c.budget}
             guard={c.panel.guard}
+            guardDraft={c.guardDraft}
             resetPanel={c.panel.resetPanel}
             changeView={c.changeView}
             setShowActive={c.setShowActive}
@@ -125,6 +132,36 @@ export function RoadmapWorkspace({
             copyWarning={c.copyWarning}
             error={focusedNodeOpen ? null : c.actions.error}
           />
+          {!c.editing && c.displayedProposal ? (
+            <RoadmapCoachBar
+              scope={c.coachScope}
+              isPro={isPro}
+              isPendingGeneration={c.isPending}
+              isBusy={c.actions.isSubmitting}
+              isSubmitting={c.coach.isSubmitting}
+              error={c.coach.error}
+              onClearError={c.coach.clearError}
+              onSubmit={c.submitCoachPrompt}
+            />
+          ) : null}
+          {!c.editing && c.activeCoachPreview ? (
+            <RoadmapCoachPreviewBanner
+              preview={c.activeCoachPreview}
+              disabled={c.actions.isSubmitting || c.coach.isSubmitting}
+              onApply={c.applyCoachPreview}
+              onDiscard={c.coach.discardPreview}
+            />
+          ) : null}
+          {!c.editing &&
+          !c.panel.panelEditing &&
+          !c.activeCoachPreview &&
+          c.hasUnsavedCoachDraft ? (
+            <RoadmapUnsavedCoachBanner
+              isSubmitting={c.actions.isSubmitting}
+              onDiscard={c.discardUnsavedCoachDraft}
+              onSave={() => c.savePanel()}
+            />
+          ) : null}
           <RoadmapWorkspaceBody
             c={c}
             goalTitle={goalTitle}
@@ -144,7 +181,7 @@ export function RoadmapWorkspace({
             showGenerateAnother={c.showGenerateAnother}
             isSubmitting={c.actions.isSubmitting}
             onEditProposal={c.handleEditProposal}
-            onGenerateAnother={() => c.panel.guard(c.handleGenerate)}
+            onGenerateAnother={() => c.guardDraft(c.handleGenerate)}
           />
         </section>
 
@@ -157,15 +194,16 @@ export function RoadmapWorkspace({
           goalTargetDate={goalTargetDate}
           otherGoalChallenges={otherGoalChallenges}
           locale={locale}
+          coachMessages={c.coach.messages}
           isPro={isPro}
           isViewingActive={c.isViewingActive}
           isSubmitting={c.actions.isSubmitting}
           editing={c.editing}
           showGenerateAnother={c.showGenerateAnother}
           onCopyActive={c.actions.copyActive}
-          onApprove={() => c.panel.guard(c.actions.approve)}
+          onApprove={() => c.guardDraft(c.actions.approve)}
           onEditProposal={c.handleEditProposal}
-          onGenerateAnother={() => c.panel.guard(c.handleGenerate)}
+          onGenerateAnother={() => c.guardDraft(c.handleGenerate)}
         />
       </div>
 
@@ -173,6 +211,7 @@ export function RoadmapWorkspace({
         pending={c.panel.pending}
         setPending={c.panel.setPending}
         setDirty={c.panel.setDirty}
+        onDiscard={c.discardUnsavedCoachDraft}
         isSubmitting={c.actions.isSubmitting}
         savePanel={c.savePanel}
       />
@@ -187,6 +226,7 @@ export function RoadmapWorkspace({
         goalTargetDate={goalTargetDate}
         otherGoalChallenges={otherGoalChallenges}
         locale={locale}
+        coachMessages={c.coach.messages}
       />
     </div>
   );

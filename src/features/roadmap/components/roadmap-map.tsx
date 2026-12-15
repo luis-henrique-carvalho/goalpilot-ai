@@ -49,6 +49,7 @@ export function RoadmapMap({
   goalTargetDate,
   locale,
   selectedNode,
+  highlightedNodeIds = [],
   onSelect,
 }: {
   proposal: RoadmapProposalDTO;
@@ -56,6 +57,7 @@ export function RoadmapMap({
   goalTargetDate?: string;
   locale: string;
   selectedNode?: MapNodeSelection | null;
+  highlightedNodeIds?: readonly string[];
   onSelect: (type: "milestone" | "challenge", id: string) => void;
 }) {
   const t = useTranslations("Goals.roadmap");
@@ -93,16 +95,29 @@ export function RoadmapMap({
     [],
   );
 
+  const effectiveExpanded = useMemo(() => {
+    if (highlightedNodeIds.length === 0) return expanded;
+    const highlightedSet = new Set(highlightedNodeIds);
+    const autoExpanded = new Set(expanded);
+    for (const challenge of proposal.challenges) {
+      if (highlightedSet.has(challenge.id)) {
+        autoExpanded.add(challenge.milestoneId);
+      }
+    }
+    return [...autoExpanded];
+  }, [expanded, highlightedNodeIds, proposal.challenges]);
+
   const { nodes, edges } = useMemo(
     () =>
       buildRoadmapGraph({
         milestones,
         challenges: proposal.challenges,
-        expanded,
+        expanded: effectiveExpanded,
         goalTitle,
         goalTargetDate,
         locale,
         selectedNode: selectedNode ?? null,
+        highlightedNodeIds,
         labels: {
           goalBadge: t("goalBadge"),
           milestoneNumberLabel: (number) => t("milestoneNumber", { number }),
@@ -125,11 +140,12 @@ export function RoadmapMap({
     [
       milestones,
       proposal.challenges,
-      expanded,
+      effectiveExpanded,
       goalTitle,
       goalTargetDate,
       locale,
       selectedNode,
+      highlightedNodeIds,
       t,
       handleToggleExpand,
     ],
@@ -154,7 +170,7 @@ export function RoadmapMap({
         <SelectNodeContext.Provider value={handleSelectNode}>
           <ReactFlowProvider>
             <FlowViewportFitter
-              triggerKey={`${proposal.id}:${expanded.join(",")}`}
+              triggerKey={`${proposal.id}:${effectiveExpanded.join(",")}`}
             />
             <ReactFlow
               ariaLabelConfig={{

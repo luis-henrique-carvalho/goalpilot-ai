@@ -26,6 +26,7 @@ export type ChallengeNodeData = {
   referenceBadgeLabel?: string;
   metaSummary?: string;
   selected: boolean;
+  highlighted?: boolean;
   targetPosition: Position;
 };
 
@@ -39,15 +40,18 @@ export function ChallengeFlowNode({
       type="button"
       variant="ghost"
       aria-label={data.detailsLabel}
+      data-highlighted={data.highlighted ? "true" : undefined}
       onClick={(event) => {
         event.stopPropagation();
         selectNode("challenge", data.id);
       }}
       className={cn(
         "nodrag nopan relative block h-auto w-60 cursor-pointer whitespace-normal rounded-xl border border-dashed bg-muted/40 p-3 text-left font-normal text-card-foreground shadow-xs transition-all hover:bg-muted/70",
-        data.selected
-          ? "border-solid border-primary bg-card ring-2 ring-primary/35"
-          : "border-border",
+        data.highlighted
+          ? "border-solid border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/30"
+          : data.selected
+            ? "border-solid border-primary bg-card ring-2 ring-primary/35"
+            : "border-border",
       )}
     >
       <Handle
