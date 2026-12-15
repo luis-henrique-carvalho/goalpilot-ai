@@ -1,9 +1,6 @@
 import "server-only";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { createOpenAI } from "@ai-sdk/openai";
-import { generateText, Output, type LanguageModel } from "ai";
+import { generateText, Output } from "ai";
 import type { db as defaultDb } from "@/db";
 import {
   diagnosticCoachRawModelOutputSchema,
@@ -28,6 +25,7 @@ import {
   AiConfigurationError,
   resolveAiTarget,
 } from "@/lib/ai/ai-models.server";
+import { createLanguageModel } from "@/lib/ai/ai-sdk.server";
 import type { AiProvider } from "@/lib/ai/ai.schemas";
 import { logger } from "@/lib/observability/logger.server";
 import { withSpan } from "@/lib/observability/tracer.server";
@@ -108,21 +106,6 @@ export interface RunDiagnosticCoachTurnDeps {
   modelPricing?: Readonly<Record<string, ModelTokenPricing>>;
 }
 
-function createDiagnosticLanguageModel(
-  provider: AiProvider,
-  model: string,
-  apiKey: string,
-): LanguageModel {
-  switch (provider) {
-    case "openai":
-      return createOpenAI({ apiKey })(model);
-    case "gemini":
-      return createGoogleGenerativeAI({ apiKey })(model);
-    case "anthropic":
-      return createAnthropic({ apiKey })(model);
-  }
-}
-
 async function defaultRunDiagnosticInference({
   provider,
   model,
@@ -131,7 +114,7 @@ async function defaultRunDiagnosticInference({
   messages,
   timeoutMs = DIAGNOSTIC_INFERENCE_TIMEOUT_MS,
 }: DiagnosticInferenceInput): Promise<DiagnosticInferenceOutput> {
-  const languageModel = createDiagnosticLanguageModel(provider, model, apiKey);
+  const languageModel = createLanguageModel(provider, model, apiKey);
   const result = await generateText({
     model: languageModel,
     instructions,

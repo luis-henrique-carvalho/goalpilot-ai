@@ -15,10 +15,10 @@ import {
   calculateWeeklyMinutes,
   createLearningGoalInputSchemaForToday,
   deleteLearningGoalInputSchema,
-  diagnosticBriefSchema,
   evaluateGoalFeasibility,
   getLocalIsoDate,
   normalizeDiagnosticBrief,
+  parseDiagnosticContextJson,
   resolveGoalValidationErrorCode,
   updateLearningGoalInputSchemaForToday,
   type BaselineStatus,
@@ -94,24 +94,6 @@ function mapStudyScheduleToDTO(row: StudySchedule): StudyScheduleDTO {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
-}
-
-function parseDiagnosticContextJson(
-  raw: string | null,
-): DiagnosticBrief | null {
-  if (!raw) {
-    return null;
-  }
-  try {
-    const parsedJson: unknown = JSON.parse(raw);
-    const validated = diagnosticBriefSchema.safeParse(parsedJson);
-    if (!validated.success) {
-      return null;
-    }
-    return normalizeDiagnosticBrief(validated.data);
-  } catch {
-    return null;
-  }
 }
 
 function serializeDiagnosticContext(

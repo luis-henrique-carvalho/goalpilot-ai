@@ -13,6 +13,7 @@ import {
   normalizeGeminiOutput,
   normalizeOpenAiOutput,
   resolveAiTarget,
+  resolveStageAiTarget,
 } from "./ai-models.server";
 
 describe("ai-models.server", () => {
@@ -86,6 +87,86 @@ describe("ai-models.server", () => {
       );
       expect(() => resolveAiTarget({ provider: "anthropic" })).toThrow(
         /ANTHROPIC_API_KEY/,
+      );
+    });
+  });
+
+  describe("resolveStageAiTarget", () => {
+    it("falls back to resolveAiTarget when stage-specific env vars are unset", () => {
+      vi.stubEnv("AI_DEFAULT_PROVIDER", "gemini");
+      vi.stubEnv("AI_DEFAULT_MODEL", "gemini-2.5-pro");
+      vi.stubEnv("GEMINI_API_KEY", "gem-test-key");
+
+      expect(resolveStageAiTarget("roadmap_planner")).toEqual({
+        provider: "gemini",
+        model: "gemini-2.5-pro",
+        apiKey: "gem-test-key",
+      });
+      expect(resolveStageAiTarget("roadmap_critic")).toEqual({
+        provider: "gemini",
+        model: "gemini-2.5-pro",
+        apiKey: "gem-test-key",
+      });
+    });
+
+    it("resolves stage-specific provider and model overrides independently per role", () => {
+      vi.stubEnv("AI_DEFAULT_PROVIDER", "openai");
+      vi.stubEnv("AI_DEFAULT_MODEL", "gpt-4o-mini");
+      vi.stubEnv("OPENAI_API_KEY", "sk-test-openai");
+      vi.stubEnv("GEMINI_API_KEY", "gem-test-key");
+      vi.stubEnv("ANTHROPIC_API_KEY", "ant-test-key");
+
+      vi.stubEnv("AI_ROADMAP_PLANNER_PROVIDER", "anthropic");
+      vi.stubEnv("AI_ROADMAP_PLANNER_MODEL", "claude-sonnet-4-0");
+      vi.stubEnv("AI_ROADMAP_DESIGNER_PROVIDER", "gemini");
+      vi.stubEnv("AI_ROADMAP_DESIGNER_MODEL", "gemini-2.5-pro");
+      vi.stubEnv("AI_ROADMAP_CRITIC_MODEL", "gpt-4.1-mini");
+      vi.stubEnv("AI_ROADMAP_COACH_PROVIDER", "openai");
+      vi.stubEnv("AI_ROADMAP_COACH_MODEL", "gpt-4o");
+
+      expect(resolveStageAiTarget("roadmap_planner")).toEqual({
+        provider: "anthropic",
+        model: "claude-sonnet-4-0",
+        apiKey: "ant-test-key",
+      });
+      expect(resolveStageAiTarget("roadmap_designer")).toEqual({
+        provider: "gemini",
+        model: "gemini-2.5-pro",
+        apiKey: "gem-test-key",
+      });
+      expect(resolveStageAiTarget("roadmap_critic")).toEqual({
+        provider: "openai",
+        model: "gpt-4.1-mini",
+        apiKey: "sk-test-openai",
+      });
+      expect(resolveStageAiTarget("roadmap_coach")).toEqual({
+        provider: "openai",
+        model: "gpt-4o",
+        apiKey: "sk-test-openai",
+      });
+    });
+
+    it("uses the stage provider default model instead of AI_DEFAULT_MODEL when only stage provider differs", () => {
+      vi.stubEnv("AI_DEFAULT_PROVIDER", "openai");
+      vi.stubEnv("AI_DEFAULT_MODEL", "gpt-4o-mini");
+      vi.stubEnv("AI_ROADMAP_PLANNER_PROVIDER", "gemini");
+      vi.stubEnv("GEMINI_API_KEY", "gem-test-key");
+
+      expect(resolveStageAiTarget("roadmap_planner")).toEqual({
+        provider: "gemini",
+        model: DEFAULT_AI_MODELS.gemini,
+        apiKey: "gem-test-key",
+      });
+    });
+
+    it("throws AiConfigurationError when a stage provider override is invalid", () => {
+      vi.stubEnv("AI_ROADMAP_CRITIC_PROVIDER", "bad-provider");
+
+      expect(() => resolveStageAiTarget("roadmap_critic")).toThrow(
+        AiConfigurationError,
+      );
+      expect(() => resolveStageAiTarget("roadmap_critic")).toThrow(
+        /AI_ROADMAP_CRITIC_PROVIDER/,
       );
     });
   });

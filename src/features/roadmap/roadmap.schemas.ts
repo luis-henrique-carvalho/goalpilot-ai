@@ -50,7 +50,9 @@ export const selfCheckRubricItemSchema = z.object({
 
 export const studyResourceSchema = z.object({
   title: shortText,
-  url: z.string().url().max(2000).optional(),
+  url: z.string().url().max(2000).nullable().optional(),
+  sourceType: shortText.optional(),
+  verifiedByWebSearch: z.boolean().optional(),
   searchQuery: shortText,
   focusSection: shortText,
   whyReadThis: shortText,

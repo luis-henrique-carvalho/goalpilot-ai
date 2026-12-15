@@ -259,6 +259,28 @@ export function normalizeDiagnosticBrief(
   };
 }
 
+/**
+ * Safely parses and normalizes a serialized `diagnosticContextJson` column into
+ * a `DiagnosticBrief`, returning `null` for null, malformed, or empty payloads.
+ */
+export function parseDiagnosticContextJson(
+  raw: string | null | undefined,
+): DiagnosticBrief | null {
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsedJson: unknown = JSON.parse(raw);
+    const validated = diagnosticBriefSchema.safeParse(parsedJson);
+    if (!validated.success) {
+      return null;
+    }
+    return normalizeDiagnosticBrief(validated.data);
+  } catch {
+    return null;
+  }
+}
+
 const targetDateSchema = z
   .string()
   .trim()

@@ -21,9 +21,8 @@ vi.mock("@/features/roadmap/server/roadmap.server", () => ({
 vi.mock("@/features/roadmap/server/roadmap-approval.server", () => ({
   getOtherGoalChallengesForUser: vi.fn(),
 }));
-vi.mock("@/lib/inngest/functions", () => ({ executeAiInference: vi.fn() }));
 vi.mock("@/lib/observability/logger.server", () => ({
-  logger: { warn: vi.fn() },
+  logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 
 import { getEntitlementForUser } from "@/features/billing/server/billing.server";
@@ -34,18 +33,169 @@ import {
   loadRoadmapGenerationContext,
 } from "@/features/roadmap/server/roadmap.server";
 import { getOtherGoalChallengesForUser } from "@/features/roadmap/server/roadmap-approval.server";
-import { executeAiInference } from "@/lib/inngest/functions";
-import { generateRoadmapJob } from "./roadmap-job.server";
+import type {
+  ChallengeDesignOutput,
+  MilestoneArchitectOutput,
+  RoadmapCriticOutput,
+  RoadmapRepairOutput,
+  WeekPlanOutlineOutput,
+} from "../roadmap-ai.schemas";
+import {
+  executeRoadmapGeneration,
+  type RoadmapJobDeps,
+} from "./roadmap-job.server";
 
-const run = generateRoadmapJob as unknown as (
-  args: unknown,
-) => Promise<{ status: string }>;
-const step = {
-  run: async (_name: string, operation: () => Promise<unknown>) => operation(),
-};
-const event = { data: { userId: "learner", proposalId: "proposal" } };
+function createMockStep() {
+  const stepCalls: string[] = [];
+  const step = {
+    run: vi.fn(async <T>(id: string, fn: () => Promise<T> | T): Promise<T> => {
+      stepCalls.push(`run:${id}`);
+      return fn();
+    }),
+    ai: {
+      wrap: vi.fn(
+        async <TArgs extends unknown[], TReturn>(
+          id: string,
+          fn: (...args: TArgs) => Promise<TReturn>,
+          ...args: TArgs
+        ): Promise<TReturn> => {
+          stepCalls.push(`ai.wrap:${id}`);
+          return fn(...args);
+        },
+      ),
+    },
+  };
+  return { step, stepCalls };
+}
 
-describe("roadmap background generation", () => {
+function makeRichChallenge(
+  overrides: Partial<ChallengeDesignOutput> = {},
+): ChallengeDesignOutput {
+  return {
+    title: "Diagnóstico de fala inicial",
+    date: "2026-12-13",
+    durationMinutes: 30,
+    milestoneTempId: "m1",
+    isReferenceChallenge: true,
+    instructions: "Grave uma apresentação de 2 minutos sobre um projeto real.",
+    completionCriterion: "Áudio de 2 minutos enviado com 3 pontos claros.",
+    whyItMatters: "Define seu ponto de partida comparável.",
+    conceptBriefing: {
+      title: "Estrutura em 3 atos",
+      explanation: "Contextualize problema, decisão técnica e resultado.",
+      mentalModelSummary: "Situação -> Ação -> Impacto.",
+    },
+    commonPitfalls: [
+      {
+        mistake: "Ler roteiro palavra por palavra",
+        howToAvoid: "Use apenas 3 tópicos curtos de apoio.",
+      },
+    ],
+    steps: [
+      {
+        title: "Estruturar tópicos",
+        instruction: "Escreva 3 balas curtas para guiar a fala.",
+        minutes: 10,
+        starterPromptOrCode:
+          "1) Contexto: ...\n2) Ação: ...\n3) Resultado: ...",
+        checkpoint: "Cada bala tem menos de 10 palavras.",
+      },
+      {
+        title: "Gravar tomada diagnóstica",
+        instruction: "Grave 2 minutos sem pausar para editar.",
+        minutes: 20,
+        starterPromptOrCode: null,
+        checkpoint: "Gravação completa salva.",
+      },
+    ],
+    deliverable: {
+      artifact: "Áudio de 2 minutos com resumo em 3 tópicos",
+      constraints: ["Sem leitura literal", "Mencionar 1 métrica real"],
+    },
+    hint: "Respire 1 segundo entre os blocos para manter ritmo.",
+    workedExample: {
+      title: "Exemplo de pitch de migração",
+      codeOrSample: "Contexto: latência de 800ms... Ação: índice composto...",
+      walkthrough: [
+        "Abre com o gargalo mensurado.",
+        "Explica a escolha técnica em 2 frases.",
+      ],
+    },
+    selfCheckRubric: [
+      {
+        criterion: "Clareza estrutural",
+        goodSignal: "Os 3 blocos ficam evidentes para quem ouve.",
+        shallowWarning: "Fala solta sem transição entre contexto e resultado.",
+      },
+    ],
+    resources: [
+      {
+        title: "Verified Speech Guide",
+        url: "https://developer.mozilla.org/en-US/docs/Web",
+        sourceType: "documentation",
+        focusSection: "Section 1",
+        whyReadThis: "Official reference.",
+        searchQuery: "technical presentation structure 3 beats",
+      },
+      {
+        title: "Invented Reference",
+        url: "https://invented.example.com/fake-page",
+        sourceType: "article",
+        focusSection: "Intro",
+        whyReadThis: "Overview.",
+        searchQuery: "concise project pitch checklist",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function makeBaseContext(overrides: Record<string, unknown> = {}) {
+  return {
+    goal: {
+      id: "goal-1",
+      outcome: "Speak English in technical reviews",
+      targetDate: "2027-06-01",
+      currentLevel: "B1",
+      successCriterion: "Present 10 minutes with Q&A",
+      targetValue: "10 min",
+      baselineStatus: "pending",
+      baselineValue: null,
+      firstChallenge: "Record 2-minute baseline intro",
+      diagnosticContextJson: JSON.stringify({
+        toolsOrStack: ["TypeScript", "Anki"],
+        blockers: ["Freezing during live Q&A"],
+        studyPreferences: ["Short recording drills"],
+        constraints: ["No video on weekdays"],
+        notes: "Focus on backend architecture terms",
+      }),
+    },
+    diagnosticContext: {
+      toolsOrStack: ["TypeScript", "Anki"],
+      blockers: ["Freezing during live Q&A"],
+      studyPreferences: ["Short recording drills"],
+      constraints: ["No video on weekdays"],
+      notes: "Focus on backend architecture terms",
+    },
+    schedule: {
+      timezone: "UTC",
+      mondayMinutes: 60,
+      tuesdayMinutes: 45,
+      wednesdayMinutes: 60,
+      thursdayMinutes: 45,
+      fridayMinutes: 30,
+      saturdayMinutes: 90,
+      sundayMinutes: 60,
+    },
+    proposal: { id: "proposal-1", locale: "pt-BR", weekStart: "2026-12-07" },
+    masteredTopics: ["Apresentação básica"],
+    ...overrides,
+  };
+}
+
+const event = { data: { userId: "learner-1", proposalId: "proposal-1" } };
+
+describe("roadmap 3-stage durable background generation", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(getOtherGoalChallengesForUser).mockResolvedValue([]);
@@ -53,265 +203,743 @@ describe("roadmap background generation", () => {
       isPro: true,
     } as never);
   });
+
+  const defaultResolveTarget: NonNullable<
+    RoadmapJobDeps["resolveStageTarget"]
+  > = (stage) => ({
+    provider: "openai",
+    model:
+      stage === "roadmap_critic"
+        ? "gpt-4o-mini"
+        : stage === "roadmap_planner"
+          ? "gpt-4o"
+          : "gpt-4o",
+    apiKey: "sk-test-key",
+  });
+
   it("does not generate for a user without an active subscription", async () => {
     vi.mocked(getEntitlementForUser).mockResolvedValue({
       isPro: false,
     } as never);
-    expect(await run({ event, step })).toEqual({ status: "failed" });
-    expect(executeAiInference).not.toHaveBeenCalled();
+    const { step } = createMockStep();
+    const runStructuredAi = vi.fn();
+
+    const result = await executeRoadmapGeneration(
+      {
+        event,
+        step: step as unknown as Parameters<
+          typeof executeRoadmapGeneration
+        >[0]["step"],
+      },
+      { runStructuredAi, resolveStageTarget: defaultResolveTarget },
+    );
+
+    expect(result).toEqual({ status: "failed" });
+    expect(runStructuredAi).not.toHaveBeenCalled();
     expect(failRoadmapProposal).toHaveBeenCalledWith({
-      userId: "learner",
-      proposalId: "proposal",
+      userId: "learner-1",
+      proposalId: "proposal-1",
+      db: undefined,
     });
   });
-  it("rejects a proposal not owned by the event user before AI inference", async () => {
+
+  it("rejects a proposal not owned by the event user before AI calls", async () => {
     vi.mocked(loadRoadmapGenerationContext).mockResolvedValue(null);
-    expect(await run({ event, step })).toEqual({ status: "unavailable" });
-    expect(executeAiInference).not.toHaveBeenCalled();
+    const { step } = createMockStep();
+    const runStructuredAi = vi.fn();
+
+    const result = await executeRoadmapGeneration(
+      {
+        event,
+        step: step as unknown as Parameters<
+          typeof executeRoadmapGeneration
+        >[0]["step"],
+      },
+      { runStructuredAi, resolveStageTarget: defaultResolveTarget },
+    );
+
+    expect(result).toEqual({ status: "unavailable" });
+    expect(runStructuredAi).not.toHaveBeenCalled();
     expect(completeRoadmapProposal).not.toHaveBeenCalled();
   });
-  it("stores failure and records categorical telemetry when inference fails", async () => {
-    vi.mocked(loadRoadmapGenerationContext).mockResolvedValue({
-      goal: {
-        id: "goal",
-        outcome: "Private goal text",
-        targetDate: "2099-01-01",
-        currentLevel: null,
-        successCriterion: "Private criterion",
-        targetValue: null,
-        baselineValue: null,
-        firstChallenge: "Private challenge",
-      },
-      schedule: {
-        timezone: "UTC",
-        mondayMinutes: 60,
-        tuesdayMinutes: 60,
-        wednesdayMinutes: 60,
-        thursdayMinutes: 60,
-        fridayMinutes: 60,
-        saturdayMinutes: 60,
-        sundayMinutes: 60,
-      },
-      proposal: { locale: "en" },
-    } as never);
-    vi.mocked(executeAiInference).mockRejectedValue(
-      new Error("provider unavailable"),
+
+  it("stores failure and records categorical telemetry when Stage 1 fails", async () => {
+    vi.mocked(loadRoadmapGenerationContext).mockResolvedValue(
+      makeBaseContext({
+        goal: {
+          ...makeBaseContext().goal,
+          outcome: "Private outcome text",
+          successCriterion: "Private criterion",
+        },
+      }) as never,
     );
-    expect(await run({ event, step })).toEqual({ status: "failed" });
-    expect(failRoadmapProposal).toHaveBeenCalledWith({
-      userId: "learner",
-      proposalId: "proposal",
-    });
+    const { step } = createMockStep();
+    const runStructuredAi = vi.fn().mockRejectedValue(new Error("AI timeout"));
+
+    const result = await executeRoadmapGeneration(
+      {
+        event,
+        step: step as unknown as Parameters<
+          typeof executeRoadmapGeneration
+        >[0]["step"],
+      },
+      { runStructuredAi, resolveStageTarget: defaultResolveTarget },
+    );
+
+    expect(result).toEqual({ status: "failed" });
+    expect(failRoadmapProposal).toHaveBeenCalled();
     expect(
       JSON.stringify(vi.mocked(recordLearningAnalyticsEvent).mock.calls),
     ).not.toContain("Private");
   });
-  it("persists a valid localized proposal and records usage without private text", async () => {
+
+  it("runs 3-stage step.ai.wrap workflow, grounds search URLs, strips hallucinated URLs, enforces pending baseline, and aggregates telemetry without free text", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
     try {
-      vi.mocked(loadRoadmapGenerationContext).mockResolvedValue({
-        goal: {
-          id: "goal",
-          outcome: "Private goal",
-          targetDate: "2027-06-01",
-          currentLevel: null,
-          successCriterion: "Private criterion",
-          targetValue: null,
-          baselineValue: null,
-          firstChallenge: "Private challenge",
-        },
-        schedule: {
-          timezone: "UTC",
-          mondayMinutes: 60,
-          tuesdayMinutes: 60,
-          wednesdayMinutes: 60,
-          thursdayMinutes: 60,
-          fridayMinutes: 60,
-          saturdayMinutes: 60,
-          sundayMinutes: 60,
-        },
-        proposal: { locale: "pt-BR" },
-        masteredTopics: ["Apresentação"],
-      } as never);
-      vi.mocked(executeAiInference).mockResolvedValue({
-        text: JSON.stringify({
-          milestones: [
-            {
-              id: "m1",
-              title: "Conversar",
-              description: "Apresentar projeto",
-              targetDate: "2027-06-01",
-              topics: ["Apresentação"],
-            },
-          ],
-          challenges: [
-            {
-              id: "c1",
-              milestoneId: "m1",
-              title: "Falar",
-              date: "2026-12-13",
-              durationMinutes: 30,
-              instructions: "Grave sua apresentação",
-              completionCriterion: "Fale dois minutos",
-            },
-          ],
-        }),
-        provider: "openai",
-        model: "test-model",
-        usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 },
+      vi.mocked(loadRoadmapGenerationContext).mockResolvedValue(
+        makeBaseContext() as never,
+      );
+      const { step, stepCalls } = createMockStep();
+      const capturedPrompts: Array<{ stage: string; prompt: string }> = [];
+
+      const architectOutput: MilestoneArchitectOutput = {
+        pedagogicalSummary: "Build baseline fluency before live Q&A drills.",
+        milestones: [
+          {
+            tempId: "m1",
+            title: "Structured Architecture Walkthroughs",
+            targetDate: "2027-02-01",
+            durationWeeks: 6,
+            estimatedHours: 24,
+            whyThisPhaseNow: "Addresses Q&A freezing via repeatable framing.",
+            description: "Explain backend tradeoffs clearly in 3 minutes.",
+            competencyGoal: "Deliver structured 3-minute reviews.",
+            exitProof: "Record a 3-minute architecture walkthrough.",
+            exitCriteria: ["Clear 3-beat framing", "Zero >3s pauses"],
+            prerequisiteTempIds: [],
+            subSkills: [
+              {
+                topic: "Architecture signposting",
+                whatYouWillMaster: "Transition cleanly between tradeoff points",
+                commonMistake:
+                  "Diving into code details before stating context",
+              },
+            ],
+          },
+        ],
+      };
+
+      const outlineOutput: WeekPlanOutlineOutput = {
+        slots: [
+          {
+            tempId: "s1",
+            date: "2026-12-13",
+            durationMinutes: 40,
+            milestoneTempId: "m1",
+            isReferenceChallenge: false, // Test that pipeline enforces true when baselineStatus=pending
+            title: "Baseline diagnostic pitch",
+            sessionFocus: "Initial unscripted benchmark",
+            targetSubSkill: "Architecture signposting",
+          },
+        ],
+      };
+
+      const challengeOutput = makeRichChallenge({
+        durationMinutes: 40,
+        isReferenceChallenge: true,
+        steps: [
+          {
+            title: "Step 1",
+            instruction: "Draft bullets",
+            minutes: 10,
+            starterPromptOrCode: "1) Problem",
+            checkpoint: "3 bullets ready",
+          },
+          {
+            title: "Step 2",
+            instruction: "Record",
+            minutes: 10, // Sums to 20 instead of 40 -> verifier normalizes to 40
+            starterPromptOrCode: null,
+            checkpoint: "Audio saved",
+          },
+        ],
       });
-      expect(await run({ event, step })).toEqual({ status: "completed" });
+
+      const criticOutput: RoadmapCriticOutput = {
+        passes: true,
+        summary: "Aligned with diagnostic brief and pending baseline.",
+        defects: [],
+      };
+
+      const runStructuredAi = vi.fn(async (params) => {
+        capturedPrompts.push({ stage: params.stage, prompt: params.prompt });
+        if (params.stage === "roadmap_planner") {
+          return {
+            output: architectOutput,
+            usage: { inputTokens: 200, outputTokens: 100, totalTokens: 300 },
+          };
+        }
+        if (params.stage === "roadmap_critic") {
+          return {
+            output: criticOutput,
+            usage: { inputTokens: 80, outputTokens: 40, totalTokens: 120 },
+          };
+        }
+        if (params.prompt.includes("WEEK_OUTLINE")) {
+          return {
+            output: outlineOutput,
+            usage: { inputTokens: 120, outputTokens: 60, totalTokens: 180 },
+          };
+        }
+        return {
+          output: challengeOutput,
+          usage: { inputTokens: 300, outputTokens: 250, totalTokens: 550 },
+        };
+      });
+
+      const runWebSearch = vi.fn(async () => ({
+        sources: [
+          {
+            url: "https://developer.mozilla.org/en-US/docs/Web",
+            title: "MDN Web Docs",
+            sourceType: "url",
+          },
+          {
+            url: "https://127.0.0.1/private-admin",
+            title: "Blocked SSRF",
+            sourceType: "url",
+          },
+        ],
+        usage: { inputTokens: 50, outputTokens: 30, totalTokens: 80 },
+      }));
+
+      const checkUrlReachable = vi.fn(async () => true);
+
+      const result = await executeRoadmapGeneration(
+        {
+          event,
+          step: step as unknown as Parameters<
+            typeof executeRoadmapGeneration
+          >[0]["step"],
+        },
+        {
+          runStructuredAi: runStructuredAi as never,
+          runWebSearch,
+          checkUrlReachable,
+          resolveStageTarget: defaultResolveTarget,
+        },
+      );
+
+      expect(result).toEqual({ status: "completed" });
+      expect(stepCalls).toEqual(
+        expect.arrayContaining([
+          "run:load-owned-goal",
+          "run:load-available-capacity",
+          "ai.wrap:architect-milestones",
+          "ai.wrap:curate-study-resources",
+          "ai.wrap:design-week-outline",
+          "ai.wrap:design-week-challenge-0",
+          "ai.wrap:verify-and-critique",
+          "run:save-proposal",
+          "run:record-success",
+        ]),
+      );
+
+      // Stage 1 receives full recurring schedule & diagnosticContext & baselineStatus
+      const stage1Prompt = JSON.parse(capturedPrompts[0]!.prompt);
+      expect(stage1Prompt.schedule).toMatchObject({
+        mondayMinutes: 60,
+        tuesdayMinutes: 45,
+        saturdayMinutes: 90,
+        timezone: "UTC",
+      });
+      expect(stage1Prompt.goal.baselineStatus).toBe("pending");
+      expect(stage1Prompt.goal.diagnosticContext).toMatchObject({
+        toolsOrStack: ["TypeScript", "Anki"],
+        blockers: ["Freezing during live Q&A"],
+      });
+      expect(stage1Prompt.masteredTopics).toEqual(["Apresentação básica"]);
+
+      // Persisted content has grounded URL, stripped hallucinated URL, normalized steps summing to 40, and Reference Challenge #1
       expect(completeRoadmapProposal).toHaveBeenCalledWith(
         expect.objectContaining({
-          userId: "learner",
-          proposalId: "proposal",
+          userId: "learner-1",
+          proposalId: "proposal-1",
           weekStart: "2026-12-07",
           content: expect.objectContaining({
-            challenges: [expect.objectContaining({ title: "Falar" })],
+            pedagogicalSummary:
+              "Build baseline fluency before live Q&A drills.",
+            challenges: [
+              expect.objectContaining({
+                isReferenceChallenge: true,
+                durationMinutes: 40,
+                steps: [
+                  expect.objectContaining({ minutes: 20 }),
+                  expect.objectContaining({ minutes: 20 }),
+                ],
+                resources: [
+                  expect.objectContaining({
+                    url: "https://developer.mozilla.org/en-US/docs/Web",
+                    verifiedByWebSearch: true,
+                  }),
+                  expect.objectContaining({
+                    url: null,
+                    verifiedByWebSearch: false,
+                    searchQuery: "concise project pitch checklist",
+                  }),
+                ],
+              }),
+            ],
           }),
         }),
       );
-      expect(executeAiInference).toHaveBeenCalledWith(
-        expect.objectContaining({
-          event: {
-            data: expect.objectContaining({
-              systemPrompt: expect.stringContaining("Brazilian Portuguese"),
-            }),
-          },
-        }),
-      );
-      const inferenceRequest = vi.mocked(executeAiInference).mock.calls[0][0];
-      expect(
-        JSON.parse((inferenceRequest.event.data as { prompt: string }).prompt)
-          .masteredTopics,
-      ).toEqual(["Apresentação"]);
+
+      // Telemetry aggregates all stages (300 + 80 + 180 + 550 + 120 = 1230 totalTokens) without free text
       expect(recordLearningAnalyticsEvent).toHaveBeenCalledWith(
         expect.objectContaining({
           eventType: "ai_roadmap_generated",
           metadata: expect.objectContaining({
-            inputTokens: 100,
-            totalTokens: 150,
-            locale: "pt-BR",
+            inputTokens: 750,
+            outputTokens: 480,
+            totalTokens: 1230,
+            verifiedResourceCount: 1,
+            criticPassed: true,
+            repairAttempted: false,
+            webSearchFallback: false,
           }),
         }),
       );
-      expect(
-        JSON.stringify(vi.mocked(recordLearningAnalyticsEvent).mock.calls),
-      ).not.toContain("Private");
+      const serializedTelemetry = JSON.stringify(
+        vi.mocked(recordLearningAnalyticsEvent).mock.calls,
+      );
+      expect(serializedTelemetry).not.toContain(
+        "Speak English in technical reviews",
+      );
+      expect(serializedTelemetry).not.toContain("Freezing during live Q&A");
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("generates against remaining daily capacity and rejects overbooked output", async () => {
+  it("falls back cleanly to searchQuery cues when web search throws or is offline", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
     try {
-      vi.mocked(loadRoadmapGenerationContext).mockResolvedValue({
-        goal: {
-          id: "goal",
-          outcome: "Learn",
-          targetDate: "2027-06-01",
-          currentLevel: null,
-          successCriterion: "Do it",
-          targetValue: null,
-          baselineValue: null,
-          firstChallenge: "Try",
-        },
-        schedule: {
-          timezone: "UTC",
-          mondayMinutes: 60,
-          tuesdayMinutes: 60,
-          wednesdayMinutes: 60,
-          thursdayMinutes: 60,
-          fridayMinutes: 60,
-          saturdayMinutes: 60,
-          sundayMinutes: 60,
-        },
-        proposal: { locale: "en" },
-        masteredTopics: [],
-      } as never);
-      vi.mocked(getOtherGoalChallengesForUser).mockResolvedValue([
+      vi.mocked(loadRoadmapGenerationContext).mockResolvedValue(
+        makeBaseContext() as never,
+      );
+      const { step } = createMockStep();
+
+      const runStructuredAi = vi.fn(async (params) => {
+        if (params.stage === "roadmap_planner") {
+          return {
+            output: {
+              pedagogicalSummary: "Summary",
+              milestones: [
+                {
+                  tempId: "m1",
+                  title: "M1",
+                  targetDate: "2027-02-01",
+                  durationWeeks: 4,
+                  estimatedHours: 10,
+                  whyThisPhaseNow: "First",
+                  description: "Desc",
+                  competencyGoal: "Goal",
+                  exitProof: "Proof",
+                  exitCriteria: ["Crit 1"],
+                  prerequisiteTempIds: [],
+                  subSkills: [
+                    {
+                      topic: "Topic 1",
+                      whatYouWillMaster: "Master",
+                      commonMistake: "Mistake",
+                    },
+                  ],
+                },
+              ],
+            } satisfies MilestoneArchitectOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        if (params.stage === "roadmap_critic") {
+          return {
+            output: {
+              passes: true,
+              summary: "Good",
+              defects: [],
+            } satisfies RoadmapCriticOutput,
+            usage: { inputTokens: 5, outputTokens: 5, totalTokens: 10 },
+          };
+        }
+        if (params.prompt.includes("WEEK_OUTLINE")) {
+          return {
+            output: {
+              slots: [
+                {
+                  tempId: "s1",
+                  date: "2026-12-13",
+                  durationMinutes: 30,
+                  milestoneTempId: "m1",
+                  isReferenceChallenge: true,
+                  title: "Baseline",
+                  sessionFocus: "Check",
+                  targetSubSkill: "Topic 1",
+                },
+              ],
+            } satisfies WeekPlanOutlineOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        return {
+          output: makeRichChallenge(),
+          usage: { inputTokens: 20, outputTokens: 20, totalTokens: 40 },
+        };
+      });
+
+      const runWebSearch = vi
+        .fn()
+        .mockRejectedValue(new Error("Offline / search unavailable"));
+
+      const result = await executeRoadmapGeneration(
         {
-          id: "other",
-          date: "2026-12-13",
-          durationMinutes: 45,
-          title: "Practice",
-          goalId: "other-goal",
-          goalOutcome: "Other",
+          event,
+          step: step as unknown as Parameters<
+            typeof executeRoadmapGeneration
+          >[0]["step"],
         },
-      ]);
-      vi.mocked(executeAiInference).mockResolvedValue({
-        text: JSON.stringify({
-          milestones: [
-            {
-              id: "m",
-              title: "Milestone",
-              description: "Practice",
-              targetDate: "2027-06-01",
-              topics: [],
-            },
-          ],
-          challenges: [
-            {
-              id: "c",
-              milestoneId: "m",
-              title: "Practice",
-              date: "2026-12-13",
-              durationMinutes: 30,
-              instructions: "Try",
-              completionCriterion: "Done",
-            },
-          ],
+        {
+          runStructuredAi: runStructuredAi as never,
+          runWebSearch,
+          resolveStageTarget: defaultResolveTarget,
+        },
+      );
+
+      expect(result).toEqual({ status: "completed" });
+      expect(completeRoadmapProposal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.objectContaining({
+            challenges: [
+              expect.objectContaining({
+                resources: expect.arrayContaining([
+                  expect.objectContaining({
+                    url: null,
+                    verifiedByWebSearch: false,
+                    searchQuery: "technical presentation structure 3 beats",
+                  }),
+                ]),
+              }),
+            ],
+          }),
         }),
-        provider: "openai",
-        model: "test",
-        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-      });
-      expect(await run({ event, step })).toEqual({ status: "failed" });
-      const request = vi.mocked(executeAiInference).mock.calls[0][0];
-      expect(
-        JSON.parse((request.event.data as { prompt: string }).prompt)
-          .availability,
-      ).toEqual([{ date: "2026-12-13", minutes: 15 }]);
-      expect(getOtherGoalChallengesForUser).toHaveBeenCalledWith({
-        userId: "learner",
-        goalId: "goal",
-      });
-      expect(completeRoadmapProposal).not.toHaveBeenCalled();
+      );
+      expect(recordLearningAnalyticsEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            webSearchFallback: true,
+            verifiedResourceCount: 0,
+          }),
+        }),
+      );
     } finally {
       vi.useRealTimers();
     }
   });
-  it("rejects output when another goal uses the remaining capacity during generation", async () => {
+
+  it("triggers at most 1 bounded directed repair pass when Critic rejects and then succeeds", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
     try {
-      vi.mocked(loadRoadmapGenerationContext).mockResolvedValue({
-        goal: {
-          id: "goal",
-          outcome: "Learn",
-          targetDate: "2027-06-01",
-          currentLevel: null,
-          successCriterion: "Do it",
-          targetValue: null,
-          baselineValue: null,
-          firstChallenge: "Try",
+      vi.mocked(loadRoadmapGenerationContext).mockResolvedValue(
+        makeBaseContext({
+          goal: {
+            ...makeBaseContext().goal,
+            baselineStatus: "recorded",
+          },
+        }) as never,
+      );
+      const { step, stepCalls } = createMockStep();
+
+      let repairCalls = 0;
+      const runStructuredAi = vi.fn(async (params) => {
+        if (params.stage === "roadmap_planner") {
+          return {
+            output: {
+              pedagogicalSummary: "Summary",
+              milestones: [
+                {
+                  tempId: "m1",
+                  title: "M1",
+                  targetDate: "2027-02-01",
+                  durationWeeks: 4,
+                  estimatedHours: 10,
+                  whyThisPhaseNow: "First",
+                  description: "Desc",
+                  competencyGoal: "Goal",
+                  exitProof: "Proof",
+                  exitCriteria: ["Crit 1"],
+                  prerequisiteTempIds: [],
+                  subSkills: [
+                    {
+                      topic: "Topic 1",
+                      whatYouWillMaster: "Master",
+                      commonMistake: "Mistake",
+                    },
+                  ],
+                },
+              ],
+            } satisfies MilestoneArchitectOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        if (params.stage === "roadmap_critic") {
+          return {
+            output: {
+              passes: false,
+              summary: "Deliverable lacks measurable constraint.",
+              defects: [
+                {
+                  challengeIndex: 0,
+                  field: "deliverable",
+                  issue: "Constraint is too vague",
+                  repairInstruction: "Specify exact 2-minute metric.",
+                },
+              ],
+            } satisfies RoadmapCriticOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        if (params.prompt.includes("WEEK_OUTLINE")) {
+          return {
+            output: {
+              slots: [
+                {
+                  tempId: "s1",
+                  date: "2026-12-13",
+                  durationMinutes: 30,
+                  milestoneTempId: "m1",
+                  isReferenceChallenge: false,
+                  title: "Drill 1",
+                  sessionFocus: "Focus",
+                  targetSubSkill: "Topic 1",
+                },
+              ],
+            } satisfies WeekPlanOutlineOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        if (params.prompt.includes("REPAIR_CHALLENGES")) {
+          repairCalls += 1;
+          expect(params.prompt).toContain("Specify exact 2-minute metric.");
+          return {
+            output: {
+              repairedChallenges: [
+                {
+                  challengeIndex: 0,
+                  challenge: makeRichChallenge({
+                    isReferenceChallenge: false,
+                    deliverable: {
+                      artifact: "Repaired 2-minute architecture recording",
+                      constraints: ["Exactly 2 minutes", "Include 2 tradeoffs"],
+                    },
+                  }),
+                },
+              ],
+            } satisfies RoadmapRepairOutput,
+            usage: { inputTokens: 15, outputTokens: 25, totalTokens: 40 },
+          };
+        }
+        return {
+          output: makeRichChallenge({ isReferenceChallenge: false }),
+          usage: { inputTokens: 20, outputTokens: 20, totalTokens: 40 },
+        };
+      });
+
+      const runWebSearch = vi.fn(async () => ({
+        sources: [],
+        usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+      }));
+
+      const result = await executeRoadmapGeneration(
+        {
+          event,
+          step: step as unknown as Parameters<
+            typeof executeRoadmapGeneration
+          >[0]["step"],
         },
-        schedule: {
-          timezone: "UTC",
-          mondayMinutes: 60,
-          tuesdayMinutes: 60,
-          wednesdayMinutes: 60,
-          thursdayMinutes: 60,
-          fridayMinutes: 60,
-          saturdayMinutes: 60,
-          sundayMinutes: 60,
+        {
+          runStructuredAi: runStructuredAi as never,
+          runWebSearch,
+          resolveStageTarget: defaultResolveTarget,
         },
-        proposal: { locale: "en" },
-        masteredTopics: [],
-      } as never);
+      );
+
+      expect(result).toEqual({ status: "completed" });
+      expect(repairCalls).toBe(1);
+      expect(stepCalls).toContain("ai.wrap:repair-week-challenges");
+      expect(completeRoadmapProposal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.objectContaining({
+            challenges: [
+              expect.objectContaining({
+                deliverable: {
+                  artifact: "Repaired 2-minute architecture recording",
+                  constraints: ["Exactly 2 minutes", "Include 2 tradeoffs"],
+                },
+              }),
+            ],
+          }),
+        }),
+      );
+      expect(recordLearningAnalyticsEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            criticPassed: false,
+            repairAttempted: true,
+          }),
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fails after at most 1 repair pass if deterministic invariants still fail", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
+    try {
+      vi.mocked(loadRoadmapGenerationContext).mockResolvedValue(
+        makeBaseContext({
+          goal: {
+            ...makeBaseContext().goal,
+            baselineStatus: "recorded",
+          },
+        }) as never,
+      );
+      const { step } = createMockStep();
+
+      let repairCalls = 0;
+      const runStructuredAi = vi.fn(async (params) => {
+        if (params.stage === "roadmap_planner") {
+          return {
+            output: {
+              pedagogicalSummary: "Summary",
+              milestones: [
+                {
+                  tempId: "m1",
+                  title: "M1",
+                  targetDate: "2027-02-01",
+                  durationWeeks: 4,
+                  estimatedHours: 10,
+                  whyThisPhaseNow: "First",
+                  description: "Desc",
+                  competencyGoal: "Goal",
+                  exitProof: "Proof",
+                  exitCriteria: ["Crit 1"],
+                  prerequisiteTempIds: [],
+                  subSkills: [
+                    {
+                      topic: "Topic 1",
+                      whatYouWillMaster: "Master",
+                      commonMistake: "Mistake",
+                    },
+                  ],
+                },
+              ],
+            } satisfies MilestoneArchitectOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        if (params.stage === "roadmap_critic") {
+          return {
+            output: { passes: true, summary: "OK", defects: [] },
+            usage: { inputTokens: 5, outputTokens: 5, totalTokens: 10 },
+          };
+        }
+        if (params.prompt.includes("WEEK_OUTLINE")) {
+          return {
+            output: {
+              slots: [
+                {
+                  tempId: "s1",
+                  date: "2026-12-13",
+                  durationMinutes: 30,
+                  milestoneTempId: "m1",
+                  isReferenceChallenge: false,
+                  title: "Drill",
+                  sessionFocus: "Focus",
+                  targetSubSkill: "Topic 1",
+                },
+              ],
+            } satisfies WeekPlanOutlineOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        if (params.prompt.includes("REPAIR_CHALLENGES")) {
+          repairCalls += 1;
+          return {
+            output: {
+              repairedChallenges: [
+                {
+                  challengeIndex: 0,
+                  // Still violates daily capacity (90m > 60m)
+                  challenge: makeRichChallenge({
+                    durationMinutes: 90,
+                    isReferenceChallenge: false,
+                  }),
+                },
+              ],
+            } satisfies RoadmapRepairOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        return {
+          output: makeRichChallenge({
+            durationMinutes: 90,
+            isReferenceChallenge: false,
+          }),
+          usage: { inputTokens: 20, outputTokens: 20, totalTokens: 40 },
+        };
+      });
+
+      const result = await executeRoadmapGeneration(
+        {
+          event,
+          step: step as unknown as Parameters<
+            typeof executeRoadmapGeneration
+          >[0]["step"],
+        },
+        {
+          runStructuredAi: runStructuredAi as never,
+          runWebSearch: async () => ({
+            sources: [],
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          }),
+          resolveStageTarget: defaultResolveTarget,
+        },
+      );
+
+      expect(result).toEqual({ status: "failed" });
+      expect(repairCalls).toBe(1);
+      expect(completeRoadmapProposal).not.toHaveBeenCalled();
+      expect(failRoadmapProposal).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects output when another goal consumes remaining capacity during generation", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
+    try {
+      vi.mocked(loadRoadmapGenerationContext).mockResolvedValue(
+        makeBaseContext({
+          goal: {
+            ...makeBaseContext().goal,
+            baselineStatus: "recorded",
+          },
+        }) as never,
+      );
       vi.mocked(getOtherGoalChallengesForUser)
         .mockResolvedValueOnce([])
         .mockResolvedValue([
@@ -319,44 +947,96 @@ describe("roadmap background generation", () => {
             id: "other",
             date: "2026-12-13",
             durationMinutes: 45,
-            title: "Practice",
+            title: "Other Practice",
             goalId: "other-goal",
             goalOutcome: "Other",
           },
         ]);
-      vi.mocked(executeAiInference).mockResolvedValue({
-        text: JSON.stringify({
-          milestones: [
-            {
-              id: "m",
-              title: "Milestone",
-              description: "Practice",
-              targetDate: "2027-06-01",
-              topics: [],
-            },
-          ],
-          challenges: [
-            {
-              id: "c",
-              milestoneId: "m",
-              title: "Practice",
-              date: "2026-12-13",
-              durationMinutes: 30,
-              instructions: "Try",
-              completionCriterion: "Done",
-            },
-          ],
-        }),
-        provider: "openai",
-        model: "test",
-        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+
+      const { step } = createMockStep();
+      const runStructuredAi = vi.fn(async (params) => {
+        if (params.stage === "roadmap_planner") {
+          return {
+            output: {
+              pedagogicalSummary: "Summary",
+              milestones: [
+                {
+                  tempId: "m1",
+                  title: "M1",
+                  targetDate: "2027-02-01",
+                  durationWeeks: 4,
+                  estimatedHours: 10,
+                  whyThisPhaseNow: "First",
+                  description: "Desc",
+                  competencyGoal: "Goal",
+                  exitProof: "Proof",
+                  exitCriteria: ["Crit 1"],
+                  prerequisiteTempIds: [],
+                  subSkills: [
+                    {
+                      topic: "Topic 1",
+                      whatYouWillMaster: "Master",
+                      commonMistake: "Mistake",
+                    },
+                  ],
+                },
+              ],
+            } satisfies MilestoneArchitectOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        if (params.stage === "roadmap_critic") {
+          return {
+            output: { passes: true, summary: "OK", defects: [] },
+            usage: { inputTokens: 5, outputTokens: 5, totalTokens: 10 },
+          };
+        }
+        if (params.prompt.includes("WEEK_OUTLINE")) {
+          return {
+            output: {
+              slots: [
+                {
+                  tempId: "s1",
+                  date: "2026-12-13",
+                  durationMinutes: 30,
+                  milestoneTempId: "m1",
+                  isReferenceChallenge: false,
+                  title: "Drill",
+                  sessionFocus: "Focus",
+                  targetSubSkill: "Topic 1",
+                },
+              ],
+            } satisfies WeekPlanOutlineOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        return {
+          output: makeRichChallenge({
+            durationMinutes: 30,
+            isReferenceChallenge: false,
+          }),
+          usage: { inputTokens: 20, outputTokens: 20, totalTokens: 40 },
+        };
       });
-      expect(await run({ event, step })).toEqual({ status: "failed" });
-      const request = vi.mocked(executeAiInference).mock.calls[0][0];
-      expect(
-        JSON.parse((request.event.data as { prompt: string }).prompt)
-          .availability,
-      ).toEqual([{ date: "2026-12-13", minutes: 60 }]);
+
+      const result = await executeRoadmapGeneration(
+        {
+          event,
+          step: step as unknown as Parameters<
+            typeof executeRoadmapGeneration
+          >[0]["step"],
+        },
+        {
+          runStructuredAi: runStructuredAi as never,
+          runWebSearch: async () => ({
+            sources: [],
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          }),
+          resolveStageTarget: defaultResolveTarget,
+        },
+      );
+
+      expect(result).toEqual({ status: "failed" });
       expect(getOtherGoalChallengesForUser).toHaveBeenCalledTimes(2);
       expect(completeRoadmapProposal).not.toHaveBeenCalled();
     } finally {

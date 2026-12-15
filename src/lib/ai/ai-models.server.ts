@@ -100,6 +100,35 @@ export function resolveAiProviderApiKey(provider: AiProvider): string {
   return apiKey;
 }
 
+export const AI_STAGE_ROLES = [
+  "roadmap_planner",
+  "roadmap_designer",
+  "roadmap_critic",
+  "roadmap_coach",
+] as const;
+
+export type AiStageRole = (typeof AI_STAGE_ROLES)[number];
+
+const STAGE_ENV_VARS: Record<AiStageRole, { provider: string; model: string }> =
+  {
+    roadmap_planner: {
+      provider: "AI_ROADMAP_PLANNER_PROVIDER",
+      model: "AI_ROADMAP_PLANNER_MODEL",
+    },
+    roadmap_designer: {
+      provider: "AI_ROADMAP_DESIGNER_PROVIDER",
+      model: "AI_ROADMAP_DESIGNER_MODEL",
+    },
+    roadmap_critic: {
+      provider: "AI_ROADMAP_CRITIC_PROVIDER",
+      model: "AI_ROADMAP_CRITIC_MODEL",
+    },
+    roadmap_coach: {
+      provider: "AI_ROADMAP_COACH_PROVIDER",
+      model: "AI_ROADMAP_COACH_MODEL",
+    },
+  };
+
 /**
  * Resolves provider, model, and API key for an inference request.
  */
@@ -109,6 +138,50 @@ export function resolveAiTarget(input?: {
 }): ResolvedAiTarget {
   const provider = resolveAiProvider(input?.provider);
   const model = resolveAiModelName(provider, input?.model);
+  const apiKey = resolveAiProviderApiKey(provider);
+
+  return { provider, model, apiKey };
+}
+
+/**
+ * Resolves provider, model, and API key for a dedicated Roadmap/Coach stage role,
+ * checking `AI_ROADMAP_<ROLE>_PROVIDER` / `AI_ROADMAP_<ROLE>_MODEL` and falling back
+ * to `resolveAiTarget()`.
+ */
+export function resolveStageAiTarget(
+  stage: AiStageRole,
+  input?: {
+    provider?: AiProvider;
+    model?: string;
+  },
+): ResolvedAiTarget {
+  const envKeys = STAGE_ENV_VARS[stage];
+  const stageEnvProvider = process.env[envKeys.provider]?.trim();
+  const stageEnvModel = process.env[envKeys.model]?.trim();
+
+  let explicitStageProvider: AiProvider | undefined = input?.provider;
+  if (!explicitStageProvider && stageEnvProvider) {
+    const parsed = aiProviderSchema.safeParse(stageEnvProvider);
+    if (!parsed.success) {
+      throw new AiConfigurationError(
+        `Invalid ${envKeys.provider} "${stageEnvProvider}". Expected one of: openai, gemini, anthropic.`,
+      );
+    }
+    explicitStageProvider = parsed.data;
+  }
+
+  if (!explicitStageProvider && !stageEnvModel) {
+    return resolveAiTarget(input);
+  }
+
+  const defaultProvider = resolveAiProvider();
+  const provider = explicitStageProvider ?? defaultProvider;
+  const explicitModel = input?.model?.trim() || stageEnvModel;
+  const model = explicitModel
+    ? explicitModel
+    : explicitStageProvider && explicitStageProvider !== defaultProvider
+      ? DEFAULT_AI_MODELS[provider]
+      : resolveAiModelName(provider);
   const apiKey = resolveAiProviderApiKey(provider);
 
   return { provider, model, apiKey };

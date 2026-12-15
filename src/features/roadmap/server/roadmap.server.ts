@@ -9,7 +9,11 @@ import {
   learningRoadmapMasteredTopic,
   studySchedule,
 } from "@/db/schema";
-import { getLocalIsoDate } from "@/features/goals/goals.schemas";
+import {
+  getLocalIsoDate,
+  parseDiagnosticContextJson,
+  type DiagnosticBrief,
+} from "@/features/goals/goals.schemas";
 import {
   getWeekStart,
   roadmapContentSchema,
@@ -108,6 +112,7 @@ export async function loadRoadmapGenerationContext(
   proposal: typeof learningRoadmapProposal.$inferSelect;
   goal: typeof learningGoal.$inferSelect;
   schedule: typeof studySchedule.$inferSelect;
+  diagnosticContext: DiagnosticBrief | null;
   masteredTopics: string[];
 } | null> {
   const database = params.db ?? defaultDb;
@@ -144,7 +149,13 @@ export async function loadRoadmapGenerationContext(
         eq(learningRoadmapMasteredTopic.goalId, row.goal.id),
       ),
     );
-  return { ...row, masteredTopics: topics.map((item) => item.topic) };
+  return {
+    ...row,
+    diagnosticContext: parseDiagnosticContextJson(
+      row.goal.diagnosticContextJson,
+    ),
+    masteredTopics: topics.map((item) => item.topic),
+  };
 }
 
 export async function completeRoadmapProposal(
