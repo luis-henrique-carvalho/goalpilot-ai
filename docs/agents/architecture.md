@@ -11,7 +11,7 @@ Vertical feature-slice architecture with Next.js 16 App Router, RSC, Data Access
   - **`(auth)/(guest)/layout.tsx`**: enforces `redirectIfAuthenticated(locale)` once for guest-only auth routes (`sign-in`, `sign-up`, `forgot-password`, `reset-password`), leaving hybrid auth pages such as `/verify-email` directly under `(auth)/`.
 - **`src/features/<feature>/`**: vertical business modules:
   - `<feature>.schemas.ts`: Zod schemas and shared DTO types (client/server).
-  - `components/`: Client Components (`"use client"`) only for interactive leaves, composed with `@/components/ui/*` (`shadcn`).
+  - `components/`: Client Components (`"use client"`) only for interactive leaves, styled directly with the tokens and rules in `DESIGN.md` (using `@/components/ui/*` only when a complex accessible primitive such as a modal or popover is needed).
   - `hooks/`: *(optional)* client-only hooks reusable within the feature (prefer `useActionState`/`useTransition` directly for simple Server Action mutations).
   - `server/`: all feature-specific server logic:
     - `<feature>.actions.ts`: `"use server"` adapter (when Server Actions are needed) — checks session, validates input with Zod, delegates to `<feature>.server.ts`, and triggers `revalidatePath` / `updateTag` / `redirect`. (Do **not** add `import "server-only"` here so Client Components can import actions.)

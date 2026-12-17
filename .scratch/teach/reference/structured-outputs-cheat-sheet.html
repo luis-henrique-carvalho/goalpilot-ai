@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cheat Sheet · Structured Outputs &amp; Schema Design</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <span><strong>Referência Rápida</strong> · Phase 11·03 + Phase 13·04</span>
+        <nav>
+          <a href="../lessons/0001-structured-outputs-and-schema-design.html">Voltar à Lição 0001</a>
+          <a href="../MISSION.md">Mission</a>
+          <a href="../RESOURCES.md">Resources</a>
+        </nav>
+      </header>
+
+      <main>
+        <h1>Structured Outputs &amp; Schema Design</h1>
+        <p class="subtitle">
+          Folha de consulta rápida para contratos Zod/JSON Schema em produção (OpenAI, Anthropic, Gemini e Vercel AI SDK v7).
+        </p>
+
+        <h2>1. O Espectro de Controle Estrutural</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Nível</th>
+              <th>Mecanismo</th>
+              <th>Garantia</th>
+              <th>Modos de Falha</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Prompt-based</strong></td>
+              <td><code>"Return JSON only"</code> (como hoje em <code>roadmap-job.server.ts</code>)</td>
+              <td>Nenhuma (~85–95% válido)</td>
+              <td>Markdown fences, texto extra, JSON truncado, chaves faltantes</td>
+            </tr>
+            <tr>
+              <td><strong>2. JSON Mode</strong></td>
+              <td><code>response_format: { type: "json_object" }</code></td>
+              <td>JSON sintaticamente válido</td>
+              <td>Chaves extras, tipos errados, omissão de campos obrigatórios</td>
+            </tr>
+            <tr>
+              <td><strong>3. Schema Mode</strong></td>
+              <td><code>json_schema</code> / <code>responseSchema</code> / <code>Output.object</code></td>
+              <td>JSON válido + aderente ao schema</td>
+              <td>Recusa (<code>refusal</code>) ou valores alucinados dentro do tipo válido</td>
+            </tr>
+            <tr>
+              <td><strong>4. Constrained Decoding</strong></td>
+              <td>Máscara de logits guiada por CFG/FSM em tempo de decodificação</td>
+              <td>100% aderência sintática/estrutural por token</td>
+              <td>Recusa explícita ou limite de tokens (<code>finishReason: length</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>2. Três Modos de Falha em Produção</h2>
+        <ul>
+          <li><code>parse_error</code>: saída não é JSON válido (eliminado em Schema/Strict Mode; hoje possível em <code>roadmap-job.server.ts</code>).</li>
+          <li><code>schema_violation</code>: JSON válido que fura tipo, enum, <code>required</code> ou range (eliminado em Strict Mode, exceto restrições não suportadas no decodificador).</li>
+          <li><code>refusal</code>: modelo recusa por segurança ou entrada incompatível. <strong>Nunca faça retry cego de uma recusa</strong>; trate como desfecho tipado.</li>
+        </ul>
+
+        <h2>3. Invariantes por Provedor (Strict Mode)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Provedor / SDK</th>
+              <th>Parâmetro</th>
+              <th>Regras Críticas</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>OpenAI</strong></td>
+              <td><code>response_format: { type: "json_schema", strict: true }</code></td>
+              <td>Todo objeto precisa de <code>additionalProperties: false</code> e <strong>todas</strong> as chaves listadas em <code>required</code>. Opcionais viram <code>nullable()</code>, nunca omitidos.</td>
+            </tr>
+            <tr>
+              <td><strong>Anthropic</strong></td>
+              <td><code>output_config.format</code> ou <code>tool_use</code> com <code>strict: true</code></td>
+              <td>Validação gramatical no input de ferramenta/saída; checar <code>stop_reason</code> / ausência de tool call.</td>
+            </tr>
+            <tr>
+              <td><strong>Google Gemini</strong></td>
+              <td><code>responseSchema</code> + <code>responseMimeType</code></td>
+              <td>Subconjunto JSON Schema/OpenAPI; suporta <code>enum</code>, <code>nullable</code>, arrays e objetos aninhados.</td>
+            </tr>
+            <tr>
+              <td><strong>Vercel AI SDK v7</strong></td>
+              <td><code>generateText({ output: Output.object({ schema }) })</code></td>
+              <td>Traduz Zod para o provedor, valida resultado final e lança <code>NoObjectGeneratedError</code> ou <code>NoOutputGeneratedError</code> (ver <code>diagnostic-ai.server.ts:140</code>).</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>4. Regra de Ouro para o GoalPilot: Schema como Andaime Pedagógico</h2>
+        <ul>
+          <li><strong>Evite campos "saco de gato":</strong> <code>instructions: z.string()</code> deixa o modelo resumir em 1 frase genérica. Quebre em <code>whyItMatters</code>, <code>steps: z.array(stepSchema)</code>, <code>deliverable</code>, <code>selfCheckRubric</code> e <code>hint</code>.</li>
+          <li><strong>Use <code>.describe()</code> com critério:</strong> documente formato e nível de concretude direto na propriedade Zod (o AI SDK envia ao modelo junto do schema).</li>
+          <li><strong>Use <code>z.enum()</code> fechado:</strong> force o modo de prática (<code>baseline_check</code>, <code>guided_build</code>, <code>isolated_drill</code>, <code>active_recall</code>, <code>reference_attempt</code>) para eliminar ambiguidade.</li>
+          <li><strong>Regra de Retry:</strong> fora de Strict Mode, injete os erros tipados (<code>path + message</code>) em no máximo <strong>1 a 3 tentativas</strong>; acima disso, o problema está no schema ou no prompt.</li>
+        </ul>
+      </main>
+    </div>
+  </body>
+</html>

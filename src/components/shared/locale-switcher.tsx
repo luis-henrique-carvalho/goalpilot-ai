@@ -49,10 +49,12 @@ export function LocaleSwitcher() {
     >
       <SelectTrigger
         aria-label={t("languageLabel")}
-        className="w-[92px] sm:w-44"
+        className="min-h-11 w-11 justify-center px-0 sm:w-48 sm:justify-between sm:px-3"
       >
-        <GlobeIcon aria-hidden="true" />
-        <SelectValue />
+        <GlobeIcon className="size-4 shrink-0" aria-hidden="true" />
+        <span className="hidden min-w-0 truncate sm:inline">
+          <SelectValue />
+        </span>
       </SelectTrigger>
       <SelectContent align="end" alignItemWithTrigger={false}>
         <SelectGroup>

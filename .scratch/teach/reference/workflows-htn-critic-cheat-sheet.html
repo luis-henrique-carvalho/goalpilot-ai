@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cheat Sheet · Workflows, ChatHTN &amp; CRITIC no Inngest</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <span><strong>Referência Rápida</strong> · Phase 14·05, 14·11, 14·12 + Phase 15·12 + Phase 16·08</span>
+        <nav>
+          <a href="../lessons/0003-workflows-chathtn-and-critic-inngest.html">Voltar à Lição 0003</a>
+          <a href="./context-engineering-cheat-sheet.html">Ref 02: Context</a>
+          <a href="../MISSION.md">Mission</a>
+          <a href="../RESOURCES.md">Resources</a>
+        </nav>
+      </header>
+
+      <main>
+        <h1>Workflows, ChatHTN, CRITIC &amp; Inngest</h1>
+        <p class="subtitle">
+          Guia rápido para orquestrar pipelines de IA confiáveis sem cair em loops autônomos caros nem em chamadas únicas rasas.
+        </p>
+
+        <h2>1. Workflow vs. Agent (Anthropic, Phase 14·12)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Critério</th>
+              <th>Workflow (use no Roadmap)</th>
+              <th>Agent (use só quando imprevisível)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Quem controla o grafo</strong></td>
+              <td>O código / engenheiro define as etapas.</td>
+              <td>O LLM escolhe ferramentas e passos em runtime.</td>
+            </tr>
+            <tr>
+              <td><strong>Custo e latência</strong></td>
+              <td>Previsíveis e limitados por design.</td>
+              <td>Podem escalar em loops (exige <code>max_turns</code> e velocity caps).</td>
+            </tr>
+            <tr>
+              <td><strong>5 padrões canônicos</strong></td>
+              <td colspan="2">Prompt Chaining · Routing · Parallelization · Orchestrator-Workers · Evaluator-Optimizer</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>2. ChatHTN + Role Specialization (Phases 14·11 &amp; 16·08)</h2>
+        <ul>
+          <li><strong>Planner (Curriculum Architect):</strong> decompõe a meta de forma reversa em Marcos + <code>exitProof</code> + horas estimadas.</li>
+          <li><strong>Executor (Week Session Designer):</strong> detalha apenas a semana corrente em passos cronometrados, entregável e rubrica.</li>
+          <li><strong>Critic (LLM separado):</strong> prompt distinto avaliando clareza e prática direta (evita <em>rubber-stamp loop</em>).</li>
+          <li><strong>Verifier (Código determinístico — estilo ChatHTN):</strong> camada simbólica que valida datas, soma de minutos, capacidade entre metas e bloqueio a verbos vagos. <em>É o papel decisivo (MAST / Cemri et al.).</em></li>
+        </ul>
+
+        <h2>3. Self-Refine vs. CRITIC (Phase 14·05)</h2>
+        <ul>
+          <li><strong>Self-Refine:</strong> <code>generate → feedback → refine</code> com histórico completo de críticas (sem histórico, a qualidade cai). Fraco para fatos/regras exatas porque o modelo tende a aceitar sua própria saída.</li>
+          <li><strong>CRITIC:</strong> substitui ou complementa auto-crítica por <strong>verificadores externos</strong> (código, testes, busca, checagem de agenda).</li>
+          <li><strong>Política de parada:</strong> parar quando <code>verifier passa</code> <strong>OU</strong> <code>iterations &gt;= max_iterations (1–3)</code>.</li>
+        </ul>
+
+        <h2>4. Primitivas Inngest no Projeto (<code>inngest@3.54.2</code>)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Primitiva</th>
+              <th>Uso correto</th>
+              <th>Efeito na durabilidade / custo</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>step.run(id, fn)</code></td>
+              <td>Queries Postgres, <code>Verifier</code> determinístico, salvar proposta</td>
+              <td>Memoiza retorno em checkpoint; não reexecuta em replay.</td>
+            </tr>
+            <tr>
+              <td><code>step.ai.infer(...)</code></td>
+              <td>Chamadas cruas de texto via adaptador Inngest</td>
+              <td>Suspende compute serverless enquanto LLM gera (sem JSON Schema nativo no wrapper atual).</td>
+            </tr>
+            <tr>
+              <td><code>step.ai.wrap(id, fn, ...args)</code></td>
+              <td>Envolver <code>generateText({ output: Output.object(...) })</code></td>
+              <td>Une tipagem Zod do AI SDK v7 com checkpointing e telemetria do Inngest.</td>
+            </tr>
+          </tbody>
+        </table>
+      </main>
+    </div>
+  </body>
+</html>

@@ -25,13 +25,13 @@ export function ModeToggle() {
           <Button
             variant="outline"
             size="icon"
-            className="size-8 sm:size-9"
+            className="size-11"
             aria-label={t("toggleLabel")}
           />
         }
       >
-        <SunIcon className="size-4 scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
-        <MoonIcon className="absolute size-4 scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+        <SunIcon className="size-4 scale-100 rotate-0 transition-transform duration-150 dark:scale-0 dark:-rotate-90" />
+        <MoonIcon className="absolute size-4 scale-0 rotate-90 transition-transform duration-150 dark:scale-100 dark:rotate-0" />
         <span className="sr-only">{t("toggleLabel")}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

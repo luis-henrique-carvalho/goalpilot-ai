@@ -1,84 +1,248 @@
 {
   "metadata": {
-    "title": "{appName} — Espaço de Conhecimento para Times Focados",
-    "description": "Capture fontes, estruture descobertas e colabore em inglês e português com o {appName}."
+    "title": "{appName} — Diário de bordo e coach de aprendizagem",
+    "description": "Marcos até a data-alvo, desafios detalhados só para a semana atual e revisão que adapta a carga quando sua rotina aperta."
+  },
+  "nav": {
+    "showcase": "01 Vitrine",
+    "workflow": "02 Rota",
+    "pricing": "03 Planos"
   },
   "hero": {
-    "badge": "Espaço Multilíngue com IA",
-    "title": "Transforme pesquisas dispersas em ideias claras",
-    "subtitle": "Capture fontes, organize sínteses e mantenha seu time alinhado em um espaço calmo feito para trabalho focado.",
-    "primaryCta": "Criar conta gratuita",
-    "secondaryCta": "Entrar",
-    "previewTitle": "Síntese de Pesquisa · Q4",
-    "previewStatus": "Sincronizado",
-    "previewItems": {
-      "sources": {
-        "title": "Biblioteca de fontes verificadas",
-        "meta": "14 documentos indexados"
+    "eyebrow": "00 · Diário de bordo para aprendizes",
+    "titlePrefix": "Pare de",
+    "titleStruck": "seguir curso.",
+    "titleMain": "Trace sua rota",
+    "subtitle": "Marcos claros até o prazo, desafios detalhados só para esta semana e revisão que adapta a carga quando sua rotina aperta.",
+    "primaryCta": "Começar diagnóstico",
+    "secondaryCta": "Testar rota ao vivo",
+    "imageAlt": "Mesa de navegação iluminada com caderno de bordo aberto, rota desenhada à tinta azul cobalto, compasso de latão e caneta-tinteiro sobre papel mineral."
+  },
+  "frieze": {
+    "ariaLabel": "Princípios do método",
+    "items": {
+      "week": {
+        "number": "1",
+        "label": "Semana detalhada por vez",
+        "detail": "Marcos visíveis até a data-alvo; tarefas geradas apenas para os dias desta semana."
       },
-      "synthesis": {
-        "title": "Resumo executivo bilíngue",
-        "meta": "Pronto em EN e PT-BR"
+      "axes": {
+        "number": "2",
+        "label": "Medidas que não se misturam",
+        "detail": "Frequência de prática aparece separada da evolução em tentativas comparáveis."
       },
-      "privacy": {
-        "title": "Espaço protegido por sessão",
-        "meta": "E-mail e Google OAuth"
+      "backlog": {
+        "number": "0",
+        "label": "Atrasos acumulados",
+        "detail": "Perdeu dias? A semana seguinte recalcula a carga sob sua aprovação explícita."
       }
     }
   },
-  "capabilities": {
-    "heading": "Feito para dar clareza da primeira nota ao resumo final",
-    "subtitle": "Tudo o que você precisa para reunir fontes, validar acessos e compartilhar conhecimento estruturado sem ruído.",
-    "items": {
-      "auth": {
-        "title": "Acesso com conta verificada",
-        "description": "Entre com e-mail e senha ou Google OAuth, com verificação de e-mail obrigatória e revogação de sessões.",
-        "tag": "Better Auth"
+  "showcase": {
+    "eyebrow": "01 · Vitrine interativa",
+    "heading": "Teste o caderno com a sua meta",
+    "subtitle": "Escolha um caso ou escreva seu objetivo e alterne a carga da semana para ver como o plano reage sem empilhar atrasos.",
+    "customGoalLabel": "Sua meta",
+    "customGoalPlaceholder": "Ex.: Dominar entrevistas em inglês",
+    "resetGoal": "Usar exemplo",
+    "loadLabel": "Disponibilidade da semana",
+    "loadNormal": "Semana normal · 3h",
+    "loadTight": "Imprevisto · só 90 min",
+    "routeLabel": "Rota até o prazo",
+    "weekTasksLabel": "Desafios desta semana",
+    "adaptationBadge": "Ajuste proposto pelo coach",
+    "approveButton": "Aprovar ajuste",
+    "keepButton": "Manter plano",
+    "approvedStatus": "Semana de 90 min aprovada — marcos preservados sem atraso acumulado.",
+    "keptStatus": "Plano original mantido até sua próxima decisão.",
+    "movedTag": "Adiada sem penalidade",
+    "frequencyHeading": "Frequência semanal",
+    "comparableHeading": "Tentativa comparável",
+    "checkInHeading": "Último relato livre confirmado",
+    "presets": {
+      "english": {
+        "tab": "Inglês técnico",
+        "goalTitle": "Conduzir entrevista técnica em inglês",
+        "deadline": "Prazo 14/06",
+        "finalProof": "Prova final: simulação de 20 min com 3 perguntas",
+        "milestones": {
+          "m1": "Base · 2 min",
+          "m2": "Mês 1 · 5 min",
+          "m3": "Tri 1 · 10 min",
+          "m4": "Prova · 20 min"
+        },
+        "frequencyValue": "3 / 3 dias",
+        "frequencyNote": "Consistência na semana",
+        "comparableLabel": "Respostas sem apoio",
+        "comparableValue": "2 / 3",
+        "comparableDelta": "+1 vs. tentativa inicial",
+        "checkInQuote": "\"Travei na pergunta sobre latência, mas expliquei a decisão de cache sem voltar ao português.\"",
+        "checkInCoach": "Coach: manter foco em respostas curtas de acompanhamento.",
+        "adaptationSummary": "Com 90 min disponíveis, mantivemos a simulação principal e um reforço de travas. A gravação extra passa para a próxima semana, mantendo o marco do 1º mês no prazo.",
+        "sessions": {
+          "s1": {
+            "day": "Terça",
+            "duration": "45 min",
+            "title": "Explicar arquitetura de um projeto sem roteiro",
+            "reason": "Treina fluência sob pressão do marco de 5 min"
+          },
+          "s2": {
+            "day": "Quinta",
+            "duration": "45 min",
+            "title": "Repetir apenas os dois trechos onde houve trava",
+            "reason": "Fecha lacuna apontada no relato de terça"
+          },
+          "s3": {
+            "day": "Sábado",
+            "duration": "60 min",
+            "title": "Simulação cronometrada com 3 perguntas",
+            "reason": "Tentativa comparável de referência"
+          }
+        }
       },
-      "localization": {
-        "title": "Experiência nativa em EN e PT-BR",
-        "description": "Alterne o idioma a qualquer momento mantendo sua rota atual e e-mails transacionais localizados.",
-        "tag": "next-intl"
+      "ai": {
+        "tab": "Engenharia de IA",
+        "goalTitle": "Construir extrator confiável com validação de schema",
+        "deadline": "Prazo 28/05",
+        "finalProof": "Prova final: pipeline avaliado em 25 casos reais",
+        "milestones": {
+          "m1": "Base · 12/25",
+          "m2": "Mês 1 · 18/25",
+          "m3": "Tri 1 · 22/25",
+          "m4": "Meta · 25/25"
+        },
+        "frequencyValue": "2 / 3 dias",
+        "frequencyNote": "Consistência na semana",
+        "comparableLabel": "Casos válidos no teste",
+        "comparableValue": "18 / 25",
+        "comparableDelta": "+6 vs. linha de base",
+        "checkInQuote": "\"Campos opcionais passaram como null quando o texto vinha ambíguo em datas.\"",
+        "checkInCoach": "Coach: priorizar casos de borda com datas relativas.",
+        "adaptationSummary": "Em 90 min, cortamos a refatoração estética e concentramos tudo no conjunto de testes de borda e na nova medição comparável.",
+        "sessions": {
+          "s1": {
+            "day": "Terça",
+            "duration": "45 min",
+            "title": "Testar validador com 3 entradas ambíguas",
+            "reason": "Isola falhas de tipo antes de mexer no prompt"
+          },
+          "s2": {
+            "day": "Quinta",
+            "duration": "45 min",
+            "title": "Corrigir regra de datas e rodar bateria local",
+            "reason": "Ataca o erro exato do último relato"
+          },
+          "s3": {
+            "day": "Sábado",
+            "duration": "60 min",
+            "title": "Medir precisão nos 25 casos de referência",
+            "reason": "Atualiza o placar comparável"
+          }
+        }
       },
-      "workflows": {
-        "title": "Fluxos seguros de recuperação",
-        "description": "Redefinição de senha e reenvio de verificação em um clique mantêm cada colaborador desbloqueado.",
-        "tag": "Resend Pronto"
-      },
-      "persistence": {
-        "title": "Persistência tipada em PostgreSQL",
-        "description": "Usuários, contas, sessões ativas e tokens de verificação armazenados com segurança via Drizzle ORM.",
-        "tag": "Drizzle ORM"
+      "photo": {
+        "tab": "Fotografia",
+        "goalTitle": "Montar portfólio de 10 retratos com luz natural",
+        "deadline": "Prazo 02/07",
+        "finalProof": "Prova final: série editada de 10 retratos consistentes",
+        "milestones": {
+          "m1": "Base · 2 fotos",
+          "m2": "Mês 1 · 4 fotos",
+          "m3": "Tri 1 · 7 fotos",
+          "m4": "Série · 10 fotos"
+        },
+        "frequencyValue": "3 / 3 dias",
+        "frequencyNote": "Saídas da semana",
+        "comparableLabel": "Retratos aprovados no critério",
+        "comparableValue": "4 / 10",
+        "comparableDelta": "+2 vs. revisão anterior",
+        "checkInQuote": "\"A luz lateral perto da janela funcionou, mas perdi nitidez no olho em 1/60s.\"",
+        "checkInCoach": "Coach: subir velocidade mínima para 1/160s antes da próxima série.",
+        "adaptationSummary": "Com 90 min nesta semana, mantemos uma saída curta de luz lateral e a curadoria comparável; o segundo ensaio entra na semana seguinte.",
+        "sessions": {
+          "s1": {
+            "day": "Quarta",
+            "duration": "45 min",
+            "title": "15 cliques junto à janela a 1/160s",
+            "reason": "Corrige tremor da tentativa anterior"
+          },
+          "s2": {
+            "day": "Sexta",
+            "duration": "45 min",
+            "title": "Selecionar 2 quadros e comparar exposição",
+            "reason": "Avaliação objetiva fora do estúdio"
+          },
+          "s3": {
+            "day": "Domingo",
+            "duration": "60 min",
+            "title": "Ensaio externo em sombra aberta",
+            "reason": "Amplia variação de luz para a série"
+          }
+        }
       }
     }
   },
   "steps": {
-    "heading": "Comece em três passos simples",
+    "eyebrow": "02 · O percurso real",
+    "heading": "Quatro estações até a entrega",
+    "subtitle": "Sem gerar um curso inteiro de 90 dias que quebra na segunda terça-feira.",
+    "activeStationLabel": "Estação na rota",
     "items": {
       "step1": {
         "number": "01",
-        "title": "Crie sua conta",
-        "description": "Cadastre-se com seu e-mail ou continue com o Google em segundos."
+        "title": "Diagnóstico",
+        "description": "Transforma intenção vaga em meta com prazo, prova final e horas reais."
       },
       "step2": {
         "number": "02",
-        "title": "Confirme seu endereço",
-        "description": "Abra o link de verificação enviado para sua caixa de entrada para ativar sua sessão."
+        "title": "Marcos",
+        "description": "Desenha os marcos até o fim, mas detalha só a semana em curso."
       },
       "step3": {
         "number": "03",
-        "title": "Acesse seu painel",
-        "description": "Entre no painel protegido em inglês ou português do Brasil."
+        "title": "Relato",
+        "description": "Você conta como foi em texto livre; o coach separa presença de avanço."
+      },
+      "step4": {
+        "number": "04",
+        "title": "Revisão",
+        "description": "Se a rotina encolher, você aprova o novo corte antes de valer."
+      }
+    }
+  },
+  "comparison": {
+    "eyebrow": "03 · O contraste",
+    "heading": "Por que listas fixas falham na semana real",
+    "situations": {
+      "i1": "Ao planejar a meta",
+      "i2": "Quando a rotina aperta",
+      "i3": "Para saber se evoluiu"
+    },
+    "static": {
+      "label": "Planilha rígida",
+      "items": {
+        "i1": "Gera 12 semanas de tarefas antes de testar seus horários.",
+        "i2": "Acumula tarefas vermelhas quando você falha dois dias.",
+        "i3": "Usa foguinho de sequência que confunde clique com domínio."
+      }
+    },
+    "pilot": {
+      "label": "Caderno GoalPilot",
+      "items": {
+        "i1": "Detalha só a semana atual dentro das horas que você tem.",
+        "i2": "Redistribui sessões sob sua aprovação e mostra o efeito nos marcos.",
+        "i3": "Mede tentativas comparáveis separadas da frequência semanal."
       }
     }
   },
   "cta": {
-    "title": "Pronto para organizar as pesquisas do seu time?",
-    "description": "Crie sua conta no {appName} em segundos e alterne facilmente entre inglês e português.",
-    "button": "Começar agora"
+    "eyebrow": "Próximo passo",
+    "title": "Comece pelo seu diagnóstico",
+    "description": "Crie sua conta no {appName}, trace sua primeira meta e aprove uma semana que caiba na sua rotina.",
+    "button": "Criar conta e começar"
   },
   "footer": {
-    "tagline": "Espaço focado para conhecimento.",
+    "tagline": "Diário de bordo e coach de aprendizagem.",
     "copyright": "© {year} {appName}. Todos os direitos reservados."
   }
 }

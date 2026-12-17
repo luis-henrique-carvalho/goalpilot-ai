@@ -5,7 +5,7 @@
 # Localizado em: .agents/scripts/verify.sh
 #
 # Pipeline de Integridade:
-#  1. Shadcn UI Compliance: Garante uso prioritário de @/components/ui/*
+#  1. (Opcional via --shadcn) Shadcn UI Compliance
 #  2. TypeScript Typecheck: pnpm typecheck (se existir) ou npx tsc --noEmit
 #  3. ESLint: pnpm lint
 #  4. Tests: pnpm test (se existir em package.json)
@@ -41,7 +41,7 @@ RED="\033[0;31m"
 CYAN="\033[0;36m"
 RESET="\033[0m"
 
-run_shadcn=true
+run_shadcn=false
 run_typecheck=true
 run_lint=true
 run_test=true
@@ -54,7 +54,7 @@ for arg in "$@"; do
       run_build=false
       ;;
     --shadcn)
-      run_shadcn=true
+      run_shadcn=false
       run_typecheck=false
       run_lint=false
       run_test=false

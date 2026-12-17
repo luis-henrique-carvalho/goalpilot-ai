@@ -1,84 +1,248 @@
 {
   "metadata": {
-    "title": "{appName} — Knowledge Workspace for Focused Teams",
-    "description": "Capture sources, structure insights, and collaborate across English and Portuguese with {appName}."
+    "title": "{appName} — Field logbook and learning coach",
+    "description": "Clear milestones through your target date, detailed challenges for this week only, and reviews that adapt when your schedule shifts."
+  },
+  "nav": {
+    "showcase": "01 Showcase",
+    "workflow": "02 Route",
+    "pricing": "03 Pricing"
   },
   "hero": {
-    "badge": "Multilingual AI Workspace",
-    "title": "Turn scattered research into clear thinking",
-    "subtitle": "Capture sources, organize synthesis notes, and keep your team aligned inside a calm workspace built for deep work.",
-    "primaryCta": "Create free account",
-    "secondaryCta": "Sign in",
-    "previewTitle": "Research Brief · Q4 Synthesis",
-    "previewStatus": "Synced",
-    "previewItems": {
-      "sources": {
-        "title": "Verified source library",
-        "meta": "14 documents indexed"
+    "eyebrow": "00 · Learner's field logbook",
+    "titlePrefix": "Stop",
+    "titleStruck": "canned plans.",
+    "titleMain": "Chart your route",
+    "subtitle": "Clear milestones through your target date, detailed challenges for this week only, and reviews that adapt when your schedule shifts.",
+    "primaryCta": "Start diagnostic",
+    "secondaryCta": "Test route live",
+    "imageAlt": "Sunlit navigation study desk with an open stitched field logbook, cobalt-blue inked route line, brass divider compass, and matte fountain pen on mineral paper."
+  },
+  "frieze": {
+    "ariaLabel": "Method principles",
+    "items": {
+      "week": {
+        "number": "1",
+        "label": "Detailed week at a time",
+        "detail": "Milestones to your deadline stay visible; tasks are generated only for this week."
       },
-      "synthesis": {
-        "title": "Bilingual executive summary",
-        "meta": "EN and PT-BR ready"
+      "axes": {
+        "number": "2",
+        "label": "Measures kept apart",
+        "detail": "Practice frequency never hides real performance on comparable attempts."
       },
-      "privacy": {
-        "title": "Session-protected workspace",
-        "meta": "Email and Google OAuth"
+      "backlog": {
+        "number": "0",
+        "label": "Piled-up backlog",
+        "detail": "Missed a few days? Next week recalculates its load only when you approve."
       }
     }
   },
-  "capabilities": {
-    "heading": "Built for clarity from first note to final brief",
-    "subtitle": "Everything you need to collect sources, verify access, and share structured knowledge without noise.",
-    "items": {
-      "auth": {
-        "title": "Verified account access",
-        "description": "Sign in with email and password or Google OAuth, backed by email verification and session revocation.",
-        "tag": "Better Auth"
+  "showcase": {
+    "eyebrow": "01 · Live showcase",
+    "heading": "Test the logbook with your own goal",
+    "subtitle": "Pick an example or type your own goal and toggle your weekly hours to see the route rebalance without overdue debt.",
+    "customGoalLabel": "Your goal",
+    "customGoalPlaceholder": "e.g. Pass English technical interviews",
+    "resetGoal": "Use preset",
+    "loadLabel": "Weekly availability",
+    "loadNormal": "Normal week · 3h",
+    "loadTight": "Busy week · 90 min",
+    "routeLabel": "Route to deadline",
+    "weekTasksLabel": "This week's challenges",
+    "adaptationBadge": "Coach adjustment proposed",
+    "approveButton": "Approve shift",
+    "keepButton": "Keep current",
+    "approvedStatus": "90-min week approved — milestones preserved with zero overdue backlog.",
+    "keptStatus": "Original week kept until your next decision.",
+    "movedTag": "Deferred without penalty",
+    "frequencyHeading": "Weekly frequency",
+    "comparableHeading": "Comparable attempt",
+    "checkInHeading": "Latest confirmed check-in",
+    "presets": {
+      "english": {
+        "tab": "Tech English",
+        "goalTitle": "Lead a technical interview in English",
+        "deadline": "Due Jun 14",
+        "finalProof": "Final proof: 20-min mock with 3 follow-ups",
+        "milestones": {
+          "m1": "Base · 2 min",
+          "m2": "Mo 1 · 5 min",
+          "m3": "Q1 · 10 min",
+          "m4": "Mock · 20 min"
+        },
+        "frequencyValue": "3 / 3 days",
+        "frequencyNote": "Weekly consistency",
+        "comparableLabel": "Unassisted answers",
+        "comparableValue": "2 / 3",
+        "comparableDelta": "+1 vs. baseline",
+        "checkInQuote": "\"Stalled on the latency follow-up, but explained the cache trade-off without switching languages.\"",
+        "checkInCoach": "Coach: keep focusing on short unscripted follow-ups.",
+        "adaptationSummary": "With 90 min available, we kept the core mock and gap drill. The extra recording moves to next week while keeping Month 1 on track.",
+        "sessions": {
+          "s1": {
+            "day": "Tuesday",
+            "duration": "45 min",
+            "title": "Explain one system architecture without notes",
+            "reason": "Builds fluency for the 5-min Month 1 milestone"
+          },
+          "s2": {
+            "day": "Thursday",
+            "duration": "45 min",
+            "title": "Repeat only the two sections where you stalled",
+            "reason": "Targets gaps surfaced in Tuesday's check-in"
+          },
+          "s3": {
+            "day": "Saturday",
+            "duration": "60 min",
+            "title": "Timed mock with 3 follow-up questions",
+            "reason": "Comparable reference attempt"
+          }
+        }
       },
-      "localization": {
-        "title": "Native EN and PT-BR experience",
-        "description": "Switch languages at any step while keeping your active route and localized transactional emails.",
-        "tag": "next-intl"
+      "ai": {
+        "tab": "AI Engineering",
+        "goalTitle": "Ship a reliable schema-validated extractor",
+        "deadline": "Due May 28",
+        "finalProof": "Final proof: pipeline scored on 25 real cases",
+        "milestones": {
+          "m1": "Base · 12/25",
+          "m2": "Mo 1 · 18/25",
+          "m3": "Q1 · 22/25",
+          "m4": "Goal · 25/25"
+        },
+        "frequencyValue": "2 / 3 days",
+        "frequencyNote": "Weekly consistency",
+        "comparableLabel": "Valid cases scored",
+        "comparableValue": "18 / 25",
+        "comparableDelta": "+6 vs. baseline",
+        "checkInQuote": "\"Optional fields slipped through as null when input used relative dates.\"",
+        "checkInCoach": "Coach: isolate edge cases with ambiguous date strings.",
+        "adaptationSummary": "At 90 min, we drop cleanup work and focus strictly on the edge-case suite and the reference benchmark.",
+        "sessions": {
+          "s1": {
+            "day": "Tuesday",
+            "duration": "45 min",
+            "title": "Test validator against 3 ambiguous inputs",
+            "reason": "Pins down schema leaks before tuning prompts"
+          },
+          "s2": {
+            "day": "Thursday",
+            "duration": "45 min",
+            "title": "Fix relative date rule and rerun local suite",
+            "reason": "Directly resolves latest check-in failure"
+          },
+          "s3": {
+            "day": "Saturday",
+            "duration": "60 min",
+            "title": "Score precision across all 25 reference cases",
+            "reason": "Updates comparable benchmark"
+          }
+        }
       },
-      "workflows": {
-        "title": "Structured recovery flows",
-        "description": "Self-service password resets and instant verification resend links keep contributors moving safely.",
-        "tag": "Resend Ready"
-      },
-      "persistence": {
-        "title": "Type-safe PostgreSQL storage",
-        "description": "Users, accounts, active sessions, and verification tokens persisted cleanly with Drizzle ORM.",
-        "tag": "Drizzle ORM"
+      "photo": {
+        "tab": "Photography",
+        "goalTitle": "Build a 10-portrait natural-light portfolio",
+        "deadline": "Due Jul 02",
+        "finalProof": "Final proof: edited series of 10 consistent portraits",
+        "milestones": {
+          "m1": "Base · 2 shots",
+          "m2": "Mo 1 · 4 shots",
+          "m3": "Q1 · 7 shots",
+          "m4": "Series · 10"
+        },
+        "frequencyValue": "3 / 3 days",
+        "frequencyNote": "Weekly sessions",
+        "comparableLabel": "Portraits meeting criteria",
+        "comparableValue": "4 / 10",
+        "comparableDelta": "+2 vs. prior review",
+        "checkInQuote": "\"Window side-light worked, but eye focus softened at 1/60s.\"",
+        "checkInCoach": "Coach: raise floor shutter speed to 1/160s before next shoot.",
+        "adaptationSummary": "With 90 min this week, we keep one focused window session and comparable culling; the outdoor shoot shifts to next week.",
+        "sessions": {
+          "s1": {
+            "day": "Wednesday",
+            "duration": "45 min",
+            "title": "15 frames near north window at 1/160s",
+            "reason": "Eliminates motion softness from last attempt"
+          },
+          "s2": {
+            "day": "Friday",
+            "duration": "45 min",
+            "title": "Cull 2 frames and compare exposure notes",
+            "reason": "Objective review away from camera"
+          },
+          "s3": {
+            "day": "Sunday",
+            "duration": "60 min",
+            "title": "Outdoor open-shade portrait session",
+            "reason": "Adds lighting variety to the series"
+          }
+        }
       }
     }
   },
   "steps": {
-    "heading": "Start in three focused steps",
+    "eyebrow": "02 · The real loop",
+    "heading": "Four stations to your target",
+    "subtitle": "Without generating a rigid 90-day syllabus that breaks on your second Tuesday.",
+    "activeStationLabel": "Route station",
     "items": {
       "step1": {
         "number": "01",
-        "title": "Create your account",
-        "description": "Register with your email or continue with Google in seconds."
+        "title": "Diagnostic",
+        "description": "Turns a loose wish into a deadline, final proof, and real weekly hours."
       },
       "step2": {
         "number": "02",
-        "title": "Confirm your address",
-        "description": "Open the verification link in your inbox to activate your session."
+        "title": "Milestones",
+        "description": "Maps milestones to your target date while detailing only this week."
       },
       "step3": {
         "number": "03",
-        "title": "Enter your workspace",
-        "description": "Access your protected dashboard in English or Brazilian Portuguese."
+        "title": "Check-in",
+        "description": "Log what happened in plain words; frequency stays apart from skill."
+      },
+      "step4": {
+        "number": "04",
+        "title": "Review",
+        "description": "When your week shrinks, you approve the trade-offs before they apply."
+      }
+    }
+  },
+  "comparison": {
+    "eyebrow": "03 · The contrast",
+    "heading": "Why static syllabi fail real weeks",
+    "situations": {
+      "i1": "When planning the goal",
+      "i2": "When your week shrinks",
+      "i3": "To measure real progress"
+    },
+    "static": {
+      "label": "Rigid syllabus",
+      "items": {
+        "i1": "Spits out 12 weeks of tasks before testing your real calendar.",
+        "i2": "Piles up red overdue badges the moment two days slip.",
+        "i3": "Uses daily streaks that mistake clicking for skill."
+      }
+    },
+    "pilot": {
+      "label": "GoalPilot logbook",
+      "items": {
+        "i1": "Details only the current week inside the hours you actually have.",
+        "i2": "Rebalances sessions on your approval and shows milestone impact.",
+        "i3": "Tracks comparable attempts separately from weekly frequency."
       }
     }
   },
   "cta": {
-    "title": "Ready to organize your team's research?",
-    "description": "Create your {appName} account in seconds and switch effortlessly between English and Portuguese.",
-    "button": "Get started now"
+    "eyebrow": "Next step",
+    "title": "Start with your diagnostic",
+    "description": "Create your {appName} account, chart your first goal, and approve a week that fits your real schedule.",
+    "button": "Create account and start"
   },
   "footer": {
-    "tagline": "Focused knowledge workspace.",
+    "tagline": "Field logbook and learning coach.",
     "copyright": "© {year} {appName}. All rights reserved."
   }
 }

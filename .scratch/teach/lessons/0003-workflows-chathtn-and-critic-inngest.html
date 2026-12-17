@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lição 0003 · Workflows, ChatHTN e CRITIC no Inngest</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <span><strong>Lição 0003</strong> · Phases 14·05, 14·11, 14·12 + 15·12 + 16·08</span>
+        <nav>
+          <a href="./0002-context-engineering-and-learner-memory.html">← Lição 0002</a>
+          <a href="../reference/workflows-htn-critic-cheat-sheet.html">Cheat Sheet</a>
+          <a href="../MISSION.md">Mission</a>
+          <a href="../RESOURCES.md">Resources</a>
+        </nav>
+      </header>
+
+      <div class="has-aside">
+        <main>
+          <h1>Workflows, ChatHTN e CRITIC no Inngest</h1>
+          <p class="subtitle">
+            Por que dividir a geração do Roadmap em etapas duráveis especializadas com verificação determinística supera tanto chamadas únicas quanto agentes autônomos.
+          </p>
+
+          <div class="meta-row">
+            <span class="pill pill-accent">~18 min</span>
+            <span class="pill">GoalPilot AI · Pipeline v2</span>
+            <span class="pill">Prática + Quiz</span>
+          </div>
+
+          <h2>1. A armadilha de pedir tudo em uma única chamada</h2>
+          <p>
+            Mesmo aplicando <a href="./0001-structured-outputs-and-schema-design.html">Structured Outputs</a> e <a href="./0002-context-engineering-and-learner-memory.html">Context Engineering</a>, manter <code>generateRoadmapJob</code> como <strong>um único passe</strong> (<code>roadmap-job.server.ts:93-124</code>, <code>retries: 0</code>) cria dois problemas:
+          </p>
+          <ul>
+            <li><strong>Competição de orçamento cognitivo e de saída:</strong> o modelo tenta arquitetar 6 meses de marcos <em>e</em> detalhar passos minuto a minuto desta semana de uma só vez dentro de 4.096 tokens — então ele economiza comprimindo tudo.</li>
+            <li><strong>Desperdício em falhas parciais:</strong> se um único desafio da sexta-feira estourar os minutos livres, o job inteiro falha e joga fora os marcos válidos que já haviam sido gerados.</li>
+          </ul>
+
+          <h2>2. Workflow vs. Agent: por que não soltar um "agente autônomo"?</h2>
+          <p>
+            No guia <a href="https://www.anthropic.com/research/building-effective-agents" target="_blank" rel="noreferrer">Building Effective Agents</a> (<a href="../../ai-engineering-from-scratch/phases/14-agent-engineering/12-anthropic-workflow-patterns/docs/en.md">Phase 14·12</a>), Schluntz &amp; Zhang fazem uma distinção que cai direto em entrevistas:
+          </p>
+          <div class="grid-2">
+            <div class="card">
+              <h3>Workflow (código controla o grafo)</h3>
+              <p>Passos conhecidos, custo limitado, depuração determinística e auditoria clara. Ideal para geração de Roadmaps.</p>
+            </div>
+            <div class="card">
+              <h3>Agent (modelo controla o grafo)</h3>
+              <p>Útil quando o número de passos é imprevisível (ex.: investigar um repo desconhecido). Caro e propenso a loops se usado sem necessidade.</p>
+            </div>
+          </div>
+          <p>
+            Para o GoalPilot, dois padrões da Anthropic resolvem 90% do problema: <strong>Prompt Chaining</strong> (etapas sequenciais especializadas) + <strong>Evaluator-Optimizer</strong> (um avaliador pontua e orienta o ajuste antes de entregar ao usuário).
+          </p>
+
+          <h2>3. ChatHTN + Role Specialization: quem manda no quê</h2>
+          <p>
+            Em <a href="../../ai-engineering-from-scratch/phases/14-agent-engineering/11-planning-htn-and-evolutionary/docs/en.md">Phase 14·11 (ChatHTN, arXiv:2505.11814)</a> e <a href="../../ai-engineering-from-scratch/phases/16-multi-agent-and-swarms/08-role-specialization/docs/en.md">Phase 16·08</a>, aprendemos uma divisão de responsabilidade de ouro: <strong>o LLM propõe decomposições candidatas; a camada simbólica garante correção</strong>.
+          </p>
+          <p>
+            Além disso, estudos de falhas multiagente (MAST, Cemri et al.) mostram que sistemas puramente de LLMs aprovam erros plausíveis (<em>rubber-stamp loop</em>). A peça que multiplica a confiabilidade é ter um <strong>Verifier em código</strong> separado do <strong>Critic em LLM</strong>:
+          </p>
+
+          <pre><code>// Pipeline v2 no Inngest (step.run + step.ai.wrap com Output.object)
+1. [Planner · Curriculum Architect]
+   → Gera marcos (Backward Design: exitProof, pré-requisitos, horas estimadas)
+   → Checkpoint no Inngest: se o passo 2 falhar, o passo 1 NÃO é pago de novo.
+
+2. [Executor · Week Session Designer]
+   → Recebe APENAS o marco atual + DiagnosticBrief + dias livres desta semana
+   → Gera desafios com steps[] cronometrados, deliverable, hint e selfCheckRubric.
+
+3. [Verifier (Código TS) + Critic (LLM distinto)] — Loop máx. 2 iterações
+   → Verifier: datas válidas, capacidade entre metas, sum(steps.minutes) === durationMinutes, sem verbos banidos ("estude X").
+   → Critic: checa se o desafio realmente prepara para o exitProof e respeita currentLevel.
+   → Se reprovar: passa o histórico + critique para o refinamento; se passar, persiste rascunho.</code></pre>
+
+          <div class="callout">
+            <strong class="label">Inngest na prática (`inngest@3.54.2` instalado no repo)</strong>
+            Hoje `roadmap-job.server.ts` usa `step.ai.infer`, que hoje envia texto puro no seu wrapper `ai-models.server.ts`. O SDK do Inngest instalado já expõe <code>step.ai.wrap</code> e <code>step.run</code>: você pode executar <code>generateText({ output: Output.object(...) })</code> do Vercel AI SDK dentro de checkpoints duráveis sem perder retries nem observabilidade.
+          </div>
+
+          <h2>4. Verificação Ativa (Quiz)</h2>
+          <p>Inclui 1 questão de revisão espaçada da Lição 0002 + 3 questões da Lição 0003:</p>
+
+          <div class="quiz-box" data-quiz>
+            <div
+              class="quiz-question"
+              data-question
+              data-correct="b"
+              data-explain-ok="Excelente! Prefixo fixo no topo garante Prompt Caching e atenção inicial alta; estado da meta e agenda no final aproveita o viés de recência."
+            >
+              <div class="quiz-prompt">
+                1. (Revisão da Lição 0002) Para evitar <em>lost-in-the-middle</em> e preservar <em>prompt caching</em>, onde devem ficar as instruções fixas e o estado variável da meta?
+              </div>
+              <div class="quiz-options">
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="a"
+                  data-why="Estado variável no início quebra o prefix cache em todas as chamadas e desperdiça tokens."
+                >
+                  Estado variável no início da janela e instruções fixas no meio.
+                </button>
+                <button type="button" data-option="b">
+                  Instruções fixas no topo da janela e estado variável no final.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="c"
+                  data-why="Histórico bruto no início causa context rot e invalida o cache de prefixo."
+                >
+                  Histórico bruto no início da janela e rubricas pedagógicas no meio.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="d"
+                  data-why="Dados variáveis antes de exemplos fixos impedem reaproveitamento do cache do provedor."
+                >
+                  Exemplos fixos no final da janela e dados pessoais no topo.
+                </button>
+              </div>
+              <div class="quiz-feedback" data-feedback></div>
+            </div>
+
+            <div
+              class="quiz-question"
+              data-question
+              data-correct="d"
+              data-explain-ok="Correto! Workflows brilham exatamente quando o grafo de etapas é previsível, o orçamento precisa ser rígido e você precisa auditar cada transição."
+            >
+              <div class="quiz-prompt">
+                2. Segundo o guia da Anthropic (<code>Phase 14·12</code>), por que a geração de Roadmaps do GoalPilot deve ser um <em>Workflow</em> no Inngest em vez de um agente autônomo aberto?
+              </div>
+              <div class="quiz-options">
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="a"
+                  data-why="Workflows também usam modelos de fronteira quando necessário e continuam exigindo Zod estrito."
+                >
+                  Porque workflows sempre usam modelos menores e dispensam validação de schema Zod.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="b"
+                  data-why="Agentes autônomos usam ferramentas e busca naturalmente; o ponto aqui é previsibilidade e controle de custo."
+                >
+                  Porque agentes autônomos não conseguem chamar APIs de busca ou ferramentas externas.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="c"
+                  data-why="Inngest suporta perfeitamente loops duráveis; o limite é uma escolha arquitetural nossa, não proibição da plataforma."
+                >
+                  Porque o Inngest proíbe loops com mais de uma chamada de LLM.
+                </button>
+                <button type="button" data-option="d">
+                  Porque as etapas são previsíveis, exigem custo limitado e fluxo totalmente auditável.
+                </button>
+              </div>
+              <div class="quiz-feedback" data-feedback></div>
+            </div>
+
+            <div
+              class="quiz-question"
+              data-question
+              data-correct="a"
+              data-explain-ok="Exato! No ChatHTN, o LLM sugere decomposições candidatas, mas quem garante invariantes e pré-condições é a camada simbólica determinística em código."
+            >
+              <div class="quiz-prompt">
+                3. No padrão híbrido inspirado no ChatHTN (<code>Phase 14·11</code>), quem garante que o cronograma do GoalPilot respeita datas e capacidade compartilhada?
+              </div>
+              <div class="quiz-options">
+                <button type="button" data-option="a" class="quiz-option">
+                  A camada simbólica determinística em código que rejeita decomposições fora das regras.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="b"
+                  data-why="Instruções mais longas no prompt melhoram qualidade, mas não oferecem garantia matemática de datas/capacidade."
+                >
+                  O próprio modelo gerador escrevendo instruções mais longas dentro do system prompt.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="c"
+                  data-why="Votação entre LLMs sem verificação simbólica continua vulnerável a groupthink e erros aritméticos."
+                >
+                  Um segundo agente conversando em grupo aberto até votar pela melhor data.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="d"
+                  data-why="No GoalPilot, a regra do produto exige aprovação explícita sem alterar agenda ou datas automaticamente."
+                >
+                  O navegador do usuário ajustando automaticamente os minutos após aprovar o rascunho.
+                </button>
+              </div>
+              <div class="quiz-feedback" data-feedback></div>
+            </div>
+
+            <div
+              class="quiz-question"
+              data-question
+              data-correct="c"
+              data-explain-ok="Perfeito! Prompt distinto evita autoaprovação complacente, o Verifier traz checagem objetiva em código (CRITIC) e os checkpoints do Inngest evitam reexecutar etapas já prontas."
+            >
+              <div class="quiz-prompt">
+                4. Por que separar <em>CRITIC + Code Verifier</em> em etapas duráveis no Inngest vence o <em>Self-Refine</em> simples no mesmo prompt?
+              </div>
+              <div class="quiz-options">
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="a"
+                  data-why="Na ablação do Self-Refine (Madaan et al.), remover o histórico de críticas faz a qualidade despencar."
+                >
+                  Porque repetir o mesmo prompt sem histórico melhora a criatividade do modelo.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="b"
+                  data-why="O ganho do Inngest é justamente gravar checkpoints para não pagar de novo por etapas anteriores em caso de falha."
+                >
+                  Porque evita gravar checkpoints intermediários caso a etapa final falhe em produção.
+                </button>
+                <button type="button" data-option="c" class="quiz-option">
+                  Porque evita autoaprovação complacente, ancora checagens objetivas e reaproveita etapas já concluídas.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="d"
+                  data-why="Em produção você SEMPRE precisa de teto máximo (1–3 iterações) para evitar custo descontrolado."
+                >
+                  Porque elimina a necessidade de definir um teto máximo de iterações permitidas.
+                </button>
+              </div>
+              <div class="quiz-feedback" data-feedback></div>
+            </div>
+
+            <div class="quiz-summary" data-quiz-summary></div>
+          </div>
+
+          <h2>5. Prática Real (5–10 min)</h2>
+          <ol>
+            <li>
+              <strong>Rode os 3 labs de referência</strong> (e leia os equivalentes TypeScript em <code>code/main.ts</code>):
+              <pre><code>python3 /home/luis/repositories/ai-engineering-from-scratch/phases/14-agent-engineering/12-anthropic-workflow-patterns/code/main.py
+python3 /home/luis/repositories/ai-engineering-from-scratch/phases/14-agent-engineering/11-planning-htn-and-evolutionary/code/main.py
+python3 /home/luis/repositories/ai-engineering-from-scratch/phases/14-agent-engineering/05-self-refine-and-critic/code/main.py</code></pre>
+            </li>
+            <li>
+              <strong>Desafio de Arquitetura no GoalPilot (responda no chat):</strong>
+              Imagine que o <em>Executor</em> gerou um desafio para terça-feira (60 min disponíveis) com 3 passos somando 75 min e descrição <em>"Estude autenticação JWT lendo artigos"</em>:
+              (a) quais partes disso o <strong>Code Verifier (determinístico)</strong> reprova na hora sem gastar LLM; (b) o que o <strong>Pedagogical Critic (LLM)</strong> avalia que o código não consegue; e (c) por que o Inngest não precisa reexecutar o <em>Planner de Marcos</em> durante esse refino?
+            </li>
+          </ol>
+
+          <div class="callout callout-warn">
+            <strong class="label">Leitura Primária Recomendada</strong>
+            Leia <a href="https://www.anthropic.com/research/building-effective-agents" target="_blank" rel="noreferrer">Anthropic — Building Effective Agents</a> (especialmente a seção <em>Evaluator-optimizer</em>) e os 3 arquivos <code>code/main.ts</code> em <code>phases/14-agent-engineering/{05,11,12}*/code/main.ts</code>.
+          </div>
+
+          <div class="footer-box">
+            <strong>Professor no chat:</strong> responda aqui ao <strong>Desafio 2</strong> (e/ou aos desafios anteriores das Lições 0001 e 0002!) para eu dar feedback técnico no nível de entrevista, salvar seus primeiros registros em <code>learning-records/</code> e promover os conceitos dominados para o glossário antes de avançarmos para a <strong>Lição 0004 (Eval-Driven Development &amp; Benchmark das 20 Metas)</strong>.
+          </div>
+        </main>
+
+        <aside class="margin-rail">
+          <div class="sidenote">
+            <strong>Ponte com a Entrevista</strong><br />
+            <em>"Por que você não usou um framework pesado de agentes aqui?"</em><br />
+            Resposta sênior: "Porque a decomposição do roadmap tem fluxo previsível. Seguindo Anthropic Workflow Patterns + Inngest durable steps, implementamos Prompt Chaining + Evaluator-Optimizer com menos abstração, checkpoints gratuitos entre etapas e um Code Verifier determinístico estilo ChatHTN garantindo as regras de negócio."
+          </div>
+          <div class="sidenote">
+            <strong>Material de Apoio</strong><br />
+            Veja o <a href="../reference/workflows-htn-critic-cheat-sheet.html">Cheat Sheet de Workflows, ChatHTN &amp; CRITIC</a>.
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <script src="../assets/quiz.js"></script>
+  </body>
+</html>

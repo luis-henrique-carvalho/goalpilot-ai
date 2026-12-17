@@ -126,6 +126,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "teach": {
+      "commit": "665a2d04a818b88e57e5f535f958794134857c25",
+      "computedHash": "6bc7be78af568fde6118b80731e3499ce6a7ee031ecb8c135218dbb26406dee0",
+      "skillPath": "skills/productivity/teach/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "to-spec": {
       "commit": "26fa27ad68141638ee4bc87a99b37dbca79a13da",
       "computedHash": "eb934b5eda9523c7853a2741544bd4721ee1bea471f5a04f8397827f67bdbdda",

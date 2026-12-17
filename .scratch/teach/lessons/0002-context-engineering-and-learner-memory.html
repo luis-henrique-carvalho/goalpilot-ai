@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lição 0002 · Context Engineering &amp; Memória do Aluno</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <span><strong>Lição 0002</strong> · Phase 11·05 + Phase 14·09</span>
+        <nav>
+          <a href="./0001-structured-outputs-and-schema-design.html">Lição 0001</a>
+          <a href="./0003-workflows-chathtn-and-critic-inngest.html">Lição 0003 →</a>
+          <a href="../reference/context-engineering-cheat-sheet.html">Cheat Sheet</a>
+          <a href="../MISSION.md">Mission</a>
+          <a href="../RESOURCES.md">Resources</a>
+        </nav>
+      </header>
+
+      <div class="has-aside">
+        <main>
+          <h1>Context Engineering &amp; Memória do Aluno</h1>
+          <p class="subtitle">
+            O mesmo modelo gera planos genéricos ou cirúrgicos dependendo do que entra na janela — e em que ordem. Entenda onde o GoalPilot perde sinal entre o Diagnóstico e o Roadmap.
+          </p>
+
+          <div class="meta-row">
+            <span class="pill pill-accent">~15 min</span>
+            <span class="pill">GoalPilot AI · Etapas 01 → 02 → 05</span>
+            <span class="pill">Prática + Quiz</span>
+          </div>
+
+          <h2>1. Os dois buracos de contexto no GoalPilot hoje</h2>
+          <p>
+            Na <a href="./0001-structured-outputs-and-schema-design.html">Lição 0001</a> vimos que o schema de saída do Roadmap é raso. Mas mesmo com um schema rico, o gerador em <code>src/features/roadmap/server/roadmap-job.server.ts</code> sofre de <strong>fome de contexto</strong> na entrada:
+          </p>
+          <ul>
+            <li>
+              <strong>Amnésia do Diagnóstico:</strong> <code>DiagnosticCoachPanel</code> mantém até 40 turnos de conversa apenas em estado React no navegador. Ao salvar a meta, tudo desaparece e sobram só 7 strings curtas em <code>learning_goal</code>. Se você explicou no chat que <em>"já programo em TypeScript, mas travo em async/queues e prefiro projetos práticos sem vídeos longos"</em>, essa nuance nunca chega ao gerador.
+            </li>
+            <li>
+              <strong>Cegueira de domingo (bug arquitetural silencioso):</strong> olhe <code>getRemainingAvailability(today, schedule)</code> em <code>src/features/roadmap/roadmap.schemas.ts</code> (linhas 61–82). Ela faz <code>minutes.slice(day)</code> — envia ao LLM <strong>apenas os dias restantes da semana corrente</strong>, e não o <code>studySchedule</code> completo de segunda a domingo! Se você gerar o roadmap no domingo à noite com 0 min livres hoje, a IA não faz ideia se você tem 3h ou 15h por semana pelos próximos 6 meses.
+            </li>
+          </ul>
+
+          <div class="callout callout-warn">
+            <strong class="label">Armadilha Clássica: "Então é só mandar o chat inteiro?"</strong>
+            Não. Enviar 40 turnos crus de conversa e todo o histórico futuro aumenta custo, piora a precisão por <em>context rot</em> e quebra o cache de prefixo. Engenharia de Contexto é maximizar a razão <strong>sinal / ruído</strong> dentro da janela.
+          </div>
+
+          <h2>2. Context Rot e a Curva em U (Lost-in-the-Middle)</h2>
+          <p>
+            Janelas gigantes (200K–2M tokens) enganam: tratamos o contexto como disco rígido, quando ele funciona como <strong>memória RAM atencional</strong> (<a href="../../ai-engineering-from-scratch/phases/11-llm-engineering/05-context-engineering/docs/en.md">Phase 11·05</a>; <a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noreferrer">Anthropic Context Engineering</a>).
+          </p>
+          <p>
+            No estudo empírico <em>Lost in the Middle</em> (Liu et al., 2023), a acurácia de recuperação cai <strong>10–20 pontos percentuais</strong> quando a informação relevante fica no meio (40–70% da janela) em comparação ao topo e ao final. Além disso, conforme o volume cresce sem curadoria, ocorre <strong>context rot</strong>: o modelo esquece restrições e começa a ignorar regras do sistema.
+          </p>
+
+          <pre><code>// Ordem recomendada no GoalPilot (Atenção em U + Prompt Caching):
+[1. TOPO · 0-20%]   System prompt pedagógico + regras fixas + few-shot (ESTÁVEL = cache hit)
+[2. MEIO · 40-70%]  Fontes curadas / exemplos de domínio recuperados (filtrados por relevância)
+[3. CAUDA · 90-100%] DiagnosticBrief + studySchedule recorrente + semana atual + pedido exato</code></pre>
+
+          <h2>3. Compactação e Memória em 3 Camadas para o Coach</h2>
+          <p>
+            Em vez de despejar transcrições brutas, sistemas modernos combinam <strong>compactação</strong> (Anthropic) com <strong>memória híbrida</strong> (<a href="../../ai-engineering-from-scratch/phases/14-agent-engineering/09-hybrid-memory-mem0/docs/en.md">Phase 14·09</a>) — exatamente alinhado ao plano de custos do GoalPilot em <code>.scratch/goalpilot/PRD/custos.md</code> (linha 12):
+          </p>
+          <div class="grid-2">
+            <div class="card">
+              <h3>1. Memória Factual (KV no Postgres)</h3>
+              <p><code>DiagnosticBrief</code> extraído ao confirmar a meta (ferramentas/stack, travas, preferências, restrições) + <code>studySchedule</code> completo (seg–dom) + <code>baselineStatus</code>.</p>
+            </div>
+            <div class="card">
+              <h3>2. Grafo + Episódica Compactada</h3>
+              <p>Grafo de marcos/pré-requisitos + <code>masteredTopics</code> (declarações) + <strong>resumo compactado</strong> das últimas tentativas comparáveis em vez de todo o histórico bruto.</p>
+            </div>
+          </div>
+
+          <h2>4. Verificação Ativa (Quiz)</h2>
+          <p>Inclui 1 questão de revisão espaçada da Lição 0001 + 3 questões de Context Engineering:</p>
+
+          <div class="quiz-box" data-quiz>
+            <div
+              class="quiz-question"
+              data-question
+              data-correct="d"
+              data-explain-ok="Boa memória! Mesmo com constrained decoding garantindo sintaxe e schema, o modelo pode recusar tipadamente via refusal — e seu código precisa tratar isso sem retry cego."
+            >
+              <div class="quiz-prompt">
+                1. (Revisão da Lição 0001) Qual é o único desfecho estrutural que o Strict Schema Mode NÃO elimina e que seu código precisa tratar?
+              </div>
+              <div class="quiz-options">
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="a"
+                  data-why="Vírgulas sobrando causam parse_error, que o Strict Mode com constrained decoding elimina."
+                >
+                  Erro de sintaxe JSON por vírgula sobrando no final do objeto.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="b"
+                  data-why="Chaves extras são bloqueadas por additionalProperties: false diretamente na decodificação."
+                >
+                  Inclusão de chaves extras inventadas fora das propriedades declaradas no schema.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="c"
+                  data-why="Strict mode força o modelo a emitir todas as chaves listadas em required."
+                >
+                  Omissão silenciosa de campos já marcados como obrigatórios dentro de required.
+                </button>
+                <button type="button" class="quiz-option" data-option="d">
+                  Recusa explícita do modelo quando a entrada não serve ao contrato.
+                </button>
+              </div>
+              <div class="quiz-feedback" data-feedback></div>
+            </div>
+
+            <div
+              class="quiz-question"
+              data-question
+              data-correct="a"
+              data-explain-ok="Exato! getRemainingAvailability recorta apenas os dias restantes da semana atual (seg-dom), deixando a IA sem saber quantas horas por semana existirão nos meses seguintes."
+            >
+              <div class="quiz-prompt">
+                2. Por que enviar apenas <code>getRemainingAvailability(today, schedule)</code> em <code>roadmap-job.server.ts</code> prejudica os marcos de longo prazo?
+              </div>
+              <div class="quiz-options">
+                <button type="button" class="quiz-option" data-option="a">
+                  Porque oculta a carga semanal recorrente quando a geração ocorre no domingo.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="b"
+                  data-why="Pelo contrário: o array tem no máximo 7 itens; o problema aqui é falta de informação, não excesso."
+                >
+                  Porque envia dados pessoais demais e causa context rot no modelo pequeno.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="c"
+                  data-why="O Zod continua validando targetDate independentemente; o problema é a calibração de ritmo pela IA."
+                >
+                  Porque impede que o Zod valide a data final da meta confirmada.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="d"
+                  data-why="O código subtrai corretamente compromissos desta semana; ele não duplica desafios de outras metas."
+                >
+                  Porque duplica automaticamente todos os desafios já aprovados de outras metas ativas.
+                </button>
+              </div>
+              <div class="quiz-feedback" data-feedback></div>
+            </div>
+
+            <div
+              class="quiz-question"
+              data-question
+              data-correct="c"
+              data-explain-ok="Perfeito! Instruções estáveis no topo mantêm o prefixo cacheável (Prompt Caching) e aproveitam a alta atenção inicial; o estado atual da meta na cauda aproveita o viés de recência."
+            >
+              <div class="quiz-prompt">
+                3. Qual ordenação do contexto no GoalPilot respeita simultaneamente o efeito <em>lost-in-the-middle</em> e o <em>prompt caching</em>?
+              </div>
+              <div class="quiz-options">
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="a"
+                  data-why="Colocar dados variáveis no topo invalida o prefix cache a cada requisição."
+                >
+                  Colocar dados variáveis do aluno no topo e instruções do sistema abaixo.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="b"
+                  data-why="Misturar histórico no meio joga sinal relevante justamente na zona de menor atenção (40–70%) e quebra o cache."
+                >
+                  Misturar histórico completo do chat no meio de exemplos fixos de desafios.
+                </button>
+                <button type="button" class="quiz-option" data-option="c">
+                  Manter instruções estáveis no início e contexto crítico da meta no final.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="d"
+                  data-why="Turnos crus antes do system prompt quebram cache, aumentam context rot e diluem as regras."
+                >
+                  Enviar os quarenta turnos crus do diagnóstico antes do system prompt fixo.
+                </button>
+              </div>
+              <div class="quiz-feedback" data-feedback></div>
+            </div>
+
+            <div
+              class="quiz-question"
+              data-question
+              data-correct="b"
+              data-explain-ok="Isso aí! Compactar em fatos estruturados eleva a razão sinal/ruído, evita degradação atencional e corta tokens sem perder contexto qualitativo."
+            >
+              <div class="quiz-prompt">
+                4. Por que compactar o Diagnóstico em um <code>DiagnosticBrief</code> estruturado supera enviar os 40 turnos crus da conversa para gerar o roadmap?
+              </div>
+              <div class="quiz-options">
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="a"
+                  data-why="40 turnos cabem facilmente em janelas de 128K–200K; o problema é atenção degradada e custo, não limite bruto."
+                >
+                  Porque LLMs modernos possuem janelas muito menores que quarenta turnos de conversa.
+                </button>
+                <button type="button" class="quiz-option" data-option="b">
+                  Porque aumenta sinal útil, evita context rot e reduz custo por proposta.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="c"
+                  data-why="Contexto melhor nunca substitui validação determinística de datas e capacidade no servidor."
+                >
+                  Porque permite remover completamente a validação determinística de datas finais no servidor.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="d"
+                  data-why="Declarações de já domino continuam separadas de desempenho comparável; compactação não inventa notas."
+                >
+                  Porque transforma declarações de já domino em notas numéricas verificadas de desempenho.
+                </button>
+              </div>
+              <div class="quiz-feedback" data-feedback></div>
+            </div>
+
+            <div class="quiz-summary" data-quiz-summary></div>
+          </div>
+
+          <h2>5. Prática Real (5 min)</h2>
+          <ol>
+            <li>
+              <strong>Rode o simulador de Context Budget + Lost-in-the-Middle</strong> (e leia a versão TypeScript em <code>phases/11-llm-engineering/05-context-engineering/code/main.ts</code>):
+              <pre><code>python3 /home/luis/repositories/ai-engineering-from-scratch/phases/11-llm-engineering/05-context-engineering/code/main.py</code></pre>
+            </li>
+            <li>
+              <strong>Desafio de Arquitetura no GoalPilot (responda no chat):</strong>
+              Projete o objeto compacto que você passaria em <code>roadmap-job.server.ts</code> no lugar do prompt atual:
+              (a) quais <strong>4 campos</strong> do <code>DiagnosticBrief</code> você extrairia ao fim do Diagnóstico; e (b) quais <strong>dois campos de tempo</strong> enviaria para o modelo distinguir <em>esta semana</em> do <em>ritmo dos próximos meses</em>?
+            </li>
+          </ol>
+
+          <div class="callout callout-warn">
+            <strong class="label">Leitura Primária Recomendada</strong>
+            Leia <a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noreferrer">Anthropic — Effective Context Engineering for AI Agents</a> e compare com <code>.scratch/goalpilot/PRD/custos.md</code> (item 4).
+          </div>
+
+          <div class="footer-box">
+            <strong>Professor no chat:</strong> mande aqui sua resposta do <strong>Desafio 2</strong> (e também da Lição 0001 se quiser) ou tire dúvidas sobre <em>context rot</em>, <em>prompt caching</em> e compactação. Assim que validar seu entendimento, eu registro seu avanço em <code>learning-records/</code> e abro o glossário com os primeiros conceitos dominados!
+          </div>
+        </main>
+
+        <aside class="margin-rail">
+          <div class="sidenote">
+            <strong>Ponte com a Entrevista</strong><br />
+            Se perguntarem <em>"Por que não jogar todo o histórico no contexto de 200K/1M tokens?"</em>, cite 3 razões objetivas: (1) <em>Context rot</em> / curva em U (Liu et al., 2023); (2) Quebra de <em>prefix prompt caching</em> (custo 2–10x maior); (3) Custo e latência quadrática/linear por turno quando compactação estruturada preserva 95%+ do sinal útil.
+          </div>
+          <div class="sidenote">
+            <strong>Material de Apoio</strong><br />
+            Consulte o <a href="../reference/context-engineering-cheat-sheet.html">Cheat Sheet de Context Engineering</a> para revisar a ordem dos blocos e a arquitetura de memória.
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <script src="../assets/quiz.js"></script>
+  </body>
+</html>

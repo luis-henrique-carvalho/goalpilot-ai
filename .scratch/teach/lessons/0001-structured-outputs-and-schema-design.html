@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lição 0001 · Structured Outputs &amp; Schema Design</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <span><strong>Lição 0001</strong> · Phase 11·03 + Phase 13·04</span>
+        <nav>
+          <a href="./0002-context-engineering-and-learner-memory.html">Lição 0002 →</a>
+          <a href="../reference/structured-outputs-cheat-sheet.html">Cheat Sheet</a>
+          <a href="../MISSION.md">Mission</a>
+          <a href="../RESOURCES.md">Resources</a>
+        </nav>
+      </header>
+
+      <div class="has-aside">
+        <main>
+          <h1>Structured Outputs &amp; Schema Design</h1>
+          <p class="subtitle">
+            Por que pedir JSON no prompt falha em produção — e como <em>constrained decoding</em> mais desenho de schema em Zod transformam um roadmap raso em um contrato executável.
+          </p>
+
+          <div class="meta-row">
+            <span class="pill pill-accent">~15 min</span>
+            <span class="pill">GoalPilot AI · Etapa 02</span>
+            <span class="pill">Prática + Quiz</span>
+          </div>
+
+          <h2>1. O problema real no GoalPilot AI hoje</h2>
+          <p>
+            No GoalPilot, o arquivo <code>src/features/goals/server/diagnostic-ai.server.ts</code> já usa o Vercel AI SDK com <code>Output.object({ schema })</code>. Porém, o motor principal do produto — <code>src/features/roadmap/server/roadmap-job.server.ts</code> — ainda opera no nível mais frágil possível:
+          </p>
+          <pre><code>// roadmap-job.server.ts (linhas 104, 115-120)
+"Return a JSON object only, no markdown, with keys milestones and challenges."
+// ...
+const text = result.text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+JSON.parse(text);</code></pre>
+          <p>
+            Além de depender de regex + <code>JSON.parse</code> com <code>retries: 0</code>, o contrato de <code>roadmap.schemas.ts</code> comprime cada desafio inteiro em duas strings livres (<code>instructions</code> e <code>completionCriterion</code>). Como você já domina Zod, o salto de AI Engineer aqui tem duas camadas: <strong>garantia de decodificação</strong> (o provedor não pode quebrar o JSON) e <strong>schema como andaime cognitivo</strong> (as chaves do schema obrigam profundidade pedagógica).
+          </p>
+
+          <h2>2. Do prompt frágil ao Constrained Decoding</h2>
+          <p>
+            Um LLM escolhe um token por vez a partir de um vocabulário com mais de 100 mil opções. Pedir <em>"retorne apenas JSON"</em> é um problema de decodificação tratado como se fosse de redação. A indústria evoluiu por quatro níveis (<a href="../../ai-engineering-from-scratch/phases/11-llm-engineering/03-structured-outputs/docs/en.md">Phase 11·03</a>; <a href="https://platform.openai.com/docs/guides/structured-outputs" target="_blank" rel="noreferrer">OpenAI Structured Outputs</a>):
+          </p>
+
+          <div class="spectrum">
+            <div class="spectrum-step">
+              <strong>1. Prompt-based</strong>
+              <span>"Responda em JSON"</span>
+              <span class="rate">~85–95% válido</span>
+            </div>
+            <div class="spectrum-step">
+              <strong>2. JSON Mode</strong>
+              <span><code>json_object</code> — sintaxe OK, chaves livres</span>
+              <span class="rate">JSON válido, forma incerta</span>
+            </div>
+            <div class="spectrum-step">
+              <strong>3. Schema Mode</strong>
+              <span><code>json_schema</code> / <code>Output.object</code></span>
+              <span class="rate">Forma garantida</span>
+            </div>
+            <div class="spectrum-step best">
+              <strong>4. Constrained Decoding</strong>
+              <span>Máscara de logits por FSM/CFG token a token</span>
+              <span class="rate">100% aderência sintática</span>
+            </div>
+          </div>
+
+          <p>
+            No <strong>Constrained Decoding</strong>, o decodificador compila seu JSON Schema em uma máquina de estados (FSM/CFG). Se o próximo token válido só pode ser dígito ou <code>null</code>, todos os outros tokens recebem probabilidade zero antes do <em>sampling</em>. Isso gera três consequências diretas para entrevistas e produção:
+          </p>
+          <ul>
+            <li><strong>Erros de parsing desaparecem em Strict Mode:</strong> <code>parse_error</code> e <code>schema_violation</code> deixam de ocorrer na camada de geração.</li>
+            <li><strong>O único desfecho estrutural restante é <code>refusal</code>:</strong> se a entrada for incompatível ou insegura, o modelo recusa tipadamente. <em>Nunca</em> faça retry cego de uma recusa.</li>
+            <li><strong>Schema válido não impede alucinação semântica:</strong> se o modelo inventar um link quebrado dentro de uma <code>string</code> válida, o schema passa. Isso se resolve com grounding (RAG/tools) e Críticos externos (próximas lições).</li>
+          </ul>
+
+          <h2>3. As duas armadilhas do Strict Mode (que caem em entrevista)</h2>
+          <p>
+            Se você olhar <code>src/features/goals/goals.schemas.ts</code> (linhas 563–574), verá um comentário explicando exatamente o contrato do OpenAI <code>strict: true</code> (<a href="https://platform.openai.com/docs/guides/structured-outputs" target="_blank" rel="noreferrer">guia oficial OpenAI</a>):
+          </p>
+          <div class="grid-2">
+            <div class="card">
+              <h3>Invariante 1: <code>additionalProperties: false</code></h3>
+              <p>Todo objeto (inclusive os aninhados) precisa proibir chaves extras explicitamente, senão a API retorna <code>400 invalid_json_schema</code>.</p>
+            </div>
+            <div class="card">
+              <h3>Invariante 2: Tudo em <code>required</code> + <code>nullable</code></h3>
+              <p>Campos opcionais <strong>não podem faltar</strong> de <code>required</code>. Em vez de <code>.optional()</code>, use <code>.nullable()</code> para o modelo emitir <code>null</code> explicitamente.</p>
+            </div>
+          </div>
+
+          <div class="callout">
+            <strong class="label">Regra de Ouro no Vercel AI SDK v7</strong>
+            Consulte os docs locais do projeto em <code>node_modules/ai/docs/03-ai-sdk-core/10-generating-structured-data.mdx</code>: combine <code>generateText({ output: Output.object({ schema }) })</code> com <code>.describe("...")</code> nos campos críticos e trate <code>NoObjectGeneratedError</code> separando causa, texto bruto e tokens gastos.
+          </div>
+
+          <h2>4. Schema como Andaime Pedagógico no GoalPilot</h2>
+          <p>
+            Por que um prompt pedindo "passos concretos" dentro de <code>instructions: z.string()</code> ainda gera texto raso? Porque um campo único de texto livre permite ao modelo economizar tokens escrevendo: <em>"Pratique retratos com luz natural por 45 minutos."</em>
+          </p>
+          <p>
+            Quando você transforma a intenção pedagógica em <strong>campos tipados obrigatórios</strong> no schema Zod, o decodificador força o modelo a preencher cada dimensão antes de fechar o objeto:
+          </p>
+          <pre><code>// Em vez de apenas instructions: z.string(), o schema força concretude:
+const challengeSchema = z.object({
+  id: z.string(),
+  milestoneId: z.string(),
+  practiceMode: z.enum([
+    "baseline_check", "guided_build", "isolated_drill", "active_recall", "reference_attempt"
+  ]),
+  whyItMatters: z.string().describe("1-2 frases ligando este desafio ao marco e ao critério final"),
+  steps: z.array(z.object({
+    order: z.number().int(),
+    action: z.string().describe("Ação física/cognitiva concreta, sem verbos vagos como 'estude'"),
+    minutes: z.number().int(),
+  })).describe("Passos ordenados cuja soma de minutes iguala durationMinutes"),
+  deliverable: z.string().describe("Artefato observável produzido ao final da sessão"),
+  hint: z.string().nullable().describe("Dica curta se o aluno travar"),
+  selfCheckRubric: z.array(z.string()).describe("2 a 4 checks objetivos de autoavaliação"),
+});</code></pre>
+
+          <h2>5. Verificação Ativa (Quiz)</h2>
+          <p>Responda sem consultar o cheat sheet primeiro — o esforço de recuperação consolida memória de longo prazo:</p>
+
+          <div class="quiz-box" data-quiz>
+            <div
+              class="quiz-question"
+              data-question
+              data-correct="b"
+              data-explain-ok="Exato! JSON Mode garante apenas sintaxe JSON válida; o Strict Schema Mode garante aderência às chaves, tipos e enums definidos no schema."
+            >
+              <div class="quiz-prompt">
+                1. Em produção, qual falha o JSON Mode (<code>json_object</code>) NÃO impede sozinho, mas o Strict Schema Mode com constrained decoding elimina na geração?
+              </div>
+              <div class="quiz-options">
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="a"
+                  data-why="JSON Mode já garante JSON sintaticamente válido (sem texto solto ou cercas markdown antes da chave)."
+                >
+                  O modelo emitir blocos markdown com texto antes da chave inicial.
+                </button>
+                <button type="button" class="quiz-option" data-option="b">
+                  O modelo omitir campos obrigatórios ou inventar chaves fora do contrato.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="c"
+                  data-why="Mesmo em Strict Schema Mode, valores dentro de um tipo válido (ex.: URL ou fato inventado) ainda podem ser alucinados."
+                >
+                  O modelo inventar fatos falsos dentro de uma string tipada corretamente.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="d"
+                  data-why="Recusas continuam possíveis em Strict Mode — e retornam como campo refusal tipado, não como erro de rede."
+                >
+                  O modelo recusar uma entrada impossível retornando erro de rede HTTP.
+                </button>
+              </div>
+              <div class="quiz-feedback" data-feedback></div>
+            </div>
+
+            <div
+              class="quiz-question"
+              data-question
+              data-correct="c"
+              data-explain-ok="Perfeito! OpenAI strict mode exige additionalProperties: false e todas as chaves em required; por isso campos opcionais precisam aceitar null explicitamente."
+            >
+              <div class="quiz-prompt">
+                2. Por que <code>goals.schemas.ts</code> declara chaves opcionais como <code>.nullable()</code> em vez de <code>.optional()</code> no schema usado em <code>diagnostic-ai.server.ts</code>?
+              </div>
+              <div class="quiz-options">
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="a"
+                  data-why="Zod aceita .optional() normalmente; a restrição vem do JSON Schema estrito exigido pelo provedor na API."
+                >
+                  Porque Zod rejeita propriedades opcionais quando o modelo responde em texto livre.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="b"
+                  data-why="Inngest serializa JSON padrão (e diagnostic-ai.server.ts nem usa Inngest, usa Vercel AI SDK direto)."
+                >
+                  Porque Inngest exige objetos planos sem nenhum campo ausente durante a serialização.
+                </button>
+                <button type="button" class="quiz-option" data-option="c">
+                  Porque OpenAI strict mode exige todas as propriedades listadas dentro de required.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="d"
+                  data-why="Na verdade Gemini responseSchema suporta nullable; o motivo do .nullable() no código está documentado para o strict mode da OpenAI."
+                >
+                  Porque Gemini recusa qualquer requisição quando encontra valores nulos dentro do JSON.
+                </button>
+              </div>
+              <div class="quiz-feedback" data-feedback></div>
+            </div>
+
+            <div
+              class="quiz-question"
+              data-question
+              data-correct="a"
+              data-explain-ok="Isso aí! Estruturar subcampos tipados (passos com minutos, entregável, dica e rubrica) transforma o schema no próprio andaime de qualidade."
+            >
+              <div class="quiz-prompt">
+                3. Ao migrar <code>roadmap-job.server.ts</code> para <code>Output.object</code>, qual decisão de schema combate diretamente o "roadmap raso" mantendo segurança de contrato?
+              </div>
+              <div class="quiz-options">
+                <button type="button" class="quiz-option" data-option="a">
+                  Dividir instrução única em passos cronometrados, entregável concreto, dica curta e rubrica.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="b"
+                  data-why="Mais maxTokens sem estrutura apenas permite prosa longa igualmente genérica em um único campo."
+                >
+                  Aumentar o limite maxTokens e pedir no texto para escrever passos longos.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="c"
+                  data-why="Enfraquecer o schema reintroduz chaves arbitrárias e quebra a UI tipada e a validação determinística."
+                >
+                  Remover validações rígidas do Zod para permitir que o modelo crie campos.
+                </button>
+                <button
+                  type="button"
+                  class="quiz-option"
+                  data-option="d"
+                  data-why="Retries nunca devem ser infinitos e nunca devem ser disparados em cima de uma recusa (refusal)."
+                >
+                  Fazer retry infinito quando o modelo retornar uma recusa por entrada ambígua.
+                </button>
+              </div>
+              <div class="quiz-feedback" data-feedback></div>
+            </div>
+
+            <div class="quiz-summary" data-quiz-summary></div>
+          </div>
+
+          <h2>6. Prática Real (5 min)</h2>
+          <ol>
+            <li>
+              <strong>Execute o lab do seu repo local</strong> (e leia a versão TypeScript equivalente em <code>phases/13-tools-and-protocols/04-structured-output/code/main.ts</code>):
+              <pre><code>python3 /home/luis/repositories/ai-engineering-from-scratch/phases/13-tools-and-protocols/04-structured-output/code/main.py</code></pre>
+              Observe como <code>process_model_output</code> separa <code>ok</code>, <code>parse_error</code>, <code>violation</code> e <code>refusal</code>.
+            </li>
+            <li>
+              <strong>Desafio de Aplicação no GoalPilot (responda no chat):</strong>
+              Olhando o snippet da seção 4 e o arquivo <code>src/features/roadmap/roadmap.schemas.ts</code>, cite <strong>dois campos novos</strong> que você colocaria em <code>Milestone</code> ou <code>Challenge</code> e explique: (a) como manter compatibilidade com <code>strict: true</code> caso algum seja opcional, e (b) por que um modelo menor ainda pode falhar semanticamente mesmo passando no schema.
+            </li>
+          </ol>
+
+          <div class="callout callout-warn">
+            <strong class="label">Leitura Primária Recomendada</strong>
+            Leia o guia oficial <a href="https://platform.openai.com/docs/guides/structured-outputs" target="_blank" rel="noreferrer">OpenAI — Structured Outputs</a> e a seção <em>Error Handling</em> de <code>node_modules/ai/docs/03-ai-sdk-core/10-generating-structured-data.mdx</code>.
+          </div>
+
+          <div class="footer-box">
+            <strong>Professor no chat:</strong> ficou com alguma dúvida sobre CFG/FSM, <code>Output.object</code> no Inngest ou restrições de aninhamento em JSON Schema? Me pergunte no chat e mande sua resposta da <strong>Prática 2</strong> para eu revisar, registrar seu avanço em <code>learning-records/</code> e promover os conceitos dominados para o glossário!
+          </div>
+        </main>
+
+        <aside class="margin-rail">
+          <div class="sidenote">
+            <strong>Ponte com a Entrevista</strong><br />
+            Se perguntarem <em>"Como vocês garantem JSON confiável em produção?"</em>, estruture sua resposta em 3 passos: (1) Constrained decoding (<code>Output.object</code> / <code>strict: true</code>) no provedor; (2) Separação entre erro de schema e <code>refusal</code>; (3) Validador determinístico de regras de negócio além do tipo (no GoalPilot: datas + capacidade semanal).
+          </div>
+          <div class="sidenote">
+            <strong>Material de Apoio</strong><br />
+            Abra o <a href="../reference/structured-outputs-cheat-sheet.html">Cheat Sheet imprimível</a> sempre que for alterar um schema Zod enviado para LLMs.
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <script src="../assets/quiz.js"></script>
+  </body>
+</html>

@@ -1,0 +1,13 @@
+# 03: Pipeline IA durável em 3 etapas com busca web nativa e Crítico Pedagógico
+
+**What to build:** Substituir a inferência única em texto livre (`step.ai.infer`) por um workflow durável em etapas no Inngest (`step.ai.wrap` + Vercel AI SDK `Output.object`), entregando ao pipeline a agenda recorrente semanal completa (**Study Schedule**), o **Diagnostic Brief**, o `baselineStatus` e os tópicos já dominados (`masteredTopics`), para gerar **Milestones** e **Challenges** verdadeiramente profundos, com links verificados por busca web nativa, **Reference Challenge** diagnóstico automático quando **Baseline** estiver pendente e validação determinística + **Crítico Pedagógico**.
+
+**Blocked by:** 01: Persistência relacional de marcos e desafios + migração limpa + domínio, 02: Briefing estruturado do Diagnóstico na meta e resumo editável
+
+**Status:** ready-for-agent
+
+- [ ] Etapa 1 (`architect-milestones`) recebe **Study Schedule** semanal recorrente completo (`mondayMinutes..sundayMinutes`), **Diagnostic Brief**, `masteredTopics` e data-alvo, gerando marcos com `whyThisPhaseNow`, `competencyGoal`, `durationWeeks`, `estimatedHours`, `subSkills[]` (`topic`, `whatYouWillMaster`, `commonMistake`), `exitProof`, `exitCriteria[]` e pré-requisitos acíclicos validados em código.
+- [ ] Etapa 2a (`curate-study-resources`) usa a ferramenta de busca nativa do provedor ativo (`googleSearch` / `webSearch`) e extrai apenas URLs presentes nas citações reais retornadas (com checagem segura de URL e fallback automático para `searchQuery` offline/em erro — zero links inventados).
+- [ ] Etapa 2b (`design-week-challenges`) detalha os desafios apenas nos slots livres reais da semana-alvo sem compressão de profundidade nos últimos dias, preenchendo `whyItMatters`, `conceptBriefing`, `commonPitfalls[]`, `steps[]` (com `starterPromptOrCode` e `checkpoint`), `deliverable` (`artifact`, `constraints[]`), `hint`, `workedExample` comentado, `selfCheckRubric[]` (bom vs. raso) e `isReferenceChallenge` automático na Semana 1 quando `baselineStatus === "pending"`.
+- [ ] Etapa 3 (`verify-and-critique`) valida deterministicamente janela da semana, capacidade compartilhada com outras metas, soma `steps[].minutes === durationMinutes`, origem real das URLs e ausência de repetição de `masteredTopics`, seguida por **Crítico Pedagógico** independente com até 1 reparo dirigido automático antes da gravação final.
+- [ ] Modelos configuráveis por papel via variáveis de ambiente (`AI_ROADMAP_PLANNER_*`, `AI_ROADMAP_DESIGNER_*`, `AI_ROADMAP_CRITIC_*`, `AI_ROADMAP_COACH_*`) com fallback para o provedor padrão e telemetria agregada por execução em `learning_analytics_event` sem texto livre.

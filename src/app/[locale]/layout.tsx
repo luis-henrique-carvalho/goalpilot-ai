@@ -1,6 +1,10 @@
 import "../globals.css";
 import type { Metadata } from "next";
-import { Google_Sans_Flex, Source_Code_Pro } from "next/font/google";
+import {
+  Bricolage_Grotesque,
+  IBM_Plex_Mono,
+  Instrument_Sans,
+} from "next/font/google";
 import { notFound } from "next/navigation";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -12,16 +16,23 @@ import { routing } from "@/i18n/routing";
 import { getAppConfig } from "@/lib/shared/app-config";
 import { getAppUrl } from "@/lib/shared/app-url";
 
-const googleSansFlex = Google_Sans_Flex({
+const bricolageGrotesque = Bricolage_Grotesque({
   subsets: ["latin"],
-  variable: "--font-google-sans-flex",
+  variable: "--font-bricolage",
   display: "swap",
   adjustFontFallback: false,
 });
 
-const sourceCodePro = Source_Code_Pro({
+const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
-  variable: "--font-source-code-pro",
+  variable: "--font-instrument",
+  display: "swap",
+});
+
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-ibm-plex-mono",
   display: "swap",
 });
 
@@ -107,7 +118,7 @@ export default async function LocaleLayout({
     <html
       lang={locale}
       suppressHydrationWarning
-      className={`${googleSansFlex.variable} ${sourceCodePro.variable}`}
+      className={`${bricolageGrotesque.variable} ${instrumentSans.variable} ${ibmPlexMono.variable}`}
     >
       <body className="min-h-dvh bg-background font-sans text-foreground antialiased">
         <ThemeProvider

@@ -30,7 +30,7 @@
       "features": {
         "f1": "Conta verificada e segurança de sessão",
         "f2": "Interface localizada em EN e PT-BR",
-        "f3": "Até 3 cadernos ativos"
+        "f3": "Exploração de roteiro e agenda de estudo"
       }
     },
     "pro": {
@@ -48,7 +48,12 @@
       "ctaStartTrial": "Iniciar teste de {days} dias",
       "ctaGuest": "Começar com Pro",
       "ctaAuth": "Gerenciar em Assinatura",
-      "redirecting": "Redirecionando para o Stripe..."
+      "redirecting": "Redirecionando para o Stripe...",
+      "features": {
+        "f1": "Diagnóstico guiado para transformar intenção em meta e prazo",
+        "f2": "Roteiro de marcos com desafios detalhados para a semana atual",
+        "f3": "Revisão semanal, ajuste de carga e comparação de tentativas"
+      }
     }
   },
   "billingToggle": {
