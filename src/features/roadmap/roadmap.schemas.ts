@@ -132,6 +132,20 @@ export const roadmapContentSchema = z.object({
     .max(500),
 });
 
+export type OtherGoalChallenge = {
+  id: string;
+  date: string;
+  durationMinutes: number;
+  title: string;
+  goalId: string;
+  goalOutcome: string;
+};
+
+export interface GoalRoadmapSummaryEntry {
+  activeRoadmap: RoadmapProposalDTO | null;
+  latestProposal: RoadmapProposalDTO | null;
+}
+
 export type RoadmapContent = z.infer<typeof roadmapContentSchema>;
 export type RoadmapProposalDTO = RoadmapContent & {
   id: string;

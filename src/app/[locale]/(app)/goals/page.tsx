@@ -43,7 +43,7 @@ export default async function GoalsPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ goalId?: string; new?: string }>;
+  searchParams: Promise<{ goalId?: string; new?: string; session?: string }>;
 }) {
   const [{ locale }, query] = await Promise.all([params, searchParams]);
 
@@ -85,6 +85,7 @@ export default async function GoalsPage({
         otherGoalChallenges={otherGoalChallenges}
         initialShowWizard={isNewRequested && entitlement.isPro}
         initialBlockedNew={isNewRequested && !entitlement.isPro}
+        initialSessionId={query.session ?? null}
       />
     </main>
   );

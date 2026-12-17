@@ -18,9 +18,11 @@ import {
   type LearningGoalDTO,
   type StudyScheduleDTO,
 } from "@/features/goals/goals.schemas";
-import type { OtherGoalChallenge } from "@/features/roadmap/components/roadmap-availability";
+import type {
+  OtherGoalChallenge,
+  RoadmapProposalDTO,
+} from "@/features/roadmap/roadmap.schemas";
 import { RoadmapWorkspace } from "@/features/roadmap/components/roadmap-workspace";
-import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 import { Link, useRouter } from "@/i18n/navigation";
 import type { AppLocale } from "@/i18n/routing";
 
@@ -35,6 +37,7 @@ interface UnifiedGoalsWorkspaceProps {
   otherGoalChallenges: OtherGoalChallenge[];
   initialShowWizard?: boolean;
   initialBlockedNew?: boolean;
+  initialSessionId?: string | null;
 }
 
 /**
@@ -53,6 +56,7 @@ export function UnifiedGoalsWorkspace({
   otherGoalChallenges,
   initialShowWizard = false,
   initialBlockedNew = false,
+  initialSessionId = null,
 }: UnifiedGoalsWorkspaceProps) {
   const router = useRouter();
   const t = useTranslations("Goals.unified");
@@ -210,6 +214,8 @@ export function UnifiedGoalsWorkspace({
             goalId={selectedGoal.id}
             goalTitle={selectedGoal.outcome}
             goalTargetDate={selectedGoal.targetDate}
+            goalSuccessCriterion={selectedGoal.successCriterion}
+            goalBaselineValue={selectedGoal.baselineValue}
             diagnosticContext={selectedGoal.diagnosticContext ?? null}
             locale={locale}
             proposal={proposal}
@@ -220,6 +226,7 @@ export function UnifiedGoalsWorkspace({
               studySchedule ? getLocalIsoDate(studySchedule.timezone) : null
             }
             isPro={entitlement.isPro}
+            initialSessionId={initialSessionId}
           />
         </div>
       )}

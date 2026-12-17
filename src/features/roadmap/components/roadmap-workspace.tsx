@@ -1,30 +1,32 @@
 "use client";
-// shadcn-ignore: workspace orchestrator composing Shadcn subcomponents
 
 import { useTranslations } from "next-intl";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import type {
   DiagnosticBrief,
   StudyScheduleDTO,
 } from "@/features/goals/goals.schemas";
 import { GenerationStatus } from "@/features/roadmap/components/generation-status";
-import { type OtherGoalChallenge } from "@/features/roadmap/components/roadmap-availability";
-import { RoadmapIntroduction } from "@/features/roadmap/components/roadmap-introduction";
-import { RoadmapMessages } from "@/features/roadmap/components/roadmap-messages";
-import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
+import { getMilestoneStatus } from "@/features/roadmap/roadmap-metrics";
+import type {
+  OtherGoalChallenge,
+  RoadmapProposalDTO,
+} from "@/features/roadmap/roadmap.schemas";
 import type { AppLocale } from "@/i18n/routing";
-import { RoadmapCoachBar } from "./roadmap-coach-bar";
-import { RoadmapCoachPreviewBanner } from "./roadmap-coach-preview-banner";
-import { GuardedControls } from "./roadmap-guarded-controls";
-import { RoadmapMobileActions } from "./roadmap-mobile-actions";
-import { RoadmapMobileBudgetSheet } from "./roadmap-mobile-budget-sheet";
-import { RoadmapSidebar } from "./roadmap-sidebar";
-import { RoadmapWorkspaceBody } from "./roadmap-workspace-body";
-import { useRoadmapWorkspaceController } from "./use-roadmap-workspace-controller";
+import { CoachPreviewBanner } from "./coach-preview-banner";
+import { FinalProofDialog } from "./final-proof-dialog";
+import { MilestoneDrawer } from "./milestone-drawer";
+import { RoadmapEmptyState } from "./roadmap-empty-state";
+import { SessionStudyView } from "./session-study-view";
+import { useRoadmapWorkspaceState } from "./use-roadmap-workspace-state";
+import { VariantCStudio } from "./variant-c-studio";
 
 interface RoadmapWorkspaceProps {
   goalId: string;
   goalTitle?: string;
   goalTargetDate: string;
+  goalSuccessCriterion?: string;
+  goalBaselineValue?: string | null;
   diagnosticContext?: DiagnosticBrief | null;
   locale: AppLocale;
   proposal: RoadmapProposalDTO | null;
@@ -33,143 +35,213 @@ interface RoadmapWorkspaceProps {
   schedule: StudyScheduleDTO | null;
   localToday: string | null;
   isPro: boolean;
+  initialSessionId?: string | null;
 }
 
+/**
+ * Production Variant C (`Fita de Capítulos + Estúdio 7/5`) roadmap workspace supporting
+ * empty/pending/failed states, pre-confirmation Coach preview, locked linear execution,
+ * MilestoneDrawer, JIT SessionStudyView, and FinalProofDialog.
+ */
 export function RoadmapWorkspace({
   goalId,
   goalTitle = "Learning goal",
   goalTargetDate,
-  diagnosticContext = null,
+  goalSuccessCriterion = "",
+  goalBaselineValue = null,
   locale,
   proposal,
   activeRoadmap = null,
-  otherGoalChallenges = [],
   schedule,
   localToday,
   isPro,
+  initialSessionId = null,
 }: RoadmapWorkspaceProps) {
   const t = useTranslations("Goals.roadmap");
-  const c = useRoadmapWorkspaceController({
+  const s = useRoadmapWorkspaceState({
     goalId,
-    goalTargetDate,
     locale,
     proposal,
     activeRoadmap,
-    otherGoalChallenges,
     schedule,
     localToday,
     isPro,
+    initialSessionId,
   });
 
-  const focusedNodeOpen = Boolean(
-    c.displayedProposal && c.panel.node && c.effectivePanelContent,
-  );
+  const activeStudySession =
+    !s.isPreview && s.openSessionId && s.displayedRoadmap
+      ? (s.displayedRoadmap.challenges.find((c) => c.id === s.openSessionId) ??
+        null)
+      : null;
+
+  if (activeStudySession && s.displayedRoadmap) {
+    const sessionMilestone = s.displayedRoadmap.milestones.find(
+      (m) => m.id === activeStudySession.milestoneId,
+    );
+    return (
+      <SessionStudyView
+        goalTitle={goalTitle}
+        milestone={sessionMilestone}
+        session={activeStudySession}
+        locale={locale}
+        isPro={isPro}
+        isGeneratingJit={s.actions.enrichingSessionId === activeStudySession.id}
+        jitError={s.actions.jitError}
+        isCompleting={s.actions.isSubmitting}
+        completeError={s.actions.error}
+        onBack={() => {
+          s.actions.setError(null);
+          s.actions.setJitError(null);
+          s.setOpenSessionId(null);
+        }}
+        onRetryJit={() => {
+          void s.actions.ensureSessionDetail(
+            activeStudySession.id,
+            s.mergeEnrichedChallenge,
+          );
+        }}
+        onComplete={(note) => {
+          s.actions.completeSession(activeStudySession.id, note, (updated) => {
+            s.setLocalOverride(updated);
+            s.setOpenSessionId(null);
+          });
+        }}
+      />
+    );
+  }
+
+  const drawerIndex =
+    s.drawerMilestoneId && s.displayedRoadmap
+      ? s.displayedRoadmap.milestones.findIndex(
+          (m) => m.id === s.drawerMilestoneId,
+        )
+      : -1;
+  const drawerMilestone =
+    drawerIndex >= 0 && s.displayedRoadmap
+      ? s.displayedRoadmap.milestones[drawerIndex]
+      : null;
+  const drawerSessions =
+    drawerMilestone && s.displayedRoadmap
+      ? s.displayedRoadmap.challenges.filter(
+          (c) => c.milestoneId === drawerMilestone.id,
+        )
+      : [];
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
-        <section className="min-w-0 space-y-4" aria-label={t("title")}>
-          <RoadmapIntroduction
-            isPro={isPro}
-            empty={!proposal && !c.active && !c.selected && !c.generation}
-            submitting={c.actions.isSubmitting}
-            onGenerate={c.handleGenerate}
-          />
-          <GuardedControls
-            active={c.active}
-            selected={c.selected}
-            isPro={isPro}
-            isSubmitting={c.actions.isSubmitting || c.coach.isSubmitting}
-            showActive={c.showActive}
-            view={c.view}
-            budget={c.budget}
-            resetPanel={c.panel.resetPanel}
-            changeView={c.changeView}
-            setShowActive={c.setShowActive}
-            setError={c.actions.setError}
-            onOpenMobileBudget={() => c.setMobileBudgetOpen(true)}
-            onApprove={c.actions.approve}
-          />
-          <GenerationStatus
-            proposal={c.generation}
-            isPro={isPro}
-            isSubmitting={c.actions.isSubmitting}
-            onRetry={c.handleGenerate}
-          />
-          <RoadmapMessages
-            copyWarning={false}
-            error={focusedNodeOpen ? null : c.actions.error}
-          />
-          {!c.isViewingActive && c.displayedProposal ? (
-            <RoadmapCoachBar
-              scope={c.coachScope}
-              isPro={isPro}
-              isPendingGeneration={c.isPending}
-              isBusy={c.actions.isSubmitting}
-              isSubmitting={c.coach.isSubmitting}
-              error={c.coach.error}
-              onClearError={c.coach.clearError}
-              onSubmit={c.submitCoachPrompt}
-            />
-          ) : null}
-          {!c.isViewingActive && c.activeCoachPreview ? (
-            <RoadmapCoachPreviewBanner
-              preview={c.activeCoachPreview}
-              disabled={c.actions.isSubmitting || c.coach.isSubmitting}
-              onApply={c.applyCoachPreview}
-              onDiscard={c.coach.discardPreview}
-            />
-          ) : null}
-          <RoadmapWorkspaceBody
-            c={c}
-            goalTitle={goalTitle}
-            goalTargetDate={goalTargetDate}
-            diagnosticContext={diagnosticContext}
-            locale={locale}
-            isPro={isPro}
-            focusedNodeOpen={focusedNodeOpen}
-          />
-          <RoadmapMobileActions
-            isPro={isPro}
-            hasDisplayedProposal={Boolean(c.displayedProposal)}
-            showGenerateAnother={c.showGenerateAnother}
-            isSubmitting={c.actions.isSubmitting || c.coach.isSubmitting}
-            onGenerateAnother={c.handleGenerate}
-          />
-        </section>
-
-        <RoadmapSidebar
-          budget={c.budget}
-          displayedProposal={c.displayedProposal}
-          diagnosticContext={diagnosticContext}
-          schedule={schedule}
-          localToday={localToday}
-          goalTargetDate={goalTargetDate}
-          otherGoalChallenges={otherGoalChallenges}
-          locale={locale}
-          coachMessages={c.coach.messages}
+    <section aria-label={t("title")} className="min-w-0 space-y-6">
+      {!s.displayedRoadmap && !s.serverGeneration ? (
+        <RoadmapEmptyState
           isPro={isPro}
-          isViewingActive={c.isViewingActive}
-          isSubmitting={c.actions.isSubmitting}
-          showGenerateAnother={c.showGenerateAnother}
-          onApprove={c.actions.approve}
-          onGenerateAnother={c.handleGenerate}
+          isSubmitting={s.actions.isSubmitting}
+          onGenerate={() => {
+            s.setLocalOverride(null);
+            s.actions.generate();
+          }}
         />
-      </div>
+      ) : null}
 
-      <RoadmapMobileBudgetSheet
-        open={c.mobileBudgetOpen}
-        onOpenChange={c.setMobileBudgetOpen}
-        budget={c.budget}
-        proposal={c.displayedProposal}
-        diagnosticContext={diagnosticContext}
-        schedule={schedule}
-        localToday={localToday}
-        goalTargetDate={goalTargetDate}
-        otherGoalChallenges={otherGoalChallenges}
-        locale={locale}
-        coachMessages={c.coach.messages}
+      <GenerationStatus
+        proposal={s.serverGeneration}
+        isPro={isPro}
+        isSubmitting={s.actions.isSubmitting}
+        onRetry={() => {
+          s.setLocalOverride(null);
+          s.actions.generate();
+        }}
       />
-    </div>
+
+      {s.actions.error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{t(s.actions.error)}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {s.isPreview && s.displayedRoadmap ? (
+        <CoachPreviewBanner
+          isPro={isPro}
+          isCoachSubmitting={s.coach.isSubmitting}
+          isMutating={s.actions.isSubmitting}
+          lastTurn={s.coach.lastTurn}
+          coachError={s.coach.error}
+          onClearCoachError={s.coach.clearError}
+          onAskCoach={(prompt) => {
+            const target = s.displayedRoadmap!;
+            return s.coach.submit({
+              proposalId: target.id,
+              prompt,
+              scope: { kind: "week" },
+              currentContent: {
+                ...(target.pedagogicalSummary
+                  ? { pedagogicalSummary: target.pedagogicalSummary }
+                  : {}),
+                milestones: target.milestones,
+                challenges: target.challenges,
+              },
+              onPreviewUpdated: (draft, proposedContent, changedNodeIds) => {
+                s.setHighlightedIds(changedNodeIds);
+                s.setLocalOverride(draft ?? { ...target, ...proposedContent });
+              },
+            });
+          }}
+          onConfirm={s.actions.approve}
+          onRegenerate={() => {
+            s.setLocalOverride(null);
+            s.setHighlightedIds([]);
+            s.coach.resetCoach();
+            s.actions.generate();
+          }}
+        />
+      ) : null}
+
+      {s.displayedRoadmap ? (
+        <VariantCStudio
+          roadmap={s.displayedRoadmap}
+          metrics={s.metrics}
+          goalTargetDate={goalTargetDate}
+          goalSuccessCriterion={goalSuccessCriterion || goalTitle}
+          goalBaselineValue={goalBaselineValue}
+          schedule={schedule}
+          locale={locale}
+          isPreview={s.isPreview}
+          isPro={isPro}
+          highlightedIds={new Set(s.highlightedIds)}
+          onOpenDrawer={s.setDrawerMilestoneId}
+          onOpenSession={s.openSession}
+          onOpenFinalProof={() => s.setFinalProofOpen(true)}
+        />
+      ) : null}
+
+      <MilestoneDrawer
+        milestone={drawerMilestone}
+        milestoneOrder={drawerIndex + 1}
+        sessions={drawerSessions}
+        status={
+          drawerMilestone
+            ? getMilestoneStatus(drawerMilestone.id, s.metrics)
+            : "available"
+        }
+        todaySessionId={s.metrics.todaySession?.id ?? null}
+        locale={locale}
+        isPreview={s.isPreview}
+        onClose={() => s.setDrawerMilestoneId(null)}
+        onOpenSession={s.openSession}
+      />
+
+      <FinalProofDialog
+        open={s.finalProofOpen}
+        goalSuccessCriterion={goalSuccessCriterion || goalTitle}
+        goalBaselineValue={goalBaselineValue}
+        isSubmitting={s.actions.isSubmitting}
+        serverError={s.actions.error}
+        onOpenChange={s.setFinalProofOpen}
+        onConfirm={(score) => {
+          s.actions.recordFinalProof(score, (updated) => {
+            s.setLocalOverride(updated);
+            s.setFinalProofOpen(false);
+          });
+        }}
+      />
+    </section>
   );
 }

@@ -25,7 +25,7 @@ export interface RoadmapCoachSessionMessage {
   text: string;
 }
 
-export interface PendingCoachPreview {
+export interface RoadmapCoachTurnSummary {
   proposalId: string;
   reply: string;
   changeSummary: string;
@@ -68,6 +68,19 @@ function buildBoundedHistory(
   }));
 }
 
+type SubmitCoachTurnParams = {
+  proposalId: string;
+  prompt: string;
+  scope: RoadmapCoachScope;
+  currentContent: RoadmapContent;
+  onPreviewUpdated: (
+    draft: RoadmapProposalDTO | null,
+    proposedContent: RoadmapContent,
+    changedNodeIds: string[],
+  ) => void;
+};
+
+/** Manages pre-confirmation Roadmap Coach turns against `/api/goals/[goalId]/roadmap/coach`. */
 export function useRoadmapCoach({
   goalId,
   locale,
@@ -76,55 +89,53 @@ export function useRoadmapCoach({
   locale: AppLocale;
 }) {
   const [messages, setMessages] = useState<RoadmapCoachSessionMessage[]>([]);
-  const [pendingPreview, setPendingPreview] =
-    useState<PendingCoachPreview | null>(null);
+  const [lastTurn, setLastTurn] = useState<RoadmapCoachTurnSummary | null>(
+    null,
+  );
   const [error, setError] = useState<RoadmapCoachClientErrorCode | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const clearError = useCallback(() => setError(null), []);
-  const discardPreview = useCallback(() => setPendingPreview(null), []);
+  const resetCoach = useCallback(() => {
+    setMessages([]);
+    setLastTurn(null);
+    setError(null);
+  }, []);
 
   const submit = useCallback(
-    async ({
-      proposalId,
-      prompt,
-      scope,
-      currentContent,
-      onClonedDraft,
-    }: {
-      proposalId: string;
-      prompt: string;
-      scope: RoadmapCoachScope;
-      currentContent: RoadmapContent;
-      onClonedDraft: (draft: RoadmapProposalDTO) => void;
-    }): Promise<boolean> => {
-      const trimmed = prompt.trim().slice(0, ROADMAP_COACH_MAX_PROMPT_LENGTH);
+    async (params: SubmitCoachTurnParams): Promise<boolean> => {
+      const trimmed = params.prompt
+        .trim()
+        .slice(0, ROADMAP_COACH_MAX_PROMPT_LENGTH);
       if (!trimmed || isSubmitting) return false;
-
       setError(null);
       setIsSubmitting(true);
       try {
         const result = await requestRoadmapCoachTurn(goalId, {
-          proposalId,
+          proposalId: params.proposalId,
           prompt: trimmed,
-          scope,
-          currentContent,
+          scope: params.scope,
+          currentContent: params.currentContent,
           history: buildBoundedHistory(messages),
           locale,
         });
-        if (result.draftProposal) onClonedDraft(result.draftProposal);
         setMessages((prev) => [
           ...prev,
           { id: crypto.randomUUID(), role: "user", text: trimmed },
           { id: crypto.randomUUID(), role: "assistant", text: result.reply },
         ]);
-        setPendingPreview({
-          proposalId: result.draftProposal?.id ?? proposalId,
+        setLastTurn({
+          proposalId: result.draftProposal?.id ?? params.proposalId,
           reply: result.reply,
           changeSummary: result.changeSummary,
           changedNodeIds: result.changedNodeIds,
           proposedContent: result.proposedContent,
         });
+        params.onPreviewUpdated(
+          result.draftProposal,
+          result.proposedContent,
+          result.changedNodeIds,
+        );
         return true;
       } catch (err) {
         setError(
@@ -142,12 +153,11 @@ export function useRoadmapCoach({
 
   return {
     messages,
-    pendingPreview,
-    setPendingPreview,
+    lastTurn,
     error,
     clearError,
     isSubmitting,
     submit,
-    discardPreview,
+    resetCoach,
   };
 }

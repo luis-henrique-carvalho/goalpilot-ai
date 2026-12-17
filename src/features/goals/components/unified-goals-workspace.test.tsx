@@ -38,11 +38,17 @@ vi.mock("@/features/roadmap/components/roadmap-workspace", () => ({
   RoadmapWorkspace: ({
     goalId,
     goalTitle,
+    initialSessionId,
   }: {
     goalId: string;
     goalTitle?: string;
+    initialSessionId?: string | null;
   }) => (
-    <div data-testid="roadmap-workspace" data-goal-id={goalId}>
+    <div
+      data-testid="roadmap-workspace"
+      data-goal-id={goalId}
+      data-initial-session-id={initialSessionId ?? ""}
+    >
       {goalTitle}
     </div>
   ),
@@ -149,12 +155,14 @@ describe("UnifiedGoalsWorkspace", () => {
           proposal={null}
           activeRoadmap={null}
           otherGoalChallenges={[]}
+          initialSessionId="sess_99"
         />
       </NextIntlClientProvider>,
     );
 
     const workspace = screen.getByTestId("roadmap-workspace");
     expect(workspace.getAttribute("data-goal-id")).toBe("goal_1");
+    expect(workspace.getAttribute("data-initial-session-id")).toBe("sess_99");
 
     fireEvent.click(
       screen.getByRole("tab", { name: "Montar portfólio de 10 retratos" }),

@@ -14,10 +14,12 @@ import { requireAuthenticatedSession } from "@/lib/auth/session.server";
 
 export default async function RoadmapPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; goalId: string }>;
+  searchParams: Promise<{ session?: string }>;
 }) {
-  const { locale, goalId } = await params;
+  const [{ locale, goalId }, query] = await Promise.all([params, searchParams]);
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
   await requireAuthenticatedSession(locale);
@@ -45,6 +47,7 @@ export default async function RoadmapPage({
         proposal={proposal}
         activeRoadmap={activeRoadmap}
         otherGoalChallenges={otherGoalChallenges}
+        initialSessionId={query.session ?? null}
       />
     </main>
   );
