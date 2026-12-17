@@ -446,5 +446,86 @@
     "coachErrorNotFound": "The target roadmap could not be found. Refresh the page and try again.",
     "coachErrorUnavailable": "The AI Coach is temporarily unavailable. Try again or edit the draft manually.",
     "coachErrorNetwork": "Connection interrupted while reaching the Coach. Your prompt was preserved so you can try again."
+  },
+  "wizard": {
+    "overline": "NEW GOAL · STEP {step} OF 3",
+    "title": "Define goal",
+    "subtitle": "Three quick choices to build your roadmap preview before you start.",
+    "backToGoals": "Back",
+    "progressLabel": "Goal creation progress",
+    "step1": {
+      "outcomeLabel": "1. What do you want to be able to do?",
+      "outcomePlaceholder": "e.g., Lead a technical interview in English",
+      "examples": {
+        "one": "Lead a technical interview in English",
+        "two": "Build a 10-portrait photography portfolio",
+        "three": "Validate AI pipelines in production"
+      },
+      "levelLegend": "2. What is your starting point today?",
+      "levels": {
+        "beginner": {
+          "title": "From scratch",
+          "description": "Never practiced in a structured way"
+        },
+        "practicing": {
+          "title": "Already practicing",
+          "description": "Can do it with guidance, still get stuck"
+        },
+        "intermediate": {
+          "title": "Intermediate",
+          "description": "Want consistency and real-world pacing"
+        }
+      },
+      "nextCta": "Continue to schedule"
+    },
+    "step2": {
+      "daysLabel": "Which days of the week will you reserve?",
+      "minutesLabel": "Time per session",
+      "minutesOption": "{minutes} min",
+      "horizonLabel": "Target horizon",
+      "horizonMonths": "{months} months",
+      "customDateOption": "Custom date",
+      "customDateLabel": "Target calendar date",
+      "capacitySummary": "Planned weekly load: {hours} h/wk ({days} days × {minutes} min)",
+      "sharedScheduleHint": "Pre-filled from your shared Study Schedule. Saving updates all goals.",
+      "previousCta": "Previous",
+      "nextCta": "Define final proof"
+    },
+    "step3": {
+      "criterionLabel": "How will you prove you reached this goal?",
+      "criterionPlaceholder": "e.g., Complete a 20-minute mock interview in English with 3 unassisted follow-up questions",
+      "suggestWithAi": "Suggest with AI",
+      "suggestingWithAi": "Suggesting...",
+      "summaryPill": "{hours} h/wk · Target {date}",
+      "previousCta": "Previous",
+      "submitCta": "Generate roadmap preview",
+      "submittingCta": "Creating goal & preview..."
+    }
+  },
+  "unified": {
+    "overlineEmpty": "GOALS & ROADMAPS",
+    "overlinePreview": "ROADMAP · PREVIEW",
+    "overlineActive": "ROADMAP · ACTIVE",
+    "overlineDraft": "ROADMAP · DRAFT",
+    "pageTitle": "Goals & Roadmaps",
+    "pageSubtitle": "Your active Learning Goal, shared Study Schedule, and roadmap execution.",
+    "goalSubtitle": "{criterion} · Target {date}",
+    "scheduleButton": "Schedule",
+    "newGoalButton": "New goal",
+    "goalSelectorLabel": "Select learning goal",
+    "previewBadge": "Preview",
+    "activeBadge": "Active",
+    "drawer": {
+      "overline": "Shared schedule",
+      "title": "Weekly time",
+      "description": "All goals share the same weekly Study Schedule.",
+      "allocationLabel": "Weekly capacity",
+      "allocationValue": "{minutes} min / wk ({hours}h)",
+      "noSchedule": "No Study Schedule configured yet.",
+      "timezoneLabel": "Timezone: {timezone}",
+      "goalsListLabel": "Goals on your schedule ({count})",
+      "targetDate": "Target {date}",
+      "manageGoalActions": "Edit or remove goal"
+    }
   }
 }

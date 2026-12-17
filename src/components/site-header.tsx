@@ -23,6 +23,21 @@ const ROUTE_NAV_KEYS: Record<
   "/goals/new": "goalsNew",
 };
 
+function resolveRouteNavKey(
+  pathname: string,
+): "dashboard" | "home" | "profile" | "billing" | "goals" | "goalsNew" | null {
+  if (pathname in ROUTE_NAV_KEYS) {
+    return ROUTE_NAV_KEYS[pathname];
+  }
+  if (pathname.startsWith("/goals/")) {
+    return "goals";
+  }
+  if (pathname.startsWith("/dashboard/")) {
+    return "dashboard";
+  }
+  return null;
+}
+
 function formatRouteSegment(pathname: string): string {
   const segment = pathname.split("/").filter(Boolean)[0];
   if (!segment) {
@@ -49,7 +64,7 @@ export function SiteHeader({ title, actions }: SiteHeaderProps) {
   const tCommon = useTranslations("Common");
   const tNav = useTranslations("Common.nav");
 
-  const routeKey = ROUTE_NAV_KEYS[pathname];
+  const routeKey = resolveRouteNavKey(pathname);
   const resolvedTitle =
     title ??
     (routeKey

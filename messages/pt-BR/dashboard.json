@@ -20,7 +20,8 @@
   "emptyTitle": "Seu espaço está pronto",
   "emptyDescription": "Sua sessão autenticada está ativa. Preferências de idioma e segurança permanecem sincronizadas entre as rotas.",
   "sidebar": {
-    "dashboard": "Painel",
+    "navigation": "Navegação",
+    "dashboard": "Hoje",
     "home": "Página inicial",
     "account": "Perfil e sessão"
   },

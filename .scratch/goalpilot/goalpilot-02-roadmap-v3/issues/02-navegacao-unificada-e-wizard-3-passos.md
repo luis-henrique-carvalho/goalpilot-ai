@@ -4,10 +4,10 @@
 
 **Blocked by:** 01: Schema relacional v3, limpeza de legado e modelagem de domínio
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Barra lateral autenticada exibe apenas os dois destinos de trabalho (**Hoje** em `/dashboard` e **Metas e Roteiros** em `/goals`), mantendo Perfil e Assinatura no rodapé do usuário e removendo o item `Nova meta` da sidebar.
-- [ ] Acessar **Metas e Roteiros** (`/goals`) exibe diretamente o roteiro da meta selecionada (com seletor em tabs quando há múltiplas metas, gaveta de **Agenda** compartilhada e botão `+ Nova meta`), mantendo estado vazio claro quando não há metas e preservação somente-leitura para não assinantes Pro.
-- [ ] Fluxo `+ Nova meta` executa wizard guiado em 3 passos (`1. Objetivo e nível inicial` → `2. Dias da semana, duração por sessão e horizonte` → `3. Prova final com sugestão opcional da IA`) respeitando validação de **Study Schedule** e criando a **Learning Goal** já enfileirando a geração da **Roadmap Preview**.
-- [ ] Rota legada `/goals/new` redireciona ou aciona o novo fluxo guiado sem quebrar bookmarks existentes, e `/goals/[goalId]/roadmap` abre diretamente a meta solicitada na mesma interface unificada.
-- [ ] Paridade estrita de mensagens `en` e `pt-BR` e testes unitários/integração do wizard e das ações de criação passando.
+- [x] Barra lateral autenticada exibe apenas os dois destinos de trabalho (**Hoje** em `/dashboard` e **Metas e Roteiros** em `/goals`), mantendo Perfil e Assinatura no rodapé do usuário e removendo o item `Nova meta` da sidebar.
+- [x] Acessar **Metas e Roteiros** (`/goals`) exibe diretamente o roteiro da meta selecionada (com seletor em tabs quando há múltiplas metas, gaveta de **Agenda** compartilhada e botão `+ Nova meta`), mantendo estado vazio claro quando não há metas e preservação somente-leitura para não assinantes Pro.
+- [x] Fluxo `+ Nova meta` executa wizard guiado em 3 passos (`1. Objetivo e nível inicial` → `2. Dias da semana, duração por sessão e horizonte` → `3. Prova final com sugestão opcional da IA`) respeitando validação de **Study Schedule** e criando a **Learning Goal** já enfileirando a geração da **Roadmap Preview**.
+- [x] Rota legada `/goals/new` redireciona ou aciona o novo fluxo guiado sem quebrar bookmarks existentes, e `/goals/[goalId]/roadmap` abre diretamente a meta solicitada na mesma interface unificada.
+- [x] Paridade estrita de mensagens `en` e `pt-BR` e testes unitários/integração do wizard e das ações de criação passando.

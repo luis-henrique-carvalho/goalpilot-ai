@@ -446,5 +446,86 @@
     "coachErrorNotFound": "O roteiro alvo não foi encontrado. Atualize a página e tente novamente.",
     "coachErrorUnavailable": "O Coach de IA está temporariamente indisponível. Tente novamente ou edite o rascunho manualmente.",
     "coachErrorNetwork": "Conexão interrompida ao falar com o Coach. Seu pedido foi mantido para tentar novamente."
+  },
+  "wizard": {
+    "overline": "NOVA META · PASSO {step} DE 3",
+    "title": "Definir meta",
+    "subtitle": "Três escolhas rápidas para montar sua prévia antes de começar.",
+    "backToGoals": "Voltar",
+    "progressLabel": "Progresso da criação",
+    "step1": {
+      "outcomeLabel": "1. O que você quer ser capaz de fazer?",
+      "outcomePlaceholder": "Ex.: Conduzir entrevista técnica em inglês",
+      "examples": {
+        "one": "Conduzir entrevista técnica em inglês",
+        "two": "Montar portfólio de 10 retratos",
+        "three": "Validar pipelines de IA em produção"
+      },
+      "levelLegend": "2. Como está seu ponto de partida hoje?",
+      "levels": {
+        "beginner": {
+          "title": "Do zero",
+          "description": "Nunca pratiquei de forma estruturada"
+        },
+        "practicing": {
+          "title": "Já pratico",
+          "description": "Faço com apoio, mas travo em pontos"
+        },
+        "intermediate": {
+          "title": "Intermediário",
+          "description": "Quero consistência e ritmo real"
+        }
+      },
+      "nextCta": "Continuar para rotina"
+    },
+    "step2": {
+      "daysLabel": "Quais dias da semana você reserva?",
+      "minutesLabel": "Tempo por sessão",
+      "minutesOption": "{minutes} min",
+      "horizonLabel": "Horizonte até a meta",
+      "horizonMonths": "{months} meses",
+      "customDateOption": "Data específica",
+      "customDateLabel": "Data-alvo no calendário",
+      "capacitySummary": "Carga semanal prevista: {hours} h/sem ({days} dias × {minutes} min)",
+      "sharedScheduleHint": "Preenchido com sua Agenda de estudos compartilhada. Salvar atualiza todas as metas.",
+      "previousCta": "Anterior",
+      "nextCta": "Definir prova final"
+    },
+    "step3": {
+      "criterionLabel": "Como você vai provar que alcançou a meta?",
+      "criterionPlaceholder": "Ex.: Entrevista simulada de 20 minutos em inglês com 3 perguntas sem ajuda",
+      "suggestWithAi": "Sugerir com IA",
+      "suggestingWithAi": "Sugerindo...",
+      "summaryPill": "{hours} h/sem · Meta {date}",
+      "previousCta": "Anterior",
+      "submitCta": "Gerar prévia do roteiro",
+      "submittingCta": "Criando meta e prévia..."
+    }
+  },
+  "unified": {
+    "overlineEmpty": "METAS E ROTEIROS",
+    "overlinePreview": "ROTEIRO · PRÉVIA",
+    "overlineActive": "ROTEIRO · EM ANDAMENTO",
+    "overlineDraft": "ROTEIRO · RASCUNHO",
+    "pageTitle": "Metas e Roteiros",
+    "pageSubtitle": "Sua Meta de aprendizagem selecionada, Agenda compartilhada e execução do roteiro.",
+    "goalSubtitle": "{criterion} · Meta {date}",
+    "scheduleButton": "Agenda",
+    "newGoalButton": "Nova meta",
+    "goalSelectorLabel": "Selecionar meta de aprendizagem",
+    "previewBadge": "Prévia",
+    "activeBadge": "Ativo",
+    "drawer": {
+      "overline": "Agenda única",
+      "title": "Tempo semanal",
+      "description": "Todas as metas compartilham a mesma Agenda de estudos semanal.",
+      "allocationLabel": "Capacidade semanal",
+      "allocationValue": "{minutes} min / sem ({hours}h)",
+      "noSchedule": "Nenhuma Agenda de estudos configurada ainda.",
+      "timezoneLabel": "Fuso horário: {timezone}",
+      "goalsListLabel": "Metas na sua agenda ({count})",
+      "targetDate": "Previsão {date}",
+      "manageGoalActions": "Editar ou excluir meta"
+    }
   }
 }

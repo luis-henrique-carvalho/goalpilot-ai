@@ -1,11 +1,9 @@
-// shadcn-ignore: Server Component composing the roadmap workspace
+// shadcn-ignore: Server Component composing the unified roadmap workspace
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
-import { getTranslations, setRequestLocale } from "next-intl/server";
-import { PageHeader } from "@/components/shared/page-header";
-import { getLocalIsoDate } from "@/features/goals/goals.schemas";
+import { setRequestLocale } from "next-intl/server";
+import { UnifiedGoalsWorkspace } from "@/features/goals/components/unified-goals-workspace";
 import { getUserGoalsDashboardData } from "@/features/goals/server/goals-queries.server";
-import { RoadmapWorkspace } from "@/features/roadmap/components/roadmap-workspace";
 import {
   getActiveRoadmapForGoal,
   getOtherGoalChallengesForGoal,
@@ -28,33 +26,25 @@ export default async function RoadmapPage({
     proposal,
     activeRoadmap,
     otherGoalChallenges,
-    t,
   ] = await Promise.all([
     getUserGoalsDashboardData(),
     getRoadmapProposalForGoal(goalId),
     getActiveRoadmapForGoal(goalId),
     getOtherGoalChallengesForGoal(goalId),
-    getTranslations("Goals.roadmap"),
   ]);
   const goal = goals.find((item) => item.id === goalId);
   if (!goal) notFound();
   return (
-    <main className="flex flex-1 flex-col gap-6 px-4 py-4 md:py-6 lg:px-6">
-      <PageHeader title={t("title")} description={goal.outcome} />
-      <RoadmapWorkspace
-        goalId={goalId}
-        goalTitle={goal.outcome}
-        goalTargetDate={goal.targetDate}
-        diagnosticContext={goal.diagnosticContext ?? null}
+    <main className="mx-auto flex w-full max-w-[var(--conteudo)] flex-1 flex-col px-4 py-4 md:py-6 lg:px-6">
+      <UnifiedGoalsWorkspace
+        goals={goals}
+        selectedGoalId={goal.id}
+        studySchedule={studySchedule}
+        entitlement={entitlement}
         locale={locale}
         proposal={proposal}
         activeRoadmap={activeRoadmap}
         otherGoalChallenges={otherGoalChallenges}
-        schedule={studySchedule}
-        localToday={
-          studySchedule ? getLocalIsoDate(studySchedule.timezone) : null
-        }
-        isPro={entitlement.isPro}
       />
     </main>
   );

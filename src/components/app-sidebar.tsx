@@ -2,18 +2,18 @@
 
 import type { ComponentProps } from "react";
 import {
-  BookOpenIcon,
-  CircleUserRoundIcon,
+  CompassIcon,
   CreditCardIcon,
   HomeIcon,
-  LayoutDashboardIcon,
-  PlusCircleIcon,
-  TargetIcon,
+  RouteIcon,
+  SunMediumIcon,
+  UserRoundIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { NavMain } from "@/components/nav-main";
 import { NavSecondary } from "@/components/nav-secondary";
 import { NavUser } from "@/components/nav-user";
+import { Separator } from "@/components/ui/separator";
 import {
   Sidebar,
   SidebarContent,
@@ -32,7 +32,8 @@ interface AppSidebarProps extends ComponentProps<typeof Sidebar> {
 }
 
 /**
- * Authenticated application sidebar composed from Shadcn dashboard-01 primitives.
+ * Authenticated application sidebar with consolidated Today and Goals & Roadmaps navigation
+ * and footer links for Profile and Billing.
  */
 export function AppSidebar({ user, ...props }: AppSidebarProps) {
   const pathname = usePathname();
@@ -43,32 +44,14 @@ export function AppSidebar({ user, ...props }: AppSidebarProps) {
     {
       title: tDashboard("sidebar.dashboard"),
       url: "/dashboard",
-      icon: <LayoutDashboardIcon aria-hidden="true" />,
-      isActive: pathname === "/dashboard",
+      icon: <SunMediumIcon aria-hidden="true" />,
+      isActive: pathname === "/dashboard" || pathname.startsWith("/dashboard/"),
     },
     {
       title: tCommon("nav.goals"),
       url: "/goals",
-      icon: <TargetIcon aria-hidden="true" />,
-      isActive: pathname === "/goals",
-    },
-    {
-      title: tCommon("nav.goalsNew"),
-      url: "/goals/new",
-      icon: <PlusCircleIcon aria-hidden="true" />,
-      isActive: pathname === "/goals/new",
-    },
-    {
-      title: tCommon("nav.profile"),
-      url: "/profile",
-      icon: <CircleUserRoundIcon aria-hidden="true" />,
-      isActive: pathname === "/profile",
-    },
-    {
-      title: tCommon("nav.billing"),
-      url: "/billing",
-      icon: <CreditCardIcon aria-hidden="true" />,
-      isActive: pathname === "/billing",
+      icon: <RouteIcon aria-hidden="true" />,
+      isActive: pathname === "/goals" || pathname.startsWith("/goals/"),
     },
   ];
 
@@ -87,13 +70,13 @@ export function AppSidebar({ user, ...props }: AppSidebarProps) {
           <SidebarMenuItem>
             <SidebarMenuButton
               size="lg"
-              className="data-[slot=sidebar-menu-button]:p-1.5!"
+              className="min-h-12 data-[slot=sidebar-menu-button]:p-1.5!"
               render={<Link href="/dashboard" />}
             >
               <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <BookOpenIcon className="size-4" aria-hidden="true" />
+                <CompassIcon className="size-4" aria-hidden="true" />
               </div>
-              <span className="text-base font-semibold">
+              <span className="font-display text-base font-bold tracking-tight">
                 {tCommon("brandName", { appName: getAppConfig().name })}
               </span>
             </SidebarMenuButton>
@@ -101,11 +84,28 @@ export function AppSidebar({ user, ...props }: AppSidebarProps) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={navMain} />
+        <NavMain items={navMain} label={tDashboard("sidebar.navigation")} />
         <NavSecondary items={navSecondary} className="mt-auto" />
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="border-t border-border">
         <NavUser user={user} />
+        <div className="flex items-center gap-3 px-2 text-[var(--t-rotulo)] text-muted-foreground">
+          <Link
+            href="/profile"
+            className="inline-flex min-h-11 items-center gap-1.5 transition-colors hover:text-foreground"
+          >
+            <UserRoundIcon className="size-3.5" aria-hidden="true" />
+            <span>{tCommon("nav.profile")}</span>
+          </Link>
+          <Separator orientation="vertical" className="h-4" />
+          <Link
+            href="/billing"
+            className="inline-flex min-h-11 items-center gap-1.5 transition-colors hover:text-foreground"
+          >
+            <CreditCardIcon className="size-3.5" aria-hidden="true" />
+            <span>{tCommon("nav.billing")}</span>
+          </Link>
+        </div>
       </SidebarFooter>
     </Sidebar>
   );

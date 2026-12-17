@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import {
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -20,9 +21,18 @@ export interface NavMainItem {
 /**
  * Primary navigation links rendered inside the application sidebar.
  */
-export function NavMain({ items }: { items: NavMainItem[] }) {
+export function NavMain({
+  items,
+  label,
+}: {
+  items: NavMainItem[];
+  label?: string;
+}) {
   return (
     <SidebarGroup>
+      {label ? (
+        <SidebarGroupLabel className="rotulo">{label}</SidebarGroupLabel>
+      ) : null}
       <SidebarGroupContent>
         <SidebarMenu>
           {items.map((item) => (
@@ -30,6 +40,7 @@ export function NavMain({ items }: { items: NavMainItem[] }) {
               <SidebarMenuButton
                 tooltip={item.title}
                 isActive={item.isActive}
+                className="min-h-11 text-[15px]"
                 render={<Link href={item.url} />}
               >
                 {item.icon}

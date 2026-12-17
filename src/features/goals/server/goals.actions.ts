@@ -6,13 +6,17 @@ import {
   createLearningGoalInputSchema,
   deleteLearningGoalInputSchema,
   resolveGoalValidationErrorCode,
+  suggestGoalCriterionInputSchema,
   updateLearningGoalInputSchema,
   type CreateLearningGoalInput,
   type DeleteLearningGoalInput,
+  type DiagnosticLocale,
   type LearningGoalDTO,
   type StudyScheduleDTO,
+  type SuggestGoalCriterionInput,
   type UpdateLearningGoalInput,
 } from "@/features/goals/goals.schemas";
+import { suggestGoalCriterionWithAi } from "@/features/goals/server/goal-suggestion.server";
 import {
   createLearningGoalForUser,
   deleteLearningGoalForUser,
@@ -20,15 +24,25 @@ import {
   updateLearningGoalForUser,
   type GoalsErrorCode,
 } from "@/features/goals/server/goals.server";
+import {
+  createRoadmapProposalForUser,
+  failRoadmapProposal,
+} from "@/features/roadmap/server/roadmap.server";
 import { getCurrentSession } from "@/lib/auth/session.server";
+import { inngest } from "@/lib/inngest/client";
 import { runServerActionWithCorrelation } from "@/lib/observability/context.server";
 import { reportServerError } from "@/lib/observability/error-reporter.server";
+import { logger } from "@/lib/observability/logger.server";
 
 export type GoalsActionErrorCode =
   "UNAUTHORIZED" | "FORBIDDEN" | "GENERIC" | GoalsErrorCode;
 
 export type CreateLearningGoalActionResult =
   | { ok: true; goal: LearningGoalDTO }
+  | { ok: false; errorCode: GoalsActionErrorCode };
+
+export type SuggestGoalCriterionActionResult =
+  | { ok: true; successCriterion: string; source: "ai" | "fallback" }
   | { ok: false; errorCode: GoalsActionErrorCode };
 
 export type UpdateLearningGoalActionResult =
@@ -73,12 +87,46 @@ async function mapGoalsActionError(
   return { ok: false, errorCode: "GENERIC" };
 }
 
+async function queueInitialRoadmapPreview(
+  userId: string,
+  goalId: string,
+  locale: DiagnosticLocale,
+): Promise<void> {
+  let proposalId: string | undefined;
+  try {
+    proposalId = await createRoadmapProposalForUser({
+      userId,
+      goalId,
+      locale,
+    });
+    await inngest.send({
+      id: `roadmap-${proposalId}`,
+      name: "app/roadmap.generate",
+      data: { userId, proposalId },
+    });
+  } catch (error) {
+    if (proposalId) {
+      await failRoadmapProposal({ userId, proposalId }).catch(() => undefined);
+    }
+    logger.warn(
+      {
+        userId,
+        goalId,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      },
+      "Failed to queue initial roadmap preview after goal creation",
+    );
+  }
+}
+
 /**
- * Creates a Learning Goal and upserts the User's shared Study Schedule.
+ * Creates a Learning Goal, upserts the User's shared Study Schedule, and queues
+ * the initial Roadmap Preview generation in Inngest.
  * Enforces authentication, active Pro Subscription entitlement, and Zod validation.
  */
 export async function createLearningGoalAction(
   input: CreateLearningGoalInput,
+  options?: { locale?: DiagnosticLocale },
 ): Promise<CreateLearningGoalActionResult> {
   const auth = await authorizeProGoalMutation();
   if (!auth.ok) {
@@ -93,6 +141,8 @@ export async function createLearningGoalAction(
     };
   }
 
+  const locale: DiagnosticLocale = options?.locale === "pt-BR" ? "pt-BR" : "en";
+
   return runServerActionWithCorrelation(
     auth.userId,
     "goals.createLearningGoal",
@@ -102,8 +152,10 @@ export async function createLearningGoalAction(
           userId: auth.userId,
           input: parsed.data,
         });
+        await queueInitialRoadmapPreview(auth.userId, goal.id, locale);
         revalidatePath("/[locale]/dashboard", "page");
         revalidatePath("/[locale]/goals", "page");
+        revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
         revalidatePath("/[locale]/goals/new", "page");
         return { ok: true, goal };
       } catch (error) {
@@ -113,6 +165,37 @@ export async function createLearningGoalAction(
           "createLearningGoalAction",
         );
       }
+    },
+  );
+}
+
+/**
+ * Suggests a concrete, observable success criterion (final proof) for the 3-step goal wizard.
+ * Enforces authentication and active Pro Subscription entitlement, with deterministic fallback.
+ */
+export async function suggestGoalCriterionAction(
+  input: SuggestGoalCriterionInput,
+): Promise<SuggestGoalCriterionActionResult> {
+  const auth = await authorizeProGoalMutation();
+  if (!auth.ok) {
+    return auth;
+  }
+
+  const parsed = suggestGoalCriterionInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, errorCode: "INVALID_INPUT" };
+  }
+
+  return runServerActionWithCorrelation(
+    auth.userId,
+    "goals.suggestGoalCriterion",
+    async () => {
+      const suggestion = await suggestGoalCriterionWithAi(parsed.data);
+      return {
+        ok: true,
+        successCriterion: suggestion.successCriterion,
+        source: suggestion.source,
+      };
     },
   );
 }

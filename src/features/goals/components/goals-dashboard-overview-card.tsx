@@ -27,7 +27,7 @@ export interface GoalsDashboardOverviewCardProps {
 
 /**
  * Lightweight dashboard summary card showing saved Learning Goal count, weekly Study Schedule hours,
- * and direct navigation CTAs to `/goals` and `/goals/new` (or `/billing` when unsubscribed).
+ * and direct navigation CTAs to `/goals` and `/goals?new=1` (or `/billing` when unsubscribed).
  */
 export function GoalsDashboardOverviewCard({
   goalsCount,
@@ -92,7 +92,7 @@ export function GoalsDashboardOverviewCard({
         </Button>
 
         {isPro ? (
-          <Button render={<Link href="/goals/new" />} nativeButton={false}>
+          <Button render={<Link href="/goals?new=1" />} nativeButton={false}>
             <PlusIcon data-icon="inline-start" aria-hidden="true" />
             <span>{t("newGoalCta")}</span>
           </Button>

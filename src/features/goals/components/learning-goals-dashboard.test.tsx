@@ -364,7 +364,7 @@ describe("LearningGoalsDashboard", () => {
     expect(mockRefresh).not.toHaveBeenCalled();
   });
 
-  it("renders empty state for Pro user with 0 goals and links to /goals/new", () => {
+  it("renders empty state for Pro user with 0 goals and links to /goals?new=1", () => {
     render(
       <NextIntlClientProvider locale="pt-BR" messages={{ Goals: ptBrGoals }}>
         <LearningGoalsDashboard
@@ -382,7 +382,7 @@ describe("LearningGoalsDashboard", () => {
         .getByText("Criar primeira meta")
         .closest("a")
         ?.getAttribute("href"),
-    ).toBe("/goals/new");
+    ).toBe("/goals?new=1");
     expect(
       screen.getByText("Nenhuma Agenda de estudos configurada"),
     ).toBeTruthy();

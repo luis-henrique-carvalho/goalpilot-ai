@@ -328,6 +328,12 @@ export function resolveGoalValidationErrorCode(
   return "INVALID_INPUT";
 }
 
+export function deriveDefaultFirstChallenge(outcome: string): string {
+  const trimmed = outcome.trim();
+  const base = trimmed || "your learning goal";
+  return `First practical step toward: ${base}`.slice(0, 500);
+}
+
 export function createLearningGoalInputSchemaForToday(today?: string) {
   return z
     .object({
@@ -342,11 +348,7 @@ export function createLearningGoalInputSchemaForToday(today?: string) {
       targetValue: z.string().trim().max(200).optional().nullable(),
       baselineValue: z.string().trim().max(200).optional().nullable(),
       baselineStatus: z.enum(BASELINE_STATUSES).optional(),
-      firstChallenge: z
-        .string()
-        .trim()
-        .min(1, "First challenge is required")
-        .max(500),
+      firstChallenge: z.string().trim().max(500).optional().nullable(),
       studySchedule: studyScheduleInputSchema,
       diagnosticContext: diagnosticBriefSchema.optional().nullable(),
     })
@@ -374,6 +376,9 @@ export function createLearningGoalInputSchemaForToday(today?: string) {
         data.baselineStatus ?? (rawBaselineValue ? "recorded" : "pending");
       const baselineValue =
         baselineStatus === "pending" ? null : rawBaselineValue;
+      const firstChallenge =
+        normalizeOptionalText(data.firstChallenge) ??
+        deriveDefaultFirstChallenge(data.outcome);
 
       return {
         outcome: data.outcome,
@@ -383,12 +388,22 @@ export function createLearningGoalInputSchemaForToday(today?: string) {
         targetValue: normalizeOptionalText(data.targetValue),
         baselineValue,
         baselineStatus,
-        firstChallenge: data.firstChallenge,
+        firstChallenge,
         studySchedule: data.studySchedule,
         diagnosticContext: normalizeDiagnosticBrief(data.diagnosticContext),
       };
     });
 }
+
+export const suggestGoalCriterionInputSchema = z.object({
+  outcome: z.string().trim().min(1, "Outcome is required").max(500),
+  currentLevel: z.string().trim().max(300).optional().nullable(),
+  locale: z.enum(DIAGNOSTIC_LOCALES).default("en"),
+});
+
+export type SuggestGoalCriterionInput = z.input<
+  typeof suggestGoalCriterionInputSchema
+>;
 
 export const createLearningGoalInputSchema =
   createLearningGoalInputSchemaForToday();

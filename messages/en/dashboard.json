@@ -20,7 +20,8 @@
   "emptyTitle": "Your workspace is ready",
   "emptyDescription": "Your authenticated session is active. Language preferences and security settings stay synced across routes.",
   "sidebar": {
-    "dashboard": "Dashboard",
+    "navigation": "Navigation",
+    "dashboard": "Today",
     "home": "Landing page",
     "account": "Profile & session"
   },

@@ -3,6 +3,7 @@ import { assertStrictAiOutputSchema } from "@/test-utils/ai-schema-assertions";
 import {
   createLearningGoalInputSchema,
   deleteLearningGoalInputSchema,
+  deriveDefaultFirstChallenge,
   diagnosticBriefSchema,
   diagnosticCoachModelOutputSchema,
   diagnosticCoachRawModelOutputSchema,
@@ -15,6 +16,7 @@ import {
   normalizeDiagnosticBrief,
   resolveEffectiveDiagnosticWeeklyMinutes,
   studyScheduleInputSchema,
+  suggestGoalCriterionInputSchema,
   updateLearningGoalInputSchema,
 } from "./goals.schemas";
 
@@ -212,6 +214,44 @@ describe("goals.schemas", () => {
       if (withEmptyBrief.success) {
         expect(withEmptyBrief.data.diagnosticContext).toBeNull();
       }
+    });
+
+    it("derives firstChallenge cleanly when omitted or blank", () => {
+      const parsed = createLearningGoalInputSchema.safeParse({
+        outcome: "Lead technical interviews in English",
+        targetDate: "2099-06-01",
+        successCriterion: "Complete 20-minute mock interview unassisted",
+        studySchedule: validSchedule,
+      });
+
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.firstChallenge).toBe(
+          deriveDefaultFirstChallenge("Lead technical interviews in English"),
+        );
+      }
+    });
+  });
+
+  describe("suggestGoalCriterionInputSchema", () => {
+    it("validates outcome, optional currentLevel, and locale", () => {
+      const parsed = suggestGoalCriterionInputSchema.safeParse({
+        outcome: "  Lead interviews in English ",
+        currentLevel: "Practicing",
+        locale: "pt-BR",
+      });
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.outcome).toBe("Lead interviews in English");
+        expect(parsed.data.locale).toBe("pt-BR");
+      }
+
+      expect(
+        suggestGoalCriterionInputSchema.safeParse({
+          outcome: "   ",
+          locale: "en",
+        }).success,
+      ).toBe(false);
     });
   });
 
