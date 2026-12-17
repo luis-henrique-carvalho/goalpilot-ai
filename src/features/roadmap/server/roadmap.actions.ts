@@ -8,8 +8,10 @@ import {
   completeSessionInputSchema,
   recordFinalProofInputSchema,
   roadmapGenerationInputSchema,
+  type RoadmapContent,
   type RoadmapProposalDTO,
 } from "@/features/roadmap/roadmap.schemas";
+import { ensureChallengeDetailForUser } from "@/features/roadmap/server/roadmap-jit.server";
 import {
   completeSessionForUser,
   createRoadmapProposalForUser,
@@ -207,6 +209,62 @@ export async function recordFinalProofAction(input: {
         errorName: error instanceof Error ? error.name : "UnknownError",
       },
       "Failed to record final goal proof",
+    );
+    return { ok: false, errorCode: "GENERIC" };
+  }
+}
+
+const ensureSessionDetailInputSchema = z.object({
+  goalId: z.string().trim().min(1).max(200),
+  challengeId: z.string().trim().uuid(),
+});
+
+type EnsureSessionDetailResult =
+  | { ok: true; challenge: RoadmapContent["challenges"][number] }
+  | {
+      ok: false;
+      errorCode:
+        | "UNAUTHORIZED"
+        | "FORBIDDEN"
+        | "INVALID_INPUT"
+        | "NOT_FOUND"
+        | "NOT_READY"
+        | "INVALID_ROADMAP"
+        | "GENERIC";
+    };
+
+export async function ensureSessionDetailAction(input: {
+  goalId: string;
+  challengeId: string;
+}): Promise<EnsureSessionDetailResult> {
+  const session = await getCurrentSession();
+  if (!session) return { ok: false, errorCode: "UNAUTHORIZED" };
+  if (!(await hasActiveProSubscription(session.user.id)))
+    return { ok: false, errorCode: "FORBIDDEN" };
+  const parsed = ensureSessionDetailInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, errorCode: "INVALID_INPUT" };
+  try {
+    const challenge = await ensureChallengeDetailForUser({
+      userId: session.user.id,
+      ...parsed.data,
+    });
+    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
+    revalidatePath("/[locale]/goals", "page");
+    return { ok: true, challenge };
+  } catch (error) {
+    if (
+      error instanceof RoadmapError &&
+      (error.code === "NOT_FOUND" ||
+        error.code === "NOT_READY" ||
+        error.code === "INVALID_ROADMAP")
+    )
+      return { ok: false, errorCode: error.code };
+    logger.error(
+      {
+        userId: session.user.id,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      },
+      "Failed to enrich session detail",
     );
     return { ok: false, errorCode: "GENERIC" };
   }

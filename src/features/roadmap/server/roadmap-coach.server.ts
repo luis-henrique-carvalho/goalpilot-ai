@@ -45,8 +45,13 @@ import type { AiProvider } from "@/lib/ai/ai.schemas";
 import { logger } from "@/lib/observability/logger.server";
 import { withSpan } from "@/lib/observability/tracer.server";
 import { getOtherGoalChallengesForUser } from "./roadmap-approval.server";
-import { hydrateProposalDTO, RoadmapError } from "./roadmap-persistence.server";
 import {
+  hydrateProposalDTO,
+  replaceProposalContent,
+  RoadmapError,
+} from "./roadmap-persistence.server";
+import {
+  buildJourneyAvailability,
   isSafePublicHttpsUrl,
   normalizeStepMinutes,
 } from "./roadmap-verifier.server";
@@ -143,6 +148,7 @@ async function defaultRunCoachInference({
 type Database = typeof defaultDb;
 
 interface ResolvedCoachTargetProposal {
+  proposalId: string;
   locale: "en" | "pt-BR";
   draftProposal: RoadmapProposalDTO | null;
   baseContent: RoadmapContent;
@@ -193,6 +199,7 @@ async function resolveExplicitProposal(params: {
   if (row.status === "completed") {
     const hydrated = await hydrateProposalDTO(params.database, row);
     return {
+      proposalId: row.id,
       locale: normalizeProposalLocale(row.locale),
       draftProposal: null,
       baseContent: params.currentContent,
@@ -235,26 +242,27 @@ async function resolveTargetProposal(params: {
       desc(learningRoadmapProposal.id),
     );
 
-  const existingPreview = rows.find((row) => row.status === "completed");
-  if (existingPreview) {
-    const hydrated = await hydrateProposalDTO(params.database, existingPreview);
-    return {
-      locale: normalizeProposalLocale(existingPreview.locale),
-      draftProposal: null,
-      baseContent: params.currentContent,
-      effectiveScope: params.scope,
-      persistedUrls: extractUrlsFromContent(hydrated),
-    };
+  const latest = rows[0];
+  if (!latest) {
+    throw new RoadmapCoachError("NOT_FOUND", "Roadmap proposal not found");
   }
 
-  if (rows.length > 0) {
+  if (latest.status !== "completed") {
     throw new RoadmapError(
       "NOT_READY",
       "Only preview roadmaps can be adjusted by Coach",
     );
   }
 
-  throw new RoadmapCoachError("NOT_FOUND", "Roadmap proposal not found");
+  const hydrated = await hydrateProposalDTO(params.database, latest);
+  return {
+    proposalId: latest.id,
+    locale: normalizeProposalLocale(latest.locale),
+    draftProposal: null,
+    baseContent: params.currentContent,
+    effectiveScope: params.scope,
+    persistedUrls: extractUrlsFromContent(hydrated),
+  };
 }
 
 function assertScopeExists(
@@ -326,7 +334,7 @@ async function loadCoachPlanningContext(params: {
 
   const today = getLocalIsoDate(schedule.timezone, params.now);
   const overbookedDates = new Set<string>();
-  const netAvailability = getRemainingAvailability(today, schedule)
+  const currentWeekAvailability = getRemainingAvailability(today, schedule)
     .filter((day) => day.date <= goal.targetDate)
     .map((day) => {
       const otherMinutes = otherChallenges
@@ -339,6 +347,14 @@ async function loadCoachPlanningContext(params: {
         minutes: Math.max(0, net),
       };
     });
+
+  const netAvailability = buildJourneyAvailability({
+    today,
+    targetDate: goal.targetDate,
+    schedule,
+    remainingDays: currentWeekAvailability,
+    commitments: otherChallenges,
+  });
 
   return {
     goal,
@@ -561,6 +577,38 @@ function mergeChallengeBriefingAndExample(
   };
 }
 
+function buildChallengeOutlineMetadata(
+  existing: RoadmapContent["challenges"][number] | undefined,
+  instructions: string,
+  steps: RoadmapContent["challenges"][number]["steps"],
+): Partial<RoadmapContent["challenges"][number]> {
+  const jitGenerated =
+    existing?.jitGenerated === false && !(steps && steps.length > 0)
+      ? false
+      : (existing?.jitGenerated ?? Boolean(steps && steps.length > 0));
+
+  return {
+    ...(existing?.weekNumber !== undefined
+      ? { weekNumber: existing.weekNumber }
+      : {}),
+    ...(existing?.dayNumber !== undefined
+      ? { dayNumber: existing.dayNumber }
+      : {}),
+    ...(existing?.scheduledDateLabel !== undefined
+      ? { scheduledDateLabel: existing.scheduledDateLabel }
+      : {}),
+    ...(existing?.modality !== undefined
+      ? { modality: existing.modality }
+      : {}),
+    focusSummary: existing?.focusSummary ?? instructions,
+    jitGenerated,
+    completed: existing?.completed ?? false,
+    ...(existing?.completedNote !== undefined
+      ? { completedNote: existing.completedNote }
+      : {}),
+  };
+}
+
 function mergeChallengePatch(
   patch: RoadmapCoachChallengePatch,
   existing: RoadmapContent["challenges"][number] | undefined,
@@ -611,6 +659,7 @@ function mergeChallengePatch(
     patch.isReferenceChallenge !== null
       ? patch.isReferenceChallenge
       : existing?.isReferenceChallenge;
+  const instructions = patch.instructions.trim();
 
   return {
     id,
@@ -618,8 +667,9 @@ function mergeChallengePatch(
     title: patch.title.trim(),
     date: patch.date.trim(),
     durationMinutes,
-    instructions: patch.instructions.trim(),
+    instructions,
     completionCriterion: patch.completionCriterion.trim(),
+    ...buildChallengeOutlineMetadata(existing, instructions, steps),
     ...(whyItMatters ? { whyItMatters } : {}),
     ...mergeChallengeBriefingAndExample(patch, existing),
     ...(commonPitfalls ? { commonPitfalls } : {}),
@@ -628,7 +678,7 @@ function mergeChallengePatch(
     ...(hint ? { hint } : {}),
     ...(selfCheckRubric ? { selfCheckRubric } : {}),
     ...(resources ? { resources } : {}),
-    ...(isReferenceChallenge !== undefined ? { isReferenceChallenge } : {}),
+    ...(isReferenceChallenge ? { isReferenceChallenge: true } : {}),
   };
 }
 
@@ -793,6 +843,21 @@ function validateProposedRoadmap(params: {
   return validated;
 }
 
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableStringify).join(",")}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b));
+    return `{${entries
+      .map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
 function computeChangedNodeIds(
   baseContent: RoadmapContent,
   proposedContent: RoadmapContent,
@@ -801,7 +866,7 @@ function computeChangedNodeIds(
   const baseMilestones = new Map(baseContent.milestones.map((m) => [m.id, m]));
   for (const milestone of proposedContent.milestones) {
     const prev = baseMilestones.get(milestone.id);
-    if (!prev || JSON.stringify(prev) !== JSON.stringify(milestone)) {
+    if (!prev || stableStringify(prev) !== stableStringify(milestone)) {
       changedIds.push(milestone.id);
     }
   }
@@ -809,7 +874,7 @@ function computeChangedNodeIds(
   const baseChallenges = new Map(baseContent.challenges.map((c) => [c.id, c]));
   for (const challenge of proposedContent.challenges) {
     const prev = baseChallenges.get(challenge.id);
-    if (!prev || JSON.stringify(prev) !== JSON.stringify(challenge)) {
+    if (!prev || stableStringify(prev) !== stableStringify(challenge)) {
       changedIds.push(challenge.id);
     }
   }
@@ -847,6 +912,52 @@ async function safeRecordCoachTelemetry(params: {
   }
 }
 
+async function persistPreviewCoachChanges(params: {
+  database: Database;
+  proposalId: string;
+  goalId: string;
+  userId: string;
+  proposedContent: RoadmapContent;
+}): Promise<RoadmapProposalDTO> {
+  return params.database.transaction(async (tx) => {
+    const [lockedProposal] = await tx
+      .select()
+      .from(learningRoadmapProposal)
+      .where(
+        and(
+          eq(learningRoadmapProposal.id, params.proposalId),
+          eq(learningRoadmapProposal.goalId, params.goalId),
+          eq(learningRoadmapProposal.userId, params.userId),
+        ),
+      )
+      .for("update")
+      .limit(1);
+
+    if (!lockedProposal || lockedProposal.status !== "completed") {
+      throw new RoadmapError(
+        "NOT_READY",
+        "Only preview roadmaps can be adjusted by Coach",
+      );
+    }
+
+    await replaceProposalContent(tx, {
+      proposalId: lockedProposal.id,
+      content: params.proposedContent,
+      regenerateIds: false,
+    });
+
+    const [updatedProposal] = await tx
+      .update(learningRoadmapProposal)
+      .set({
+        pedagogicalSummary: params.proposedContent.pedagogicalSummary ?? null,
+      })
+      .where(eq(learningRoadmapProposal.id, lockedProposal.id))
+      .returning();
+
+    return hydrateProposalDTO(tx, updatedProposal ?? lockedProposal);
+  });
+}
+
 async function finalizeCoachTurn(params: {
   database: Database;
   request: AdjustRoadmapWithCoachParams;
@@ -865,21 +976,34 @@ async function finalizeCoachTurn(params: {
     params.inferenceResult.output,
     params.allowedUrls,
   );
-  const proposedContent = validateProposedRoadmap({
+  const validatedContent = validateProposedRoadmap({
     proposedContent: merged,
     netAvailability: params.planningContext.netAvailability,
     overbookedDates: params.planningContext.overbookedDates,
     targetDate: params.planningContext.goal.targetDate,
   });
+  const updatedPreview = await persistPreviewCoachChanges({
+    database: params.database,
+    proposalId: params.targetResolution.proposalId,
+    goalId: params.planningContext.goal.id,
+    userId: params.request.userId,
+    proposedContent: validatedContent,
+  });
+  const proposedContent: RoadmapContent = {
+    ...(updatedPreview.pedagogicalSummary !== undefined
+      ? { pedagogicalSummary: updatedPreview.pedagogicalSummary }
+      : {}),
+    milestones: updatedPreview.milestones,
+    challenges: updatedPreview.challenges,
+  };
   const changedNodeIds = computeChangedNodeIds(
     params.targetResolution.baseContent,
     proposedContent,
   );
   const durationMs = Math.max(0, Date.now() - params.startedAt);
-  const autoCloned = params.targetResolution.draftProposal !== null;
 
   params.setSpanAttribute("roadmap.coach.duration_ms", durationMs);
-  params.setSpanAttribute("roadmap.coach.auto_cloned", autoCloned);
+  params.setSpanAttribute("roadmap.coach.auto_cloned", false);
   params.setSpanAttribute(
     "roadmap.coach.changed_node_count",
     changedNodeIds.length,
@@ -901,7 +1025,7 @@ async function finalizeCoachTurn(params: {
       scopeKind: params.targetResolution.effectiveScope.kind,
       historyCount: params.request.history.length,
       changedNodeCount: changedNodeIds.length,
-      autoCloned,
+      autoCloned: false,
     },
   });
 
@@ -911,7 +1035,7 @@ async function finalizeCoachTurn(params: {
     changeSummary: params.inferenceResult.output.changeSummary.trim(),
     changedNodeIds,
     proposedContent,
-    draftProposal: params.targetResolution.draftProposal,
+    draftProposal: updatedPreview,
   };
 }
 

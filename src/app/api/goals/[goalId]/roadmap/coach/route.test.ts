@@ -12,6 +12,7 @@ import {
   RoadmapCoachError,
   type adjustRoadmapWithCoach as AdjustRoadmapWithCoachFn,
 } from "@/features/roadmap/server/roadmap-coach.server";
+import { RoadmapError } from "@/features/roadmap/server/roadmap-persistence.server";
 
 const mockGetCurrentSession = vi.fn();
 const mockHasActiveProSubscription = vi.fn();
@@ -238,6 +239,26 @@ describe("POST /api/goals/[goalId]/roadmap/coach", () => {
         errorCode: code,
       });
     }
+
+    mockAdjustRoadmapWithCoach.mockRejectedValueOnce(
+      new RoadmapError(
+        "NOT_READY",
+        "Only preview roadmaps can be adjusted by Coach",
+      ),
+    );
+    const activeErrRes = await POST(
+      new Request("http://localhost:3000/api/goals/goal-1/roadmap/coach", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(validBody),
+      }),
+      makeContext("goal-1"),
+    );
+    expect(activeErrRes.status).toBe(422);
+    expect(await activeErrRes.json()).toEqual({
+      ok: false,
+      errorCode: "NOT_READY",
+    });
   });
 
   it("returns 503 AI_UNAVAILABLE when AI configuration or inference fails", async () => {

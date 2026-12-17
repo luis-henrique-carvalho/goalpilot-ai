@@ -12,6 +12,9 @@ vi.mock("@/lib/observability/logger.server", () => ({
 vi.mock("@/features/roadmap/server/roadmap-approval.server", () => ({
   approveRoadmapForUser: vi.fn(),
 }));
+vi.mock("@/features/roadmap/server/roadmap-jit.server", () => ({
+  ensureChallengeDetailForUser: vi.fn(),
+}));
 vi.mock("@/features/roadmap/server/roadmap.server", () => ({
   createRoadmapProposalForUser: vi.fn(),
   failRoadmapProposal: vi.fn(),
@@ -34,9 +37,11 @@ import {
 } from "@/features/roadmap/server/roadmap.server";
 import { inngest } from "@/lib/inngest/client";
 import { approveRoadmapForUser } from "@/features/roadmap/server/roadmap-approval.server";
+import { ensureChallengeDetailForUser } from "@/features/roadmap/server/roadmap-jit.server";
 import {
   approveRoadmapAction,
   completeSessionAction,
+  ensureSessionDetailAction,
   generateRoadmapAction,
   recordFinalProofAction,
 } from "./roadmap.actions";
@@ -228,5 +233,53 @@ describe("completeSessionAction and recordFinalProofAction", () => {
         },
       },
     );
+  });
+
+  it("enforces auth, Pro check, input validation, and error preservation on ensureSessionDetailAction", async () => {
+    vi.mocked(getCurrentSession).mockResolvedValueOnce(null);
+    expect(
+      await ensureSessionDetailAction({ goalId: "goal", challengeId }),
+    ).toEqual({ ok: false, errorCode: "UNAUTHORIZED" });
+
+    vi.mocked(hasActiveProSubscription).mockResolvedValueOnce(false);
+    expect(
+      await ensureSessionDetailAction({ goalId: "goal", challengeId }),
+    ).toEqual({ ok: false, errorCode: "FORBIDDEN" });
+
+    expect(
+      await ensureSessionDetailAction({
+        goalId: "goal",
+        challengeId: "bad-uuid",
+      }),
+    ).toEqual({ ok: false, errorCode: "INVALID_INPUT" });
+
+    const enrichedChallenge = {
+      id: challengeId,
+      milestoneId: "m1",
+      title: "JIT Challenge",
+      date: "2027-01-18",
+      durationMinutes: 45,
+      instructions: "Complete drill",
+      completionCriterion: "Passes checks",
+      jitGenerated: true,
+    };
+    vi.mocked(ensureChallengeDetailForUser).mockResolvedValueOnce(
+      enrichedChallenge,
+    );
+    expect(
+      await ensureSessionDetailAction({ goalId: "goal", challengeId }),
+    ).toEqual({ ok: true, challenge: enrichedChallenge });
+    expect(ensureChallengeDetailForUser).toHaveBeenCalledWith({
+      userId: "learner",
+      goalId: "goal",
+      challengeId,
+    });
+
+    vi.mocked(ensureChallengeDetailForUser).mockRejectedValueOnce(
+      new RoadmapError("NOT_READY", "Pending proposal"),
+    );
+    expect(
+      await ensureSessionDetailAction({ goalId: "goal", challengeId }),
+    ).toEqual({ ok: false, errorCode: "NOT_READY" });
   });
 });

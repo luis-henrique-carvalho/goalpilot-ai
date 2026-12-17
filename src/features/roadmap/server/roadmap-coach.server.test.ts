@@ -7,6 +7,7 @@ vi.mock("server-only", () => ({}));
 import {
   learningAnalyticsEvent,
   learningGoal,
+  learningRoadmapChallenge,
   learningRoadmapProposal,
   studySchedule,
   user,
@@ -15,6 +16,7 @@ import type { RoadmapContent } from "@/features/roadmap/roadmap.schemas";
 import type { RoadmapCoachOutput } from "@/features/roadmap/roadmap-coach.schemas";
 import { createTestDb } from "@/test-utils/postgres-db";
 import { replaceProposalContent } from "./roadmap-persistence.server";
+import { getLatestRoadmapForUser } from "./roadmap.server";
 import {
   adjustRoadmapWithCoach,
   RoadmapCoachError,
@@ -451,7 +453,24 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
       },
     );
 
-    expect(result.draftProposal).toBeNull();
+    expect(result.draftProposal).toMatchObject({
+      id: owner.proposalId,
+      goalId: owner.goalId,
+      status: "completed",
+      isActive: false,
+    });
+
+    const persisted = await getLatestRoadmapForUser({
+      userId: owner.userId,
+      goalId: owner.goalId,
+      db: ctx.db,
+    });
+    expect(persisted?.challenges[0]?.durationMinutes).toBe(30);
+    const proposals = await ctx.db
+      .select()
+      .from(learningRoadmapProposal)
+      .where(eq(learningRoadmapProposal.goalId, owner.goalId));
+    expect(proposals).toHaveLength(1);
 
     const proposedC1 = result.proposedContent.challenges[0]!;
     expect(proposedC1.id).toBe(challenge1.id);
@@ -624,12 +643,23 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
       },
     );
 
-    expect(okResult.draftProposal).toBeNull();
+    expect(okResult.draftProposal).toMatchObject({
+      id: owner.proposalId,
+      status: "completed",
+      isActive: false,
+    });
     expect(okResult.proposedContent.milestones[0]?.title).toBe(
       "Unsaved Edited Milestone",
     );
     expect(okResult.proposedContent.challenges[1]?.durationMinutes).toBe(20);
     expect(okResult.changedNodeIds).toEqual([owner.hydrated.challenges[1]!.id]);
+    const persisted = await getLatestRoadmapForUser({
+      userId: owner.userId,
+      goalId: owner.goalId,
+      db: ctx.db,
+    });
+    expect(persisted?.milestones[0]?.title).toBe("Unsaved Edited Milestone");
+    expect(persisted?.challenges[1]?.durationMinutes).toBe(20);
   });
 
   it("rejects cross-user access, invalid scope, non-ready pending proposals, and step-count overflow", async () => {
@@ -842,7 +872,26 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
       },
     );
 
-    expect(result.draftProposal).toBeNull();
+    expect(result.draftProposal).toMatchObject({
+      id: owner.proposalId,
+      goalId: owner.goalId,
+      status: "completed",
+      isActive: false,
+    });
+
+    const persisted = await getLatestRoadmapForUser({
+      userId: owner.userId,
+      goalId: owner.goalId,
+      db: ctx.db,
+    });
+    expect(persisted?.milestones[0]?.exitProof).toBe(
+      "Ship typed parser with 100% test pass.",
+    );
+    const proposals = await ctx.db
+      .select()
+      .from(learningRoadmapProposal)
+      .where(eq(learningRoadmapProposal.goalId, owner.goalId));
+    expect(proposals).toHaveLength(1);
     expect(result.changedNodeIds).toEqual([m1.id]);
     expect(result.proposedContent.milestones[0]?.exitProof).toBe(
       "Ship typed parser with 100% test pass.",
@@ -915,5 +964,103 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
       .orderBy(desc(learningAnalyticsEvent.createdAt));
     expect(events[0]?.eventType).toBe("ai_roadmap_coach_error");
     expect(events[0]?.metadataJson).not.toContain("Create circular dependency");
+  });
+
+  it("coaches future-week lightweight outline sessions on a completed preview while preserving jitGenerated=false", async () => {
+    const owner = await seedUserWithRoadmap({ proposalStatus: "completed" });
+    const futureChallengeId = randomUUID();
+    const m2Id = owner.hydrated.milestones[1]!.id;
+
+    await ctx.db.insert(learningRoadmapChallenge).values({
+      id: futureChallengeId,
+      proposalId: owner.proposalId,
+      milestoneId: m2Id,
+      orderIndex: 2,
+      weekNumber: 3,
+      dayNumber: 3,
+      scheduledDateLabel: "Mon · Jan 21",
+      modality: "simulation",
+      focusSummary: "Build typed webhook parser",
+      jitGenerated: false,
+      completed: false,
+      title: "Webhook Simulation",
+      date: "2030-01-21",
+      durationMinutes: 60,
+      instructions: "Build typed webhook parser",
+      completionCriterion: "Complete Webhook Simulation (60 min)",
+    });
+
+    const refreshed = await getLatestRoadmapForUser({
+      userId: owner.userId,
+      goalId: owner.goalId,
+      db: ctx.db,
+    });
+
+    const futureRunner: RoadmapCoachInferenceRunner = async () => ({
+      output: {
+        reply: "Shortened Week 3 simulation to 40 minutes.",
+        changeSummary: "Shortened Webhook Simulation from 60m to 40m.",
+        pedagogicalSummary: null,
+        milestones: [],
+        challenges: [
+          {
+            id: futureChallengeId,
+            milestoneId: m2Id,
+            title: "Focused Webhook Simulation",
+            date: "2030-01-21",
+            durationMinutes: 40,
+            instructions: "Build typed webhook parser",
+            completionCriterion: "Complete Focused Webhook Simulation (40 min)",
+            whyItMatters: null,
+            conceptBriefing: null,
+            commonPitfalls: null,
+            steps: null,
+            deliverable: null,
+            hint: null,
+            workedExample: null,
+            selfCheckRubric: null,
+            resources: null,
+            isReferenceChallenge: null,
+          },
+        ],
+        removedMilestoneIds: [],
+        removedChallengeIds: [],
+      },
+    });
+
+    const result = await adjustRoadmapWithCoach(
+      {
+        userId: owner.userId,
+        goalId: owner.goalId,
+        proposalId: owner.proposalId,
+        prompt: "Make the Week 3 simulation 40 minutes",
+        scope: { kind: "challenge", id: futureChallengeId },
+        currentContent: refreshed!,
+        history: [],
+      },
+      {
+        db: ctx.db,
+        now: new Date("2030-01-07T10:00:00Z"),
+        runInference: futureRunner,
+        resolveStageTarget: () => ({
+          provider: "openai",
+          model: "gpt-4o-mini",
+          apiKey: "test-key",
+        }),
+      },
+    );
+
+    const updatedFuture = result.draftProposal?.challenges.find(
+      (c) => c.id === futureChallengeId,
+    );
+    expect(updatedFuture).toMatchObject({
+      title: "Focused Webhook Simulation",
+      durationMinutes: 40,
+      weekNumber: 3,
+      dayNumber: 3,
+      modality: "simulation",
+      jitGenerated: false,
+    });
+    expect(result.changedNodeIds).toEqual([futureChallengeId]);
   });
 });
