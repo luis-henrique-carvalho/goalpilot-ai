@@ -38,7 +38,11 @@ export function GoalSubscriptionRequiredCard() {
         </CardDescription>
       </CardHeader>
       <CardFooter className="flex flex-wrap gap-3">
-        <Button render={<Link href="/billing" />} nativeButton={false}>
+        <Button
+          render={<Link href="/billing" />}
+          nativeButton={false}
+          className="min-h-11 px-4"
+        >
           <span>{t("upgradeCta")}</span>
           <ArrowRightIcon data-icon="inline-end" aria-hidden="true" />
         </Button>
@@ -46,6 +50,7 @@ export function GoalSubscriptionRequiredCard() {
           variant="outline"
           render={<Link href="/goals" />}
           nativeButton={false}
+          className="min-h-11 px-4"
         >
           <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
           <span>{t("backToGoals")}</span>

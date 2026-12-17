@@ -63,6 +63,16 @@ function buildCriterionPrompt(params: SuggestGoalCriterionParams): string {
 export async function suggestGoalCriterionWithAi(
   params: SuggestGoalCriterionParams,
 ): Promise<SuggestGoalCriterionResult> {
+  if (process.env.PLAYWRIGHT_TEST === "1" && process.env.E2E_LIVE_AI !== "1") {
+    return {
+      successCriterion: buildFallbackGoalCriterion(
+        params.outcome,
+        params.locale,
+      ),
+      source: "fallback",
+    };
+  }
+
   try {
     const target = resolveAiTarget();
     const model = createLanguageModel(

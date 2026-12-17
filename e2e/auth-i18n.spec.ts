@@ -85,7 +85,7 @@ test.describe("Auth & i18n end-to-end journeys", () => {
     await expect(
       page.getByRole("heading", {
         level: 1,
-        name: "Turn scattered research into clear thinking",
+        name: /Chart your route/i,
       }),
     ).toBeVisible();
 
@@ -96,7 +96,7 @@ test.describe("Auth & i18n end-to-end journeys", () => {
     await expect(
       page.getByRole("heading", {
         level: 1,
-        name: "Transforme pesquisas dispersas em ideias claras",
+        name: /Trace sua rota/i,
       }),
     ).toBeVisible();
 
@@ -184,12 +184,10 @@ test.describe("Auth & i18n end-to-end journeys", () => {
     await expect(
       page.getByRole("heading", {
         level: 1,
-        name: `Welcome back, ${userName}`,
+        name: "Today.",
       }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("definition").filter({ hasText: email }),
-    ).toBeVisible();
+    await expect(page.getByText(`${userName} · ${email}`)).toBeVisible();
     await expect(page.getByText("Verified", { exact: true })).toBeVisible();
 
     await assertNoHorizontalOverflow(page);
@@ -265,8 +263,9 @@ test.describe("Auth & i18n end-to-end journeys", () => {
     await expect(
       page.getByRole("heading", {
         level: 1,
-        name: `Welcome back, ${userName}`,
+        name: "Today.",
       }),
     ).toBeVisible();
+    await expect(page.getByText(`${userName} · ${email}`)).toBeVisible();
   });
 });

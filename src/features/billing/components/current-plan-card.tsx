@@ -79,6 +79,7 @@ export async function CurrentPlanCard({
           variant="outline"
           render={<Link href="/billing" />}
           nativeButton={false}
+          className="min-h-11 px-4"
         >
           <span>{t("currentPlan.upgradeLink")}</span>
           <ArrowRightIcon data-icon="inline-end" aria-hidden="true" />

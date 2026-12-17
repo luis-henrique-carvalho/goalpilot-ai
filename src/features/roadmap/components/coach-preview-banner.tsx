@@ -58,7 +58,7 @@ export function CoachPreviewBanner({
     <Card
       role="region"
       aria-label={t("previewBadge")}
-      className="border-linha-forte bg-card py-5 sm:py-6"
+      className="min-w-0 border-linha-forte bg-card py-5 sm:py-6"
     >
       <CardContent className="flex flex-col gap-5 px-5 sm:px-6 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 flex-1 space-y-3">

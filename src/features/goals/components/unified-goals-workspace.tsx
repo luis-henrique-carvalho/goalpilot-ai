@@ -132,7 +132,7 @@ export function UnifiedGoalsWorkspace({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <UnifiedGoalsHeader
         selectedGoal={selectedGoal}
         overlineKey={overlineKey}
@@ -168,7 +168,7 @@ export function UnifiedGoalsWorkspace({
           onOpenWizard={handleOpenWizard}
         />
       ) : (
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Tabs
             value={selectedGoal.id}
             onValueChange={(nextId) => {

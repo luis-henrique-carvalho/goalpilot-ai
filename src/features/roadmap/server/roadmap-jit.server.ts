@@ -21,7 +21,10 @@ import {
 } from "@/features/goals/goals.schemas";
 import { recordLearningAnalyticsEvent } from "@/features/goals/server/goals.server";
 import type { RoadmapContent } from "@/features/roadmap/roadmap.schemas";
-import { challengeDesignOutputSchema } from "@/features/roadmap/roadmap-ai.schemas";
+import {
+  challengeDesignOutputSchema,
+  type ChallengeDesignOutput,
+} from "@/features/roadmap/roadmap-ai.schemas";
 import {
   defaultRunStructuredAi,
   defaultRunWebSearch,
@@ -335,12 +338,147 @@ function buildJitChallengePrompt(params: {
   };
 }
 
+function buildPlaywrightJitStepsAndRubric(target: LoadedJitTarget) {
+  const isPt = target.proposal.locale === "pt-BR";
+  const total = target.challenge.durationMinutes;
+  const part1 = Math.max(1, Math.floor(total / 2));
+  const part2 = Math.max(1, total - part1);
+  const title = target.challenge.title;
+
+  return {
+    steps: [
+      {
+        title: isPt ? "Preparação inicial" : "Initial setup",
+        instruction: isPt ? "Execute a primeira passagem." : "Run first pass.",
+        minutes: part1,
+        starterPromptOrCode: null,
+        checkpoint: isPt ? "Primeira passagem pronta." : "First pass ready.",
+      },
+      {
+        title: isPt ? "Refinamento final" : "Final refinement",
+        instruction: isPt ? "Valide a entrega." : "Validate deliverable.",
+        minutes: part2,
+        starterPromptOrCode: null,
+        checkpoint: isPt ? "Critério atendido." : "Criterion satisfied.",
+      },
+    ],
+    selfCheckRubric: [
+      {
+        criterion: isPt ? "Critério observável" : "Observable criterion",
+        goodSignal: isPt ? "Entrega completa." : "Complete artifact.",
+        shallowWarning: isPt ? "Resumo sem evidência." : "No evidence.",
+      },
+    ],
+    resources: [
+      {
+        title: isPt ? "Guia da sessão" : "Session guide",
+        url: null,
+        sourceType: "search",
+        focusSection: isPt ? "Resumo" : "Overview",
+        whyReadThis: isPt ? "Revisão rápida." : "Quick review.",
+        searchQuery: `${target.goal.outcome} ${title}`,
+      },
+    ],
+  };
+}
+
+function buildPlaywrightJitChallengeOutput(
+  target: LoadedJitTarget,
+): ChallengeDesignOutput {
+  const isPt = target.proposal.locale === "pt-BR";
+  const title = target.challenge.title;
+
+  return {
+    title,
+    date: target.challenge.date,
+    durationMinutes: target.challenge.durationMinutes,
+    milestoneTempId: target.milestone.id,
+    isReferenceChallenge: target.challenge.isReferenceChallenge,
+    instructions: isPt ? `Prática guiada: ${title}` : `Guided drill: ${title}`,
+    completionCriterion: isPt
+      ? `Critério de ${title} validado.`
+      : `${title} rubric satisfied.`,
+    whyItMatters: isPt
+      ? `Avança no marco ${target.milestone.title}.`
+      : `Builds mastery for ${target.milestone.title}.`,
+    conceptBriefing: {
+      title,
+      explanation: isPt
+        ? `Briefing gerado sob demanda (JIT) para "${title}".`
+        : `Just-in-Time briefing for "${title}".`,
+      mentalModelSummary: isPt
+        ? "Restrição -> Execução -> Verificação"
+        : "Constraint -> Execution -> Verification",
+    },
+    commonPitfalls: [
+      {
+        mistake: isPt ? "Pular a verificação final" : "Skipping final check",
+        howToAvoid: isPt
+          ? "Confirmar cada checkpoint."
+          : "Verify each checkpoint.",
+      },
+    ],
+    deliverable: {
+      artifact: isPt ? `Entrega de ${title}` : `Artifact for ${title}`,
+      constraints: [
+        isPt ? "Respeitar duração prevista" : "Stay within timebox",
+      ],
+    },
+    hint: isPt ? "Comece pelo caso mais simples." : "Start simple.",
+    workedExample: {
+      title: isPt ? "Exemplo guiado" : "Annotated example",
+      codeOrSample: isPt ? `Exemplo para ${title}` : `Sample for ${title}`,
+      walkthrough: [isPt ? "Aplicar critério." : "Apply criterion."],
+    },
+    ...buildPlaywrightJitStepsAndRubric(target),
+  };
+}
+
+function generatePlaywrightJitChallenge(target: LoadedJitTarget) {
+  const verification = verifyAndNormalizeSingleChallenge({
+    challenge: buildPlaywrightJitChallengeOutput(target),
+    availableDayMinutes: target.challenge.durationMinutes,
+    targetDate: target.goal.targetDate,
+    requireReferenceChallenge: target.challenge.isReferenceChallenge,
+    verifiedUrls: [],
+  });
+  if (!verification.ok) {
+    throw new RoadmapError(
+      "INVALID_ROADMAP",
+      `JIT challenge verification failed: ${verification.defects.map((d) => d.issue).join("; ")}`,
+    );
+  }
+  return {
+    deepFields: toPersistedChallengeDeepFields(verification.normalized),
+    designerTarget: {
+      provider: "openai" as const,
+      model: "playwright-jit-mock",
+      apiKey: "",
+    },
+    curation: {
+      curatedResources: [] as CuratedResource[],
+      verifiedUrls: [] as string[],
+      webSearchFallback: true,
+      usage: {},
+    },
+    aiUsage: {},
+  };
+}
+
 async function generateAndVerifyJitChallenge(params: {
   target: LoadedJitTarget;
   database: RoadmapDatabase;
   deps: RoadmapJitDeps;
 }) {
   const { target, database, deps } = params;
+  if (
+    process.env.PLAYWRIGHT_TEST === "1" &&
+    process.env.E2E_LIVE_AI !== "1" &&
+    !deps.runStructuredAi
+  ) {
+    return generatePlaywrightJitChallenge(target);
+  }
+
   const resolveTarget = deps.resolveStageTarget ?? resolveStageAiTarget;
   const runStructuredAi = deps.runStructuredAi ?? defaultRunStructuredAi;
   const runWebSearch = deps.runWebSearch ?? defaultRunWebSearch;

@@ -5,7 +5,11 @@ import { expect, test } from "@playwright/test";
 import { createEmailVerificationToken } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { user, verification } from "../src/db/schema";
-import { assertNoHorizontalOverflow, createE2eDb } from "./helpers/e2e-harness";
+import {
+  assertDarkModeToggle,
+  assertResponsiveViewports,
+  createE2eDb,
+} from "./helpers/e2e-harness";
 
 function resolveBetterAuthSecret(): string {
   if (process.env.BETTER_AUTH_SECRET) {
@@ -26,7 +30,7 @@ function resolveBetterAuthSecret(): string {
   throw new Error("BETTER_AUTH_SECRET is not set in environment or .env");
 }
 
-test.describe("Dashboard Portuguese localization & layout", () => {
+test.describe("Dashboard Portuguese localization, consolidated sidebar & layout", () => {
   test.use({ locale: "pt-BR" });
 
   const createdEmails: string[] = [];
@@ -49,7 +53,7 @@ test.describe("Dashboard Portuguese localization & layout", () => {
     }
   });
 
-  test("renders /pt-BR/dashboard overview and /pt-BR/goals empty state in Portuguese with zero untranslated strings and zero horizontal overflow", async ({
+  test("renders consolidated sidebar, /pt-BR/dashboard Hoje., and /pt-BR/goals in Portuguese with zero untranslated strings, dark mode toggle, and zero overflow across desktop & mobile", async ({
     page,
   }) => {
     const email = `e2e-pt-dash-${randomUUID()}@example.com`;
@@ -73,51 +77,72 @@ test.describe("Dashboard Portuguese localization & layout", () => {
 
     await expect(page).toHaveURL(/\/pt-BR\/dashboard$/);
 
+    // Consolidated sidebar: Hoje + Metas e Roteiros, footer Perfil / Assinatura, no Nova meta nav link
+    const sidebar = page.locator('[data-slot="sidebar"]');
+    await expect(sidebar.getByRole("link", { name: "Hoje" })).toHaveAttribute(
+      "href",
+      "/pt-BR/dashboard",
+    );
     await expect(
-      page.getByText("Metas de aprendizagem", { exact: true }),
-    ).toBeVisible();
+      sidebar.getByRole("link", { name: "Metas e Roteiros" }),
+    ).toHaveAttribute("href", "/pt-BR/goals");
+    await expect(sidebar.getByRole("link", { name: "Perfil" })).toHaveAttribute(
+      "href",
+      "/pt-BR/profile",
+    );
     await expect(
-      page.getByText(
-        "Resumo rápido das suas Metas de aprendizagem ativas e Agenda de estudos compartilhada.",
-      ),
-    ).toBeVisible();
-    await expect(page.getByText("Nenhuma meta ativa")).toBeVisible();
-    await expect(
-      page.getByText(
-        "Defina sua Agenda de estudos semanal ao criar uma Meta de aprendizagem.",
-      ),
-    ).toBeVisible();
-
-    const manageGoalsLink = page.getByRole("button", {
-      name: "Gerenciar metas",
-    });
-    await expect(manageGoalsLink).toBeVisible();
-    await expect(manageGoalsLink).toHaveAttribute("href", "/pt-BR/goals");
-    await expect(
-      page.getByRole("button", { name: "Fazer upgrade em Assinatura" }),
+      sidebar.getByRole("link", { name: "Assinatura" }),
     ).toHaveAttribute("href", "/pt-BR/billing");
-    await expect(page.getByText("Detalhes da sessão")).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: "Nova meta" })).toHaveCount(
+      0,
+    );
+
+    // Today. (Hoje.) 8/4 Decision Poster assertions in Portuguese
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Hoje." }),
+    ).toBeVisible();
+    await expect(page.getByText("— HOJE · PRÓXIMA AÇÃO")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Uma sessão de cada vez, alinhada ao seu tempo real da semana.",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Ver agenda" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "Defina sua primeira meta para começar",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Ver planos em Assinatura" }),
+    ).toHaveAttribute("href", "/pt-BR/billing");
+    await expect(page.getByText("Suas metas (0)")).toBeVisible();
+    await expect(
+      page.getByText("Nenhuma meta de aprendizagem criada ainda."),
+    ).toBeVisible();
     await expect(page.getByText("Plano atual")).toBeVisible();
+    await expect(page.getByText("Sessão e conta")).toBeVisible();
+    await expect(page.getByText("Verificado", { exact: true })).toBeVisible();
 
-    await expect(page.getByText("Learning Goals")).toHaveCount(0);
-    await expect(page.getByText("Study Schedule")).toHaveCount(0);
-    await expect(page.getByText("No active goals")).toHaveCount(0);
-    await expect(page.getByText("Manage goals")).toHaveCount(0);
-    await expect(page.getByText("Upgrade in Billing")).toHaveCount(0);
-    await expect(page.getByText("Session details")).toHaveCount(0);
+    // Zero untranslated English strings
+    await expect(page.getByText("Today.")).toHaveCount(0);
+    await expect(page.getByText("Goals & Roadmaps")).toHaveCount(0);
+    await expect(page.getByText("View schedule")).toHaveCount(0);
     await expect(page.getByText("Current plan")).toHaveCount(0);
+    await expect(page.getByText("Session & account")).toHaveCount(0);
 
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await assertNoHorizontalOverflow(page);
+    await assertDarkModeToggle(page, "pt-BR");
+    await assertResponsiveViewports(page);
 
-    await page.setViewportSize({ width: 390, height: 844 });
-    await assertNoHorizontalOverflow(page);
-
-    await manageGoalsLink.click();
+    // Navigate to consolidated /pt-BR/goals via sidebar link
+    await sidebar.getByRole("link", { name: "Metas e Roteiros" }).click();
     await expect(page).toHaveURL(/\/pt-BR\/goals$/);
 
     await expect(
-      page.getByRole("heading", { level: 1, name: "Metas de aprendizagem" }),
+      page.getByRole("heading", { level: 1, name: "Metas e Roteiros." }),
     ).toBeVisible();
     await expect(
       page.getByText("Assinatura Pro necessária para criar ou editar metas"),
@@ -128,23 +153,26 @@ test.describe("Dashboard Portuguese localization & layout", () => {
     await expect(
       page.getByRole("button", { name: "Fazer upgrade para criar uma meta" }),
     ).toHaveAttribute("href", "/pt-BR/billing");
-    await expect(page.getByText("Agenda de estudos").first()).toBeVisible();
-    await expect(
-      page.getByText("Nenhuma Agenda de estudos configurada"),
-    ).toBeVisible();
 
-    await expect(page.getByText("Learning Goals")).toHaveCount(0);
-    await expect(page.getByText("Study Schedule")).toHaveCount(0);
+    // Open shared Agenda drawer
+    await page.getByRole("button", { name: "Agenda" }).click();
+    const drawer = page.getByRole("dialog", { name: "Tempo semanal" });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByText("Tempo semanal")).toBeVisible();
+    await expect(
+      drawer.getByText("Nenhuma Agenda de estudos configurada ainda."),
+    ).toBeVisible();
+    await drawer.getByRole("button", { name: /Close|Fechar/i }).click();
+    await expect(drawer).toBeHidden();
+
+    // Zero untranslated English strings on /goals
+    await expect(page.getByText("Goals & Roadmaps.")).toHaveCount(0);
     await expect(page.getByText("No Learning Goals yet")).toHaveCount(0);
-    await expect(page.getByText("No Study Schedule configured")).toHaveCount(0);
     await expect(
       page.getByText("Pro Subscription required to create or edit goals"),
     ).toHaveCount(0);
 
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await assertNoHorizontalOverflow(page);
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await assertNoHorizontalOverflow(page);
+    await assertDarkModeToggle(page, "pt-BR");
+    await assertResponsiveViewports(page);
   });
 });

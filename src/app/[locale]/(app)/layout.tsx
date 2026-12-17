@@ -48,7 +48,7 @@ export default async function AppGroupLayout({
         }
       >
         <AppSidebar variant="inset" user={session.user} />
-        <SidebarInset>
+        <SidebarInset className="min-w-0">
           <SiteHeader />
           {children}
         </SidebarInset>

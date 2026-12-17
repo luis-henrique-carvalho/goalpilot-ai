@@ -50,7 +50,7 @@ export function SignOutButton() {
     <Button
       type="button"
       variant="outline"
-      className="min-h-11 sm:min-h-9"
+      className="min-h-11 px-4"
       onClick={handleSignOut}
       disabled={isSigningOut}
     >

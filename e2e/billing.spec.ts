@@ -115,6 +115,26 @@ test.describe("Stripe billing, pricing & subscription management", () => {
     );
 
     await expect(page).toHaveURL(/\/en\/dashboard$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Today." }),
+    ).toBeVisible();
+    const sidebar = page.locator('[data-slot="sidebar"]');
+    await expect(sidebar.getByRole("link", { name: "Today" })).toHaveAttribute(
+      "href",
+      "/en/dashboard",
+    );
+    await expect(
+      sidebar.getByRole("link", { name: "Goals & Roadmaps" }),
+    ).toHaveAttribute("href", "/en/goals");
+    await expect(
+      sidebar.getByRole("link", { name: "Profile" }),
+    ).toHaveAttribute("href", "/en/profile");
+    await expect(
+      sidebar.getByRole("link", { name: "Billing" }),
+    ).toHaveAttribute("href", "/en/billing");
+    await expect(sidebar.getByRole("link", { name: "New goal" })).toHaveCount(
+      0,
+    );
     await expect(page.getByText("Current plan")).toBeVisible();
     await page.getByRole("button", { name: "Manage plan" }).click();
 

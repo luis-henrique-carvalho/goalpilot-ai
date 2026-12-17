@@ -37,7 +37,7 @@ export default async function RoadmapPage({
   const goal = goals.find((item) => item.id === goalId);
   if (!goal) notFound();
   return (
-    <main className="mx-auto flex w-full max-w-[var(--conteudo)] flex-1 flex-col px-4 py-4 md:py-6 lg:px-6">
+    <main className="mx-auto flex w-full min-w-0 max-w-[var(--conteudo)] flex-1 flex-col px-4 py-4 md:py-6 lg:px-6">
       <UnifiedGoalsWorkspace
         goals={goals}
         selectedGoalId={goal.id}
