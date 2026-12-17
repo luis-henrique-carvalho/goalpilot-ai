@@ -444,7 +444,7 @@
     "coachErrorInvalidAdjustment": "Não foi possível validar esse ajuste. Tente reformular seu pedido.",
     "coachErrorNotReady": "Este roteiro ainda não está pronto para ajustes do Coach.",
     "coachErrorNotFound": "O roteiro alvo não foi encontrado. Atualize a página e tente novamente.",
-    "coachErrorUnavailable": "O Coach de IA está temporariamente indisponível. Tente novamente ou edite o rascunho manualmente.",
+    "coachErrorUnavailable": "O Coach de IA está temporariamente indisponível. Tente novamente ou gere outra prévia.",
     "coachErrorNetwork": "Conexão interrompida ao falar com o Coach. Seu pedido foi mantido para tentar novamente.",
     "emptyPreviewTitle": "Monte a prévia do seu roteiro",
     "emptyPreviewDescription": "Gere todos os marcos, sessões previstas e a prova final até sua data-alvo.",

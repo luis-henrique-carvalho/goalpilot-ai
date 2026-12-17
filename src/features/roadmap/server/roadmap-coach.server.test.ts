@@ -1063,4 +1063,76 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
     });
     expect(result.changedNodeIds).toEqual([futureChallengeId]);
   });
+
+  it("enforces Week 2+ cross-goal capacity and full-horizon overbookedDates in coach adjustments", async () => {
+    // Other active goal takes 75m on Week 2 Wednesday (2030-01-16), exceeding 60m wednesdayMinutes
+    const owner = await seedUserWithRoadmap({
+      proposalStatus: "completed",
+      otherGoalChallengeDate: "2030-01-16",
+      otherGoalChallengeMinutes: 75,
+    });
+
+    const runnerSchedulingOverbookedWeek2Day: RoadmapCoachInferenceRunner =
+      async () => ({
+        output: {
+          reply: "Moved session to Week 2 Wednesday.",
+          changeSummary: "Moved to 2030-01-16",
+          pedagogicalSummary: null,
+          milestones: [],
+          challenges: [
+            {
+              id: owner.hydrated.challenges[1]!.id,
+              milestoneId: owner.hydrated.challenges[1]!.milestoneId,
+              title: "Week 2 Wednesday Session",
+              date: "2030-01-16",
+              durationMinutes: 15,
+              instructions: "Practice",
+              completionCriterion: "Done",
+              whyItMatters: null,
+              conceptBriefing: null,
+              commonPitfalls: null,
+              steps: null,
+              deliverable: null,
+              hint: null,
+              workedExample: null,
+              selfCheckRubric: null,
+              resources: null,
+              isReferenceChallenge: null,
+            },
+          ],
+          removedMilestoneIds: [],
+          removedChallengeIds: [],
+        },
+      });
+
+    await expect(
+      adjustRoadmapWithCoach(
+        {
+          userId: owner.userId,
+          goalId: owner.goalId,
+          proposalId: owner.proposalId,
+          prompt: "Move Wednesday session to next Wednesday",
+          scope: {
+            kind: "challenge",
+            id: owner.hydrated.challenges[1]!.id,
+          },
+          currentContent: owner.hydrated,
+          history: [],
+        },
+        {
+          db: ctx.db,
+          now: new Date("2030-01-07T10:00:00Z"),
+          runInference: runnerSchedulingOverbookedWeek2Day,
+          resolveStageTarget: () => ({
+            provider: "openai",
+            model: "gpt-4o-mini",
+            apiKey: "test-key",
+          }),
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: "CAPACITY_EXCEEDED",
+      message: "Daily availability is already exceeded by other active goals",
+    });
+  });
 });

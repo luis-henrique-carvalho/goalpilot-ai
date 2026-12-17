@@ -956,24 +956,28 @@ function formatScheduledDateLabel(isoDate: string, locale: string): string {
 }
 
 /**
- * Builds daily study availability from `today` through `targetDate`, preserving
- * pre-computed `remainingDays` for the current week and subtracting competing
- * commitments on any remaining dates.
+ * Summarizes daily study availability and overbooked dates from `today` through
+ * `targetDate`, preserving pre-computed `remainingDays` and subtracting
+ * competing commitments on any remaining dates.
  */
-export function buildJourneyAvailability(params: {
+export function summarizeJourneyAvailability(params: {
   today: string;
   targetDate: string;
   schedule: DailyMinutesFields;
   remainingDays?: readonly { date: string; minutes: number }[];
   commitments?: readonly { date: string; durationMinutes: number }[];
-}): { date: string; minutes: number }[] {
+}): {
+  availability: { date: string; minutes: number }[];
+  overbookedDates: Set<string>;
+} {
   const { today, targetDate, schedule, remainingDays, commitments } = params;
+  const overbookedDates = new Set<string>();
   if (
     !isValidIsoCalendarDate(today) ||
     !isValidIsoCalendarDate(targetDate) ||
     targetDate < today
   ) {
-    return [];
+    return { availability: [], overbookedDates };
   }
 
   const minutesByIsoDay = [
@@ -1010,15 +1014,32 @@ export function buildJourneyAvailability(params: {
     const date = current.toISOString().slice(0, 10);
     const precomputed = remainingByDate.get(date);
     if (precomputed !== undefined) {
+      if (precomputed < 0) overbookedDates.add(date);
       days.push({ date, minutes: Math.max(0, precomputed) });
       continue;
     }
     const isoDay = (current.getUTCDay() + 6) % 7;
     const base = minutesByIsoDay[isoDay] ?? 0;
     const occupied = commitmentByDate.get(date) ?? 0;
+    if (occupied > base) overbookedDates.add(date);
     days.push({ date, minutes: Math.max(0, base - occupied) });
   }
-  return days;
+  return { availability: days, overbookedDates };
+}
+
+/**
+ * Builds daily study availability from `today` through `targetDate`, preserving
+ * pre-computed `remainingDays` for the current week and subtracting competing
+ * commitments on any remaining dates.
+ */
+export function buildJourneyAvailability(params: {
+  today: string;
+  targetDate: string;
+  schedule: DailyMinutesFields;
+  remainingDays?: readonly { date: string; minutes: number }[];
+  commitments?: readonly { date: string; durationMinutes: number }[];
+}): { date: string; minutes: number }[] {
+  return summarizeJourneyAvailability(params).availability;
 }
 
 function normalizeOutlineSlotFields(

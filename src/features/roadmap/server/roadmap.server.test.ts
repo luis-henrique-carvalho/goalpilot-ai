@@ -186,6 +186,58 @@ describe("roadmap generation and retrieval (postgres-test)", () => {
       createRoadmapProposalForUser({ ...owner, locale: "pt-BR", db: ctx.db }),
     ).resolves.toEqual(expect.any(String));
   });
+  it("rejects queuing a new proposal when the goal already has a locked active roadmap", async () => {
+    const owner = await seed();
+    const proposalId = await createRoadmapProposalForUser({
+      ...owner,
+      locale: "en",
+      db: ctx.db,
+    });
+    await completeRoadmapProposal({
+      userId: owner.userId,
+      proposalId,
+      weekStart: "2026-12-07",
+      timezone: "UTC",
+      db: ctx.db,
+      content: {
+        milestones: [
+          {
+            id: "m1",
+            title: "Speak clearly",
+            description: "Present a project",
+            targetDate: "2027-06-01",
+            topics: ["Pacing"],
+          },
+        ],
+        challenges: [
+          {
+            id: "c1",
+            milestoneId: "m1",
+            title: "Record baseline",
+            date: "2026-12-13",
+            durationMinutes: 20,
+            instructions: "Record 2 minutes",
+            completionCriterion: "Uploaded take",
+          },
+        ],
+      },
+    });
+    await approveRoadmapForUser({
+      userId: owner.userId,
+      goalId: owner.goalId,
+      proposalId,
+      now: new Date("2026-12-13T12:00:00Z"),
+      db: ctx.db,
+    });
+
+    await expect(
+      createRoadmapProposalForUser({
+        ...owner,
+        locale: "en",
+        db: ctx.db,
+      }),
+    ).rejects.toMatchObject({ code: "NOT_READY" });
+  });
   it("rejects generation for a different user's goal", async () => {
     const owner = await seed();
     const other = await seed();

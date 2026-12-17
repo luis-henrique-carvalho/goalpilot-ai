@@ -1119,4 +1119,151 @@ describe("roadmap 3-stage durable background generation", () => {
       vi.useRealTimers();
     }
   });
+
+  it("fails fast without calling repair LLM when full-journey outline verification fails", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
+    try {
+      vi.mocked(loadRoadmapGenerationContext).mockResolvedValue(
+        makeBaseContext({
+          goal: {
+            ...makeBaseContext().goal,
+            baselineStatus: "recorded",
+          },
+          schedule: {
+            timezone: "UTC",
+            mondayMinutes: 0,
+            tuesdayMinutes: 0,
+            wednesdayMinutes: 0,
+            thursdayMinutes: 0,
+            fridayMinutes: 0,
+            saturdayMinutes: 0,
+            sundayMinutes: 60,
+          },
+        }) as never,
+      );
+
+      let repairCalls = 0;
+      const { step } = createMockStep();
+      const runStructuredAi = vi.fn(async (params) => {
+        if (params.stage === "roadmap_planner") {
+          return {
+            output: {
+              pedagogicalSummary: "Summary",
+              milestones: [
+                {
+                  tempId: "m1",
+                  title: "M1",
+                  targetDate: "2027-02-01",
+                  durationWeeks: 4,
+                  estimatedHours: 10,
+                  whyThisPhaseNow: "First",
+                  description: "Desc",
+                  competencyGoal: "Goal",
+                  exitProof: "Proof",
+                  exitCriteria: ["Crit 1"],
+                  prerequisiteTempIds: [],
+                  subSkills: [
+                    {
+                      topic: "Topic 1",
+                      whatYouWillMaster: "Master",
+                      commonMistake: "Mistake",
+                    },
+                  ],
+                },
+              ],
+            } satisfies MilestoneArchitectOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        if (params.stage === "roadmap_critic") {
+          return {
+            output: { passes: true, summary: "OK", defects: [] },
+            usage: { inputTokens: 5, outputTokens: 5, totalTokens: 10 },
+          };
+        }
+        if (params.prompt.includes("FULL_JOURNEY_OUTLINE")) {
+          return {
+            output: {
+              slots: [
+                {
+                  tempId: "s1",
+                  milestoneTempId: "m1",
+                  weekNumber: 1,
+                  dayNumber: 1,
+                  date: "2026-12-13",
+                  scheduledDateLabel: "Sun · Dec 13",
+                  title: "Opening Sunday drill",
+                  modality: "practice",
+                  durationMinutes: 30,
+                  focusSummary: "Focus",
+                  targetSubSkill: "Topic 1",
+                  isReferenceChallenge: false,
+                },
+                {
+                  tempId: "s2",
+                  milestoneTempId: "m1",
+                  weekNumber: 1,
+                  dayNumber: 2,
+                  // Scheduled on Monday rest day (mondayMinutes = 0) -> outlineVerification fails!
+                  date: "2026-12-14",
+                  scheduledDateLabel: "Mon · Dec 14",
+                  title: "Invalid rest-day outline slot",
+                  modality: "practice",
+                  durationMinutes: 30,
+                  focusSummary: "Rest day violation",
+                  targetSubSkill: "Topic 1",
+                  isReferenceChallenge: false,
+                },
+              ],
+            } satisfies FullJourneyOutlineOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        if (params.prompt.includes("REPAIR_CHALLENGES")) {
+          repairCalls += 1;
+          return {
+            output: { repairedChallenges: [] } satisfies RoadmapRepairOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        return {
+          output: makeRichChallenge({
+            durationMinutes: 30,
+            isReferenceChallenge: false,
+          }),
+          usage: { inputTokens: 20, outputTokens: 20, totalTokens: 40 },
+        };
+      });
+
+      const result = await executeRoadmapGeneration(
+        {
+          event,
+          step: step as unknown as Parameters<
+            typeof executeRoadmapGeneration
+          >[0]["step"],
+        },
+        {
+          runStructuredAi: runStructuredAi as never,
+          runWebSearch: async () => ({
+            sources: [],
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          }),
+          resolveStageTarget: defaultResolveTarget,
+        },
+      );
+
+      expect(result).toEqual({ status: "failed" });
+      expect(repairCalls).toBe(0);
+      expect(completeRoadmapProposal).not.toHaveBeenCalled();
+      expect(failRoadmapProposal).toHaveBeenCalled();
+      expect(recordLearningAnalyticsEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: "ai_roadmap_error",
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

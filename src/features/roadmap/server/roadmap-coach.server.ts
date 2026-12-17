@@ -21,7 +21,6 @@ import {
   type AnalyticsMetadataValue,
 } from "@/features/goals/server/goals.server";
 import {
-  getRemainingAvailability,
   validateRoadmapContent,
   type RoadmapContent,
   type RoadmapProposalDTO,
@@ -51,9 +50,9 @@ import {
   RoadmapError,
 } from "./roadmap-persistence.server";
 import {
-  buildJourneyAvailability,
   isSafePublicHttpsUrl,
   normalizeStepMinutes,
+  summarizeJourneyAvailability,
 } from "./roadmap-verifier.server";
 
 export const ROADMAP_COACH_TIMEOUT_MS = 30_000;
@@ -333,28 +332,13 @@ async function loadCoachPlanningContext(params: {
   });
 
   const today = getLocalIsoDate(schedule.timezone, params.now);
-  const overbookedDates = new Set<string>();
-  const currentWeekAvailability = getRemainingAvailability(today, schedule)
-    .filter((day) => day.date <= goal.targetDate)
-    .map((day) => {
-      const otherMinutes = otherChallenges
-        .filter((item) => item.date === day.date)
-        .reduce((sum, item) => sum + item.durationMinutes, 0);
-      const net = day.minutes - otherMinutes;
-      if (net < 0) overbookedDates.add(day.date);
-      return {
-        date: day.date,
-        minutes: Math.max(0, net),
-      };
+  const { availability: netAvailability, overbookedDates } =
+    summarizeJourneyAvailability({
+      today,
+      targetDate: goal.targetDate,
+      schedule,
+      commitments: otherChallenges,
     });
-
-  const netAvailability = buildJourneyAvailability({
-    today,
-    targetDate: goal.targetDate,
-    schedule,
-    remainingDays: currentWeekAvailability,
-    commitments: otherChallenges,
-  });
 
   return {
     goal,

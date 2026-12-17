@@ -934,11 +934,18 @@ async function runStage3RepairAndFinalize(params: {
   runStructuredAi: NonNullable<RoadmapJobDeps["runStructuredAi"]>;
   usageTotals: UsageTotals;
 }) {
+  if (!params.outlineVerification.ok) {
+    const allDefects = [
+      ...params.outlineVerification.defects,
+      ...params.initialVerification.defects,
+    ];
+    throw new Error(
+      `Roadmap verification failed: ${allDefects.map((d) => d.issue).join("; ")}`,
+    );
+  }
+
   let verification = params.initialVerification;
-  const needsRepair =
-    !params.outlineVerification.ok ||
-    !verification.ok ||
-    !params.criticOutput.passes;
+  const needsRepair = !verification.ok || !params.criticOutput.passes;
   let repairAttempted = false;
 
   if (needsRepair && params.workingChallenges.length > 0) {
@@ -948,11 +955,7 @@ async function runStage3RepairAndFinalize(params: {
       context: params.context,
       architect: params.architect,
       workingChallenges: params.workingChallenges,
-      defects: [
-        ...params.outlineVerification.defects,
-        ...verification.defects,
-        ...params.criticOutput.defects,
-      ],
+      defects: [...verification.defects, ...params.criticOutput.defects],
       curatedResources: params.curatedResources,
       designerTarget: params.designerTarget,
       resolveTarget: params.resolveTarget,
@@ -965,13 +968,9 @@ async function runStage3RepairAndFinalize(params: {
     });
   }
 
-  if (!params.outlineVerification.ok || !verification.ok) {
-    const allDefects = [
-      ...params.outlineVerification.defects,
-      ...verification.defects,
-    ];
+  if (!verification.ok) {
     throw new Error(
-      `Roadmap verification failed: ${allDefects.map((d) => d.issue).join("; ")}`,
+      `Roadmap verification failed: ${verification.defects.map((d) => d.issue).join("; ")}`,
     );
   }
 

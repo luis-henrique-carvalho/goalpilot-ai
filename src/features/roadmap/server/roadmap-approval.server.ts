@@ -10,7 +10,6 @@ import {
 } from "@/db/schema";
 import { getLocalIsoDate } from "@/features/goals/goals.schemas";
 import {
-  getRemainingAvailability,
   getWeekStart,
   type RoadmapContent,
   type RoadmapProposalDTO,
@@ -20,6 +19,7 @@ import {
   RoadmapError,
   type RoadmapDbExecutor,
 } from "./roadmap-persistence.server";
+import { summarizeJourneyAvailability } from "./roadmap-verifier.server";
 
 type Database = typeof defaultDb;
 type Deps = { db?: Database };
@@ -84,7 +84,7 @@ export async function getOtherGoalChallengesForUser(
 ): Promise<OtherChallenge[]> {
   const database = params.db ?? defaultDb;
   const [goal] = await database
-    .select({ id: learningGoal.id })
+    .select({ id: learningGoal.id, targetDate: learningGoal.targetDate })
     .from(learningGoal)
     .where(
       and(
@@ -101,15 +101,13 @@ export async function getOtherGoalChallengesForUser(
     .limit(1);
   if (!schedule) return [];
   const today = getLocalIsoDate(schedule.timezone, params.now);
-  const days = new Set(
-    getRemainingAvailability(today, schedule).map((day) => day.date),
-  );
+  if (goal.targetDate < today) return [];
   const rows = await loadActiveChallengesForOtherGoals(
     database,
     params.userId,
     params.goalId,
   );
-  return rows.filter((row) => days.has(row.date));
+  return rows.filter((row) => row.date >= today && row.date <= goal.targetDate);
 }
 
 function validateApproval(
@@ -142,20 +140,18 @@ function validateApproval(
     )
   )
     throw new RoadmapError("INVALID_ROADMAP", "Invalid milestones");
-  const availability = getRemainingAvailability(today, schedule).filter(
-    (day) => day.date <= goal.targetDate,
-  );
-  const capacity = new Map(availability.map((day) => [day.date, day.minutes]));
-  for (const challenge of otherChallenges) {
-    const remaining = capacity.get(challenge.date);
-    if (remaining !== undefined)
-      capacity.set(challenge.date, remaining - challenge.durationMinutes);
-  }
-  if ([...capacity.values()].some((minutes) => minutes < 0))
+  const { availability, overbookedDates } = summarizeJourneyAvailability({
+    today,
+    targetDate: goal.targetDate,
+    schedule,
+    commitments: otherChallenges,
+  });
+  if (overbookedDates.size > 0)
     throw new RoadmapError(
       "CAPACITY_EXCEEDED",
       "Existing challenges exceed daily availability",
     );
+  const capacity = new Map(availability.map((day) => [day.date, day.minutes]));
   if (
     !content.challenges.length &&
     [...capacity.values()].some((minutes) => minutes > 0)
@@ -172,14 +168,12 @@ function validateApproval(
     )
       throw new RoadmapError("INVALID_ROADMAP", "Invalid challenge");
     const remaining = capacity.get(challenge.date);
-    if (remaining !== undefined) {
-      if (challenge.durationMinutes > remaining)
-        throw new RoadmapError(
-          "CAPACITY_EXCEEDED",
-          "Insufficient daily availability",
-        );
-      capacity.set(challenge.date, remaining - challenge.durationMinutes);
-    }
+    if (remaining === undefined || challenge.durationMinutes > remaining)
+      throw new RoadmapError(
+        "CAPACITY_EXCEEDED",
+        "Insufficient daily availability",
+      );
+    capacity.set(challenge.date, remaining - challenge.durationMinutes);
   }
 }
 

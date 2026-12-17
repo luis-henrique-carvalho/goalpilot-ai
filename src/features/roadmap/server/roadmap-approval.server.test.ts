@@ -260,4 +260,249 @@ describe("roadmap approval (postgres-test)", () => {
       }),
     ).toEqual([]);
   });
+
+  it("loads Week 2+ cross-goal commitments within [today, targetDate] and excludes out-of-horizon dates", async () => {
+    const owner = await seed();
+    const current = await proposal(owner, 15);
+    const otherGoalId = randomUUID();
+    const otherProposalId = randomUUID();
+    await ctx.db.insert(learningGoal).values({
+      id: otherGoalId,
+      userId: owner,
+      outcome: "Second goal",
+      targetDate: "2027-01-31",
+      successCriterion: "Demonstrate",
+      firstChallenge: "Practice",
+    });
+    await ctx.db.insert(learningRoadmapProposal).values({
+      id: otherProposalId,
+      userId: owner,
+      goalId: otherGoalId,
+      status: "active",
+      locale: "en",
+      weekStart,
+      timezone: "UTC",
+    });
+    await replaceProposalContent(ctx.db, {
+      proposalId: otherProposalId,
+      regenerateIds: true,
+      content: {
+        milestones: [
+          {
+            id: "om1",
+            title: "Other milestone",
+            description: "Desc",
+            targetDate: "2027-01-31",
+            topics: [],
+          },
+        ],
+        challenges: [
+          {
+            id: "past",
+            milestoneId: "om1",
+            title: "Past day",
+            date: "2026-12-13",
+            durationMinutes: 20,
+            instructions: "Do",
+            completionCriterion: "Done",
+          },
+          {
+            id: "week2",
+            milestoneId: "om1",
+            title: "Week 2 Monday",
+            date: "2026-12-21",
+            durationMinutes: 25,
+            instructions: "Do",
+            completionCriterion: "Done",
+          },
+          {
+            id: "beyond-target",
+            milestoneId: "om1",
+            title: "After current targetDate",
+            date: "2027-01-04",
+            durationMinutes: 30,
+            instructions: "Do",
+            completionCriterion: "Done",
+          },
+        ],
+      },
+    });
+
+    const commitments = await getOtherGoalChallengesForUser({
+      userId: owner,
+      goalId: current.goalId,
+      now: monday,
+      db: ctx.db,
+    });
+    expect(commitments).toHaveLength(1);
+    expect(commitments[0]).toMatchObject({
+      goalId: otherGoalId,
+      date: "2026-12-21",
+      durationMinutes: 25,
+    });
+  });
+
+  it("enforces Week 2+ schedule capacity, rest days, and cross-goal commitments on approval", async () => {
+    const owner = await seed();
+    const other = await proposal(owner, 0);
+    // Activate an existing Week 2 Monday commitment of 40m (mondayMinutes = 60 -> 20m left)
+    await replaceProposalContent(ctx.db, {
+      proposalId: other.proposalId,
+      regenerateIds: true,
+      content: {
+        milestones: [
+          {
+            id: "om1",
+            title: "Other",
+            description: "Desc",
+            targetDate: "2026-12-31",
+            topics: [],
+          },
+        ],
+        challenges: [
+          {
+            id: "oc1",
+            milestoneId: "om1",
+            title: "Week 2 commitment",
+            date: "2026-12-21",
+            durationMinutes: 40,
+            instructions: "Do",
+            completionCriterion: "Done",
+          },
+        ],
+      },
+    });
+    await approveRoadmapForUser(other);
+
+    // 1. Week 2 rest day (Tuesday 2026-12-22 has 0m) must be rejected
+    const restDayDraft = await proposal(owner, 0);
+    await replaceProposalContent(ctx.db, {
+      proposalId: restDayDraft.proposalId,
+      regenerateIds: true,
+      content: {
+        milestones: [
+          {
+            id: "m1",
+            title: "M1",
+            description: "Desc",
+            targetDate: "2026-12-31",
+            topics: [],
+          },
+        ],
+        challenges: [
+          {
+            id: "c1",
+            milestoneId: "m1",
+            title: "Rest day session",
+            date: "2026-12-22",
+            durationMinutes: 15,
+            instructions: "Do",
+            completionCriterion: "Done",
+          },
+        ],
+      },
+    });
+    await expect(approveRoadmapForUser(restDayDraft)).rejects.toMatchObject({
+      code: "CAPACITY_EXCEEDED",
+    });
+
+    // 2. Week 2 Monday exceeding remaining 20m (60m - 40m) must be rejected
+    const week2OverDraft = await proposal(owner, 0);
+    await replaceProposalContent(ctx.db, {
+      proposalId: week2OverDraft.proposalId,
+      regenerateIds: true,
+      content: {
+        milestones: [
+          {
+            id: "m1",
+            title: "M1",
+            description: "Desc",
+            targetDate: "2026-12-31",
+            topics: [],
+          },
+        ],
+        challenges: [
+          {
+            id: "c1",
+            milestoneId: "m1",
+            title: "Too long on Week 2 Mon",
+            date: "2026-12-21",
+            durationMinutes: 30,
+            instructions: "Do",
+            completionCriterion: "Done",
+          },
+        ],
+      },
+    });
+    await expect(approveRoadmapForUser(week2OverDraft)).rejects.toMatchObject({
+      code: "CAPACITY_EXCEEDED",
+    });
+
+    // 3. Week 2 Monday fitting inside remaining 20m succeeds
+    const validDraft = await proposal(owner, 0);
+    await replaceProposalContent(ctx.db, {
+      proposalId: validDraft.proposalId,
+      regenerateIds: true,
+      content: {
+        milestones: [
+          {
+            id: "m1",
+            title: "M1",
+            description: "Desc",
+            targetDate: "2026-12-31",
+            topics: [],
+          },
+        ],
+        challenges: [
+          {
+            id: "c1",
+            milestoneId: "m1",
+            title: "Fits on Week 2 Mon",
+            date: "2026-12-21",
+            durationMinutes: 20,
+            instructions: "Do",
+            completionCriterion: "Done",
+          },
+        ],
+      },
+    });
+    await expect(approveRoadmapForUser(validDraft)).resolves.toBeUndefined();
+
+    // 4. Reducing schedule below existing Week 2 commitment triggers overbooked check even for another day's draft
+    await ctx.db
+      .update(studySchedule)
+      .set({ mondayMinutes: 30, wednesdayMinutes: 60 })
+      .where(eq(studySchedule.userId, owner));
+    const wednesdayDraft = await proposal(owner, 0);
+    await replaceProposalContent(ctx.db, {
+      proposalId: wednesdayDraft.proposalId,
+      regenerateIds: true,
+      content: {
+        milestones: [
+          {
+            id: "m1",
+            title: "M1",
+            description: "Desc",
+            targetDate: "2026-12-31",
+            topics: [],
+          },
+        ],
+        challenges: [
+          {
+            id: "c1",
+            milestoneId: "m1",
+            title: "Wednesday session",
+            date: "2026-12-23",
+            durationMinutes: 30,
+            instructions: "Do",
+            completionCriterion: "Done",
+          },
+        ],
+      },
+    });
+    await expect(approveRoadmapForUser(wednesdayDraft)).rejects.toMatchObject({
+      code: "CAPACITY_EXCEEDED",
+      message: "Existing challenges exceed daily availability",
+    });
+  });
 });

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import enGoals from "../../../../messages/en/goals.json";
 import ptBrGoals from "../../../../messages/pt-BR/goals.json";
@@ -43,15 +44,22 @@ vi.mock("@/features/roadmap/components/roadmap-workspace", () => ({
     goalId: string;
     goalTitle?: string;
     initialSessionId?: string | null;
-  }) => (
-    <div
-      data-testid="roadmap-workspace"
-      data-goal-id={goalId}
-      data-initial-session-id={initialSessionId ?? ""}
-    >
-      {goalTitle}
-    </div>
-  ),
+  }) => {
+    const [localState, setLocalState] = useState("initial");
+    return (
+      <div
+        data-testid="roadmap-workspace"
+        data-goal-id={goalId}
+        data-initial-session-id={initialSessionId ?? ""}
+        data-local-state={localState}
+      >
+        <span>{goalTitle}</span>
+        <button type="button" onClick={() => setLocalState("mutated")}>
+          Mutate local state
+        </button>
+      </div>
+    );
+  },
 }));
 
 vi.mock("@/features/goals/server/goals.actions", () => ({
@@ -227,5 +235,54 @@ describe("UnifiedGoalsWorkspace", () => {
     ).toBe("/billing");
     expect(screen.queryByRole("button", { name: "New goal" })).toBeNull();
     expect(screen.getByTestId("roadmap-workspace")).toBeTruthy();
+  });
+
+  it("remounts RoadmapWorkspace and resets its local state when switching selectedGoal across goal tabs", () => {
+    const renderWorkspace = (selectedGoalId: string) => (
+      <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
+        <UnifiedGoalsWorkspace
+          goals={sampleGoals}
+          selectedGoalId={selectedGoalId}
+          studySchedule={sampleSchedule}
+          entitlement={proEntitlement}
+          locale="en"
+          proposal={null}
+          activeRoadmap={null}
+          otherGoalChallenges={[]}
+        />
+      </NextIntlClientProvider>
+    );
+
+    const { rerender } = render(renderWorkspace("goal_1"));
+
+    expect(
+      screen.getByTestId("roadmap-workspace").getAttribute("data-goal-id"),
+    ).toBe("goal_1");
+    expect(
+      screen.getByTestId("roadmap-workspace").getAttribute("data-local-state"),
+    ).toBe("initial");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mutate local state" }));
+    expect(
+      screen.getByTestId("roadmap-workspace").getAttribute("data-local-state"),
+    ).toBe("mutated");
+
+    rerender(renderWorkspace("goal_1"));
+    expect(
+      screen.getByTestId("roadmap-workspace").getAttribute("data-local-state"),
+    ).toBe("mutated");
+
+    fireEvent.click(
+      screen.getByRole("tab", { name: "Montar portfólio de 10 retratos" }),
+    );
+    expect(mockPush).toHaveBeenCalledWith("/goals?goalId=goal_2");
+
+    rerender(renderWorkspace("goal_2"));
+    expect(
+      screen.getByTestId("roadmap-workspace").getAttribute("data-goal-id"),
+    ).toBe("goal_2");
+    expect(
+      screen.getByTestId("roadmap-workspace").getAttribute("data-local-state"),
+    ).toBe("initial");
   });
 });

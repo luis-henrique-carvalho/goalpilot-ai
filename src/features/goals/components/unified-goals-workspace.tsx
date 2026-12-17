@@ -211,6 +211,7 @@ export function UnifiedGoalsWorkspace({
           </Tabs>
 
           <RoadmapWorkspace
+            key={selectedGoal.id}
             goalId={selectedGoal.id}
             goalTitle={selectedGoal.outcome}
             goalTargetDate={selectedGoal.targetDate}

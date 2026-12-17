@@ -444,7 +444,7 @@
     "coachErrorInvalidAdjustment": "Could not apply that adjustment cleanly. Try rephrasing your request.",
     "coachErrorNotReady": "This roadmap is not ready for Coach adjustments yet.",
     "coachErrorNotFound": "The target roadmap could not be found. Refresh the page and try again.",
-    "coachErrorUnavailable": "The AI Coach is temporarily unavailable. Try again or edit the draft manually.",
+    "coachErrorUnavailable": "The AI Coach is temporarily unavailable. Try again or generate another preview.",
     "coachErrorNetwork": "Connection interrupted while reaching the Coach. Your prompt was preserved so you can try again.",
     "emptyPreviewTitle": "Build your roadmap preview",
     "emptyPreviewDescription": "Generate all milestones, scheduled sessions, and the final proof up to your target date.",

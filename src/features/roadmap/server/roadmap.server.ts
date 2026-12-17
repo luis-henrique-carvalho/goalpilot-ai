@@ -46,6 +46,7 @@ export async function createRoadmapProposalForUser(
           eq(learningGoal.userId, params.userId),
         ),
       )
+      .for("update")
       .limit(1);
     const [schedule] = await tx
       .select()
@@ -54,6 +55,19 @@ export async function createRoadmapProposalForUser(
       .limit(1);
     if (!goal || !schedule)
       throw new RoadmapError("NOT_FOUND", "Goal or schedule not found");
+    const [activeProposal] = await tx
+      .select({ id: learningRoadmapProposal.id })
+      .from(learningRoadmapProposal)
+      .where(
+        and(
+          eq(learningRoadmapProposal.goalId, params.goalId),
+          eq(learningRoadmapProposal.userId, params.userId),
+          eq(learningRoadmapProposal.status, "active"),
+        ),
+      )
+      .limit(1);
+    if (activeProposal)
+      throw new RoadmapError("NOT_READY", "Active roadmap is already locked");
     const id = randomUUID();
     const [created] = await tx
       .insert(learningRoadmapProposal)

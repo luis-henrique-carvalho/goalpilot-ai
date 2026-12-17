@@ -26,6 +26,7 @@ vi.mock("@/features/roadmap/server/roadmap.server", () => ({
     }
   },
 }));
+import { revalidatePath } from "next/cache";
 import { getCurrentSession } from "@/lib/auth/session.server";
 import { hasActiveProSubscription } from "@/features/billing/server/billing-queries.server";
 import {
@@ -86,6 +87,22 @@ describe("generateRoadmapAction", () => {
       name: "app/roadmap.generate",
       data: { userId: "learner", proposalId: "proposal" },
     });
+    expect(revalidatePath).toHaveBeenCalledWith(
+      "/[locale]/goals/[goalId]/roadmap",
+      "page",
+    );
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]/goals", "page");
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]/dashboard", "page");
+  });
+  it("preserves NOT_READY when an active roadmap is already locked without scheduling work", async () => {
+    vi.mocked(createRoadmapProposalForUser).mockRejectedValueOnce(
+      new RoadmapError("NOT_READY", "Active roadmap is already locked"),
+    );
+    expect(await generateRoadmapAction(input)).toEqual({
+      ok: false,
+      errorCode: "NOT_READY",
+    });
+    expect(inngest.send).not.toHaveBeenCalled();
   });
   it("marks the pending proposal failed when the queue is unavailable", async () => {
     vi.mocked(createRoadmapProposalForUser).mockResolvedValueOnce("proposal");
@@ -135,6 +152,16 @@ describe("approveRoadmapAction", () => {
       userId: "learner",
       ...input,
     });
+  });
+  it("revalidates roadmap, goals, and dashboard pages after approving a roadmap", async () => {
+    vi.mocked(approveRoadmapForUser).mockResolvedValueOnce(undefined);
+    expect(await approveRoadmapAction(input)).toEqual({ ok: true });
+    expect(revalidatePath).toHaveBeenCalledWith(
+      "/[locale]/goals/[goalId]/roadmap",
+      "page",
+    );
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]/goals", "page");
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]/dashboard", "page");
   });
 });
 
@@ -269,6 +296,7 @@ describe("completeSessionAction and recordFinalProofAction", () => {
     expect(
       await ensureSessionDetailAction({ goalId: "goal", challengeId }),
     ).toEqual({ ok: true, challenge: enrichedChallenge });
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]/dashboard", "page");
     expect(ensureChallengeDetailForUser).toHaveBeenCalledWith({
       userId: "learner",
       goalId: "goal",

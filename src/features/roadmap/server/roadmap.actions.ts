@@ -23,6 +23,12 @@ import { getCurrentSession } from "@/lib/auth/session.server";
 import { inngest } from "@/lib/inngest/client";
 import { logger } from "@/lib/observability/logger.server";
 
+function revalidateRoadmapRoutes() {
+  revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
+  revalidatePath("/[locale]/goals", "page");
+  revalidatePath("/[locale]/dashboard", "page");
+}
+
 export async function generateRoadmapAction(input: {
   goalId: string;
   locale: "en" | "pt-BR";
@@ -34,6 +40,7 @@ export async function generateRoadmapAction(input: {
         | "UNAUTHORIZED"
         | "FORBIDDEN"
         | "NOT_FOUND"
+        | "NOT_READY"
         | "INVALID_INPUT"
         | "IN_PROGRESS"
         | "GENERIC";
@@ -56,14 +63,16 @@ export async function generateRoadmapAction(input: {
       name: "app/roadmap.generate",
       data: { userId: session.user.id, proposalId },
     });
-    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
+    revalidateRoadmapRoutes();
     return { ok: true };
   } catch (error) {
     if (proposalId)
       await failRoadmapProposal({ userId: session.user.id, proposalId });
     if (
       error instanceof RoadmapError &&
-      (error.code === "NOT_FOUND" || error.code === "IN_PROGRESS")
+      (error.code === "NOT_FOUND" ||
+        error.code === "IN_PROGRESS" ||
+        error.code === "NOT_READY")
     )
       return { ok: false, errorCode: error.code };
     logger.error(
@@ -109,7 +118,7 @@ export async function approveRoadmapAction(input: {
   if (!parsed.success) return { ok: false, errorCode: "INVALID_INPUT" };
   try {
     await approveRoadmapForUser({ userId: session.user.id, ...parsed.data });
-    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
+    revalidateRoadmapRoutes();
     return { ok: true };
   } catch (error) {
     if (error instanceof RoadmapError && error.code !== "IN_PROGRESS")
@@ -155,9 +164,7 @@ export async function completeSessionAction(input: {
       userId: session.user.id,
       ...parsed.data,
     });
-    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
-    revalidatePath("/[locale]/goals", "page");
-    revalidatePath("/[locale]/dashboard", "page");
+    revalidateRoadmapRoutes();
     return { ok: true, proposal };
   } catch (error) {
     if (
@@ -191,9 +198,7 @@ export async function recordFinalProofAction(input: {
       userId: session.user.id,
       ...parsed.data,
     });
-    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
-    revalidatePath("/[locale]/goals", "page");
-    revalidatePath("/[locale]/dashboard", "page");
+    revalidateRoadmapRoutes();
     return { ok: true, proposal };
   } catch (error) {
     if (
@@ -248,8 +253,7 @@ export async function ensureSessionDetailAction(input: {
       userId: session.user.id,
       ...parsed.data,
     });
-    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
-    revalidatePath("/[locale]/goals", "page");
+    revalidateRoadmapRoutes();
     return { ok: true, challenge };
   } catch (error) {
     if (
