@@ -1,0 +1,16 @@
+description: >-
+  Local Linux x86_64 execution baseline mirroring Node 22, pnpm, Docker
+  Postgres test container (port 5437), and ./.agents/scripts/verify.sh.
+instanceShape:
+  vcpus: 4
+  memoryGb: 8
+platform:
+  os: linux
+  arch: x86_64
+  linux:
+    dockerImage: node:22-bookworm
+setupCommands:
+  - export PAGER=cat
+  - corepack enable
+  - pnpm install --frozen-lockfile --prefer-offline
+  - ./.agents/scripts/verify.sh --quick

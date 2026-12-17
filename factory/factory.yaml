@@ -1,0 +1,172 @@
+schemaVersion: "0.2.0"
+name: goalpilot-ai
+description: >-
+  GoalPilot AI Software Factory following Open Factory Spec v0.2.0, executed
+  locally with Antigravity subagents, git worktrees, and verification gates.
+
+codeForges:
+  - github
+
+repositories:
+  - owner: luis-henrique-carvalho
+    name: goalpilot-ai
+
+hooks:
+  - format: antigravity
+    repository:
+      owner: luis-henrique-carvalho
+      name: goalpilot-ai
+    path: .agents
+    strict: true
+
+workerDefaults:
+  harness:
+    type: antigravity
+    model: inherit
+    auth:
+      source: environment
+  runner: local-dev
+
+scorerDefaults:
+  model: inherit
+  runner: local-dev
+
+blueprint:
+  worker: foreman
+  start:
+    to: triage
+  stages:
+    triage:
+      displayName: Triage & Codebase Research
+      worker: researcher
+      inputs: Incoming feature request, bug report, or GoalPilot MVP stage reference.
+      outputs: >-
+        Affected files, GLOSSARY.md / ADR constraints, blast radius, and routing
+        recommendation (spec, direct implementation, or direct answer).
+      prompt:
+        file: stages/triage.md
+      to:
+        - stage: spec
+          when: >-
+            Multi-file feature, new screen/flow, database schema or public API
+            change, or ambiguous requirements needing user alignment.
+        - stage: implement_backend
+          when: >-
+            Well-defined single-layer backend, schema, or bug-fix task with
+            clear scope and no spec required.
+        - stage: implement_frontend
+          when: >-
+            Well-defined UI-only fix or small component task with clear scope
+            and no spec required.
+        - stage: handoff
+          when: >-
+            Pure question, standalone research request, or blocked task that can
+            be answered directly without code changes.
+
+    spec:
+      displayName: Alignment, Spec & Tickets
+      worker: spec-writer
+      inputs: Triage findings, PRD context (.scratch/goalpilot/PRD/prd.md), and domain docs.
+      outputs: >-
+        Approved .scratch/<feature-slug>/spec.md, updated GLOSSARY.md/ADRs if
+        applicable, and tracer-bullet tickets under .scratch/<feature-slug>/issues/.
+      prompt:
+        file: stages/spec.md
+      gates:
+        scope_and_schema_signoff:
+          prompt: >-
+            Review .scratch/<feature-slug>/spec.md (including any database schema,
+            auth, credit/quota, or public API changes) and the ticket breakdown
+            before creating the feature worktree.
+          outputs: "'approved' to proceed to implementation, or 'revise' with feedback."
+      to:
+        - stage: spec
+          when: The gate or user returned 'revise' with scope, UX, or ticket feedback.
+        - stage: implement_backend
+          when: >-
+            The spec and tickets are approved and the first or remaining ticket
+            requires backend, Drizzle, auth, or API work.
+        - stage: implement_frontend
+          when: >-
+            The spec and tickets are approved and the work is purely frontend
+            (Next.js App Router, UI components, or i18n messages).
+
+    implement_backend:
+      displayName: Backend & Domain Implementation
+      worker: backend-builder
+      inputs: Approved spec/ticket paths in .scratch/, triage notes, and architecture rules.
+      outputs: >-
+        TDD implementation in .worktrees/<feature-slug>, passing
+        ./.agents/scripts/verify.sh --quick output, and per-ticket commit hash.
+      prompt:
+        file: stages/implement-backend.md
+      to:
+        - stage: implement_frontend
+          when: >-
+            Backend tickets are verified and committed, and UI or App Router
+            page work remains for the feature.
+        - stage: verify
+          when: >-
+            All implementation tickets are verified with --quick and committed
+            on feat/<feature-slug>.
+
+    implement_frontend:
+      displayName: Frontend & UI Implementation
+      worker: frontend-builder
+      inputs: Approved spec/ticket paths, DESIGN.md, and implemented backend contracts.
+      outputs: >-
+        Responsive UI implementation in .worktrees/<feature-slug>, passing
+        ./.agents/scripts/verify.sh --quick output, and per-ticket commit hash.
+      prompt:
+        file: stages/implement-frontend.md
+      to:
+        - stage: implement_backend
+          when: Additional backend tickets remain before end-of-feature verification.
+        - stage: verify
+          when: >-
+            All implementation tickets are verified with --quick and committed
+            on feat/<feature-slug>.
+
+    verify:
+      displayName: End-of-Feature Verification
+      worker: test-verifier
+      inputs: Feature branch feat/<feature-slug> inside .worktrees/<feature-slug>.
+      outputs: >-
+        Full verification output (./.agents/scripts/verify.sh --e2e when UI,
+        auth, or routes changed; otherwise ./.agents/scripts/verify.sh) and
+        ticket BDD acceptance summary.
+      prompt:
+        file: stages/verify.md
+      to: review
+
+    review:
+      displayName: Unbiased 100%-Coverage Code Review
+      worker: reviewer
+      inputs: >-
+        Repo/branch pointers (feat/<feature-slug> vs main), .scratch/<feature-slug>/spec.md,
+        docs/agents/architecture.md, and GLOSSARY.md (zero implementation bias).
+      outputs: >-
+        100% reviewable_files coverage via ocr delegate preview/rule plus Spec vs
+        Standards findings categorized by severity (Critical, High, Medium, Low).
+      prompt:
+        file: stages/review.md
+      to:
+        - stage: implement_backend
+          when: >-
+            Critical or High backend, Drizzle, security, or architecture findings
+            must be resolved.
+        - stage: implement_frontend
+          when: Critical or High UI, accessibility, or client-boundary findings must be resolved.
+        - stage: handoff
+          when: >-
+            All reviewable files are reviewed and zero Critical or High findings
+            remain.
+
+    handoff:
+      displayName: PR Push, Cleanup & Retro Handoff
+      worker: foreman
+      inputs: Verified branch/PR URL, review report, and scorer results.
+      outputs: Final user summary with PR link, verification evidence, and /retro notes.
+      prompt:
+        file: stages/handoff.md
+      to: end

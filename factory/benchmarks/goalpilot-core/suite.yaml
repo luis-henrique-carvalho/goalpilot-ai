@@ -1,0 +1,36 @@
+name: GoalPilot Core Engineering Bench
+description: >-
+  Replays reproducible engineering tasks pinned to historical commits in
+  goalpilot-ai to compare worker model tiers locally.
+scopeMode: task
+configurations:
+  - name: tiered-default
+    workers:
+      - worker: frontend-builder
+        harness:
+          type: antigravity
+          model: flash
+          auth:
+            source: environment
+      - worker: backend-builder
+        harness:
+          type: antigravity
+          model: inherit
+          auth:
+            source: environment
+  - name: all-inherit
+    workers:
+      - worker: frontend-builder
+        harness:
+          type: antigravity
+          model: inherit
+          auth:
+            source: environment
+      - worker: backend-builder
+        harness:
+          type: antigravity
+          model: inherit
+          auth:
+            source: environment
+tasks:
+  - fix-roadmap-probe-and-coach-lock

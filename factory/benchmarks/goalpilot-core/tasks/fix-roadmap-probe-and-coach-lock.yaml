@@ -1,0 +1,18 @@
+title: Cancel response stream in URL probe and lock controls during Coach turns
+prompt: >-
+  In `src/features/roadmap/server/roadmap-verifier.server.ts`, ensure URL probes
+  cancel the unread response stream body cleanly to avoid leaking sockets or
+  connections. In `src/features/roadmap/components/roadmap-workspace.tsx`, lock
+  interactive workspace controls while Coach refinement turns are in flight. Add
+  or update tests and verify with `./.agents/scripts/verify.sh --quick`.
+successCriteria: >-
+  `roadmap-verifier.server.ts` cancels the fetch response body cleanly after
+  inspecting status/headers, `roadmap-workspace.tsx` disables conflicting
+  controls during active Coach turns, and `./.agents/scripts/verify.sh --quick`
+  passes with zero failures.
+tags:
+  - roadmap
+  - full-stack
+  - regression
+startingRepoRefs:
+  - github.com:luis-henrique-carvalho/goalpilot-ai@1762f56998e9bddb9d920ec8c7b5e28a8ea9caad
