@@ -86,6 +86,7 @@ export function DeleteLearningGoalDialog({
             type="button"
             variant="destructive"
             size="sm"
+            className="min-h-11 px-3"
             aria-label={tDelete("triggerAriaLabel", { outcome: goal.outcome })}
           >
             <Trash2Icon data-icon="inline-start" aria-hidden="true" />
@@ -104,7 +105,11 @@ export function DeleteLearningGoalDialog({
         <GoalServerErrorAlert error={serverError} />
 
         <AlertDialogFooter>
-          <AlertDialogCancel autoFocus disabled={isDeleting}>
+          <AlertDialogCancel
+            autoFocus
+            disabled={isDeleting}
+            className="min-h-11"
+          >
             {tDelete("cancelButton")}
           </AlertDialogCancel>
           <AlertDialogAction
@@ -112,6 +117,7 @@ export function DeleteLearningGoalDialog({
             variant="destructive"
             disabled={isDeleting}
             onClick={handleConfirmDelete}
+            className="min-h-11"
           >
             {isDeleting ? <Spinner data-icon="inline-start" /> : null}
             <span>

@@ -9,46 +9,43 @@ vi.mock("@/lib/inngest/client", () => ({ inngest: { send: vi.fn() } }));
 vi.mock("@/lib/observability/logger.server", () => ({
   logger: { error: vi.fn() },
 }));
-vi.mock("@/features/roadmap/server/roadmap-editing.server", () => ({
-  saveRoadmapProposalForUser: vi.fn(),
-  setMasteredTopicForUser: vi.fn(),
-}));
 vi.mock("@/features/roadmap/server/roadmap-approval.server", () => ({
   approveRoadmapForUser: vi.fn(),
+}));
+vi.mock("@/features/roadmap/server/roadmap-jit.server", () => ({
+  ensureChallengeDetailForUser: vi.fn(),
 }));
 vi.mock("@/features/roadmap/server/roadmap.server", () => ({
   createRoadmapProposalForUser: vi.fn(),
   failRoadmapProposal: vi.fn(),
+  completeSessionForUser: vi.fn(),
+  recordFinalProofForUser: vi.fn(),
   RoadmapError: class RoadmapError extends Error {
     constructor(public readonly code: string) {
       super(code);
     }
   },
 }));
-vi.mock("@/features/roadmap/server/roadmap-copy.server", () => ({
-  copyActiveRoadmapForUser: vi.fn(),
-}));
-import { copyActiveRoadmapForUser } from "@/features/roadmap/server/roadmap-copy.server";
+import { revalidatePath } from "next/cache";
 import { getCurrentSession } from "@/lib/auth/session.server";
 import { hasActiveProSubscription } from "@/features/billing/server/billing-queries.server";
 import {
+  completeSessionForUser,
   createRoadmapProposalForUser,
   failRoadmapProposal,
+  recordFinalProofForUser,
   RoadmapError,
 } from "@/features/roadmap/server/roadmap.server";
 import { inngest } from "@/lib/inngest/client";
 import { approveRoadmapForUser } from "@/features/roadmap/server/roadmap-approval.server";
+import { ensureChallengeDetailForUser } from "@/features/roadmap/server/roadmap-jit.server";
 import {
   approveRoadmapAction,
-  copyActiveRoadmapAction,
+  completeSessionAction,
+  ensureSessionDetailAction,
   generateRoadmapAction,
-  saveRoadmapProposalAction,
-  setMasteredTopicAction,
+  recordFinalProofAction,
 } from "./roadmap.actions";
-import {
-  saveRoadmapProposalForUser,
-  setMasteredTopicForUser,
-} from "./roadmap-editing.server";
 
 describe("generateRoadmapAction", () => {
   const input = { goalId: "goal", locale: "en" as const };
@@ -90,6 +87,22 @@ describe("generateRoadmapAction", () => {
       name: "app/roadmap.generate",
       data: { userId: "learner", proposalId: "proposal" },
     });
+    expect(revalidatePath).toHaveBeenCalledWith(
+      "/[locale]/goals/[goalId]/roadmap",
+      "page",
+    );
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]/goals", "page");
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]/dashboard", "page");
+  });
+  it("preserves NOT_READY when an active roadmap is already locked without scheduling work", async () => {
+    vi.mocked(createRoadmapProposalForUser).mockRejectedValueOnce(
+      new RoadmapError("NOT_READY", "Active roadmap is already locked"),
+    );
+    expect(await generateRoadmapAction(input)).toEqual({
+      ok: false,
+      errorCode: "NOT_READY",
+    });
+    expect(inngest.send).not.toHaveBeenCalled();
   });
   it("marks the pending proposal failed when the queue is unavailable", async () => {
     vi.mocked(createRoadmapProposalForUser).mockResolvedValueOnce("proposal");
@@ -140,85 +153,34 @@ describe("approveRoadmapAction", () => {
       ...input,
     });
   });
+  it("revalidates roadmap, goals, and dashboard pages after approving a roadmap", async () => {
+    vi.mocked(approveRoadmapForUser).mockResolvedValueOnce(undefined);
+    expect(await approveRoadmapAction(input)).toEqual({ ok: true });
+    expect(revalidatePath).toHaveBeenCalledWith(
+      "/[locale]/goals/[goalId]/roadmap",
+      "page",
+    );
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]/goals", "page");
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]/dashboard", "page");
+  });
 });
 
-describe("roadmap draft and mastery actions", () => {
-  const content = {
-    milestones: [
-      {
-        id: "m1",
-        title: "Speaking",
-        description: "Present",
-        targetDate: "2099-01-01",
-        topics: ["Introductions"],
-      },
-    ],
+describe("completeSessionAction and recordFinalProofAction", () => {
+  const challengeId = "11111111-1111-4111-8111-111111111111";
+  const mockProposal = {
+    id: "prop-1",
+    goalId: "goal",
+    status: "completed" as const,
+    isActive: true,
+    weekStart: "2026-12-14",
+    timezone: "UTC",
+    progressDayIndex: 1,
+    finalProofTaken: false,
+    finalProofScore: null,
+    milestones: [],
     challenges: [],
   };
-  beforeEach(() => {
-    vi.resetAllMocks();
-    vi.mocked(getCurrentSession).mockResolvedValue({
-      user: { id: "learner" },
-    } as never);
-    vi.mocked(hasActiveProSubscription).mockResolvedValue(true);
-  });
-  it("rejects edits and declarations without an authenticated active subscriber", async () => {
-    vi.mocked(getCurrentSession).mockResolvedValueOnce(null);
-    expect(
-      await saveRoadmapProposalAction({
-        goalId: "goal",
-        proposalId: "p",
-        content,
-      }),
-    ).toEqual({ ok: false, errorCode: "UNAUTHORIZED" });
-    vi.mocked(hasActiveProSubscription).mockResolvedValueOnce(false);
-    expect(
-      await setMasteredTopicAction({
-        goalId: "goal",
-        topic: "Speaking",
-        mastered: true,
-      }),
-    ).toEqual({ ok: false, errorCode: "FORBIDDEN" });
-    expect(saveRoadmapProposalForUser).not.toHaveBeenCalled();
-    expect(setMasteredTopicForUser).not.toHaveBeenCalled();
-  });
-  it("passes session owner to draft edits and propagates ownership failures", async () => {
-    vi.mocked(saveRoadmapProposalForUser).mockRejectedValueOnce(
-      new RoadmapError("NOT_FOUND", "Missing"),
-    );
-    expect(
-      await saveRoadmapProposalAction({
-        goalId: "goal",
-        proposalId: "p",
-        content,
-      }),
-    ).toEqual({ ok: false, errorCode: "NOT_FOUND" });
-    expect(saveRoadmapProposalForUser).toHaveBeenCalledWith({
-      userId: "learner",
-      goalId: "goal",
-      proposalId: "p",
-      content,
-    });
-  });
-  it("updates a mastery declaration without enqueuing inference", async () => {
-    expect(
-      await setMasteredTopicAction({
-        goalId: "goal",
-        topic: "Introductions",
-        mastered: true,
-      }),
-    ).toEqual({ ok: true });
-    expect(setMasteredTopicForUser).toHaveBeenCalledWith({
-      userId: "learner",
-      goalId: "goal",
-      topic: "Introductions",
-      mastered: true,
-    });
-    expect(inngest.send).not.toHaveBeenCalled();
-  });
-});
 
-describe("copyActiveRoadmapAction", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(getCurrentSession).mockResolvedValue({
@@ -226,46 +188,126 @@ describe("copyActiveRoadmapAction", () => {
     } as never);
     vi.mocked(hasActiveProSubscription).mockResolvedValue(true);
   });
-  it("rejects unauthenticated and inactive users", async () => {
+
+  it("rejects unauthenticated and non-Pro users on session completion and final proof", async () => {
     vi.mocked(getCurrentSession).mockResolvedValueOnce(null);
-    expect(await copyActiveRoadmapAction({ goalId: "goal" })).toEqual({
-      ok: false,
-      errorCode: "UNAUTHORIZED",
-    });
+    expect(
+      await completeSessionAction({ goalId: "goal", challengeId }),
+    ).toEqual({ ok: false, errorCode: "UNAUTHORIZED" });
+
     vi.mocked(hasActiveProSubscription).mockResolvedValueOnce(false);
-    expect(await copyActiveRoadmapAction({ goalId: "goal" })).toEqual({
-      ok: false,
-      errorCode: "FORBIDDEN",
-    });
-    expect(copyActiveRoadmapForUser).not.toHaveBeenCalled();
+    expect(await recordFinalProofAction({ goalId: "goal", score: 80 })).toEqual(
+      { ok: false, errorCode: "FORBIDDEN" },
+    );
+
+    expect(completeSessionForUser).not.toHaveBeenCalled();
+    expect(recordFinalProofForUser).not.toHaveBeenCalled();
   });
-  it("creates a draft for the authenticated owner without enqueuing AI", async () => {
-    vi.mocked(copyActiveRoadmapForUser).mockResolvedValue({
-      proposalId: "new",
-      removedPastChallenges: true,
-    });
-    expect(await copyActiveRoadmapAction({ goalId: "goal" })).toEqual({
-      ok: true,
-      proposalId: "new",
-      removedPastChallenges: true,
-    });
-    expect(copyActiveRoadmapForUser).toHaveBeenCalledWith({
+
+  it("validates inputs and delegates session completion to completeSessionForUser", async () => {
+    expect(
+      await completeSessionAction({ goalId: "goal", challengeId: "invalid" }),
+    ).toEqual({ ok: false, errorCode: "INVALID_INPUT" });
+
+    vi.mocked(completeSessionForUser).mockResolvedValueOnce(mockProposal);
+    expect(
+      await completeSessionAction({
+        goalId: "goal",
+        challengeId,
+        note: "  Good drill  ",
+      }),
+    ).toEqual({ ok: true, proposal: mockProposal });
+
+    expect(completeSessionForUser).toHaveBeenCalledWith({
       userId: "learner",
       goalId: "goal",
+      challengeId,
+      note: "Good drill",
     });
-    expect(inngest.send).not.toHaveBeenCalled();
-  });
-  it("rejects invalid input and preserves missing owner errors", async () => {
-    expect(await copyActiveRoadmapAction({ goalId: " " })).toEqual({
-      ok: false,
-      errorCode: "INVALID_INPUT",
-    });
-    vi.mocked(copyActiveRoadmapForUser).mockRejectedValueOnce(
+
+    vi.mocked(completeSessionForUser).mockRejectedValueOnce(
       new RoadmapError("NOT_FOUND", "Missing"),
     );
-    expect(await copyActiveRoadmapAction({ goalId: "goal" })).toEqual({
-      ok: false,
-      errorCode: "NOT_FOUND",
+    expect(
+      await completeSessionAction({ goalId: "goal", challengeId }),
+    ).toEqual({ ok: false, errorCode: "NOT_FOUND" });
+  });
+
+  it("validates score bounds and preserves NOT_READY errors on recordFinalProofAction", async () => {
+    expect(
+      await recordFinalProofAction({ goalId: "goal", score: 120 }),
+    ).toEqual({ ok: false, errorCode: "INVALID_INPUT" });
+
+    vi.mocked(recordFinalProofForUser).mockRejectedValueOnce(
+      new RoadmapError("NOT_READY", "Sessions incomplete"),
+    );
+    expect(await recordFinalProofAction({ goalId: "goal", score: 92 })).toEqual(
+      { ok: false, errorCode: "NOT_READY" },
+    );
+
+    vi.mocked(recordFinalProofForUser).mockResolvedValueOnce({
+      ...mockProposal,
+      finalProofTaken: true,
+      finalProofScore: 92,
     });
+    expect(await recordFinalProofAction({ goalId: "goal", score: 92 })).toEqual(
+      {
+        ok: true,
+        proposal: {
+          ...mockProposal,
+          finalProofTaken: true,
+          finalProofScore: 92,
+        },
+      },
+    );
+  });
+
+  it("enforces auth, Pro check, input validation, and error preservation on ensureSessionDetailAction", async () => {
+    vi.mocked(getCurrentSession).mockResolvedValueOnce(null);
+    expect(
+      await ensureSessionDetailAction({ goalId: "goal", challengeId }),
+    ).toEqual({ ok: false, errorCode: "UNAUTHORIZED" });
+
+    vi.mocked(hasActiveProSubscription).mockResolvedValueOnce(false);
+    expect(
+      await ensureSessionDetailAction({ goalId: "goal", challengeId }),
+    ).toEqual({ ok: false, errorCode: "FORBIDDEN" });
+
+    expect(
+      await ensureSessionDetailAction({
+        goalId: "goal",
+        challengeId: "bad-uuid",
+      }),
+    ).toEqual({ ok: false, errorCode: "INVALID_INPUT" });
+
+    const enrichedChallenge = {
+      id: challengeId,
+      milestoneId: "m1",
+      title: "JIT Challenge",
+      date: "2027-01-18",
+      durationMinutes: 45,
+      instructions: "Complete drill",
+      completionCriterion: "Passes checks",
+      jitGenerated: true,
+    };
+    vi.mocked(ensureChallengeDetailForUser).mockResolvedValueOnce(
+      enrichedChallenge,
+    );
+    expect(
+      await ensureSessionDetailAction({ goalId: "goal", challengeId }),
+    ).toEqual({ ok: true, challenge: enrichedChallenge });
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]/dashboard", "page");
+    expect(ensureChallengeDetailForUser).toHaveBeenCalledWith({
+      userId: "learner",
+      goalId: "goal",
+      challengeId,
+    });
+
+    vi.mocked(ensureChallengeDetailForUser).mockRejectedValueOnce(
+      new RoadmapError("NOT_READY", "Pending proposal"),
+    );
+    expect(
+      await ensureSessionDetailAction({ goalId: "goal", challengeId }),
+    ).toEqual({ ok: false, errorCode: "NOT_READY" });
   });
 });

@@ -4,24 +4,30 @@ import { revalidatePath } from "next/cache";
 import { hasActiveProSubscription } from "@/features/billing/server/billing-queries.server";
 import { z } from "zod";
 import { approveRoadmapForUser } from "@/features/roadmap/server/roadmap-approval.server";
-import { copyActiveRoadmapForUser } from "@/features/roadmap/server/roadmap-copy.server";
 import {
-  roadmapContentSchema,
+  completeSessionInputSchema,
+  recordFinalProofInputSchema,
   roadmapGenerationInputSchema,
   type RoadmapContent,
+  type RoadmapProposalDTO,
 } from "@/features/roadmap/roadmap.schemas";
+import { ensureChallengeDetailForUser } from "@/features/roadmap/server/roadmap-jit.server";
 import {
-  saveRoadmapProposalForUser,
-  setMasteredTopicForUser,
-} from "./roadmap-editing.server";
-import {
+  completeSessionForUser,
   createRoadmapProposalForUser,
   failRoadmapProposal,
+  recordFinalProofForUser,
   RoadmapError,
 } from "@/features/roadmap/server/roadmap.server";
 import { getCurrentSession } from "@/lib/auth/session.server";
 import { inngest } from "@/lib/inngest/client";
 import { logger } from "@/lib/observability/logger.server";
+
+function revalidateRoadmapRoutes() {
+  revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
+  revalidatePath("/[locale]/goals", "page");
+  revalidatePath("/[locale]/dashboard", "page");
+}
 
 export async function generateRoadmapAction(input: {
   goalId: string;
@@ -34,6 +40,7 @@ export async function generateRoadmapAction(input: {
         | "UNAUTHORIZED"
         | "FORBIDDEN"
         | "NOT_FOUND"
+        | "NOT_READY"
         | "INVALID_INPUT"
         | "IN_PROGRESS"
         | "GENERIC";
@@ -56,14 +63,16 @@ export async function generateRoadmapAction(input: {
       name: "app/roadmap.generate",
       data: { userId: session.user.id, proposalId },
     });
-    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
+    revalidateRoadmapRoutes();
     return { ok: true };
   } catch (error) {
     if (proposalId)
       await failRoadmapProposal({ userId: session.user.id, proposalId });
     if (
       error instanceof RoadmapError &&
-      (error.code === "NOT_FOUND" || error.code === "IN_PROGRESS")
+      (error.code === "NOT_FOUND" ||
+        error.code === "IN_PROGRESS" ||
+        error.code === "NOT_READY")
     )
       return { ok: false, errorCode: error.code };
     logger.error(
@@ -109,7 +118,7 @@ export async function approveRoadmapAction(input: {
   if (!parsed.success) return { ok: false, errorCode: "INVALID_INPUT" };
   try {
     await approveRoadmapForUser({ userId: session.user.id, ...parsed.data });
-    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
+    revalidateRoadmapRoutes();
     return { ok: true };
   } catch (error) {
     if (error instanceof RoadmapError && error.code !== "IN_PROGRESS")
@@ -125,8 +134,8 @@ export async function approveRoadmapAction(input: {
   }
 }
 
-type EditResult =
-  | { ok: true }
+type ExecutionResult =
+  | { ok: true; proposal: RoadmapProposalDTO }
   | {
       ok: false;
       errorCode:
@@ -135,33 +144,28 @@ type EditResult =
         | "INVALID_INPUT"
         | "NOT_FOUND"
         | "NOT_READY"
+        | "INVALID_ROADMAP"
         | "GENERIC";
     };
 
-export async function saveRoadmapProposalAction(input: {
+export async function completeSessionAction(input: {
   goalId: string;
-  proposalId: string;
-  content: RoadmapContent;
-}): Promise<EditResult> {
+  challengeId: string;
+  note?: string;
+}): Promise<ExecutionResult> {
   const session = await getCurrentSession();
   if (!session) return { ok: false, errorCode: "UNAUTHORIZED" };
   if (!(await hasActiveProSubscription(session.user.id)))
     return { ok: false, errorCode: "FORBIDDEN" };
-  const parsed = z
-    .object({
-      goalId: z.string().trim().min(1).max(200),
-      proposalId: z.string().trim().min(1).max(200),
-      content: roadmapContentSchema,
-    })
-    .safeParse(input);
+  const parsed = completeSessionInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, errorCode: "INVALID_INPUT" };
   try {
-    await saveRoadmapProposalForUser({
+    const proposal = await completeSessionForUser({
       userId: session.user.id,
       ...parsed.data,
     });
-    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
-    return { ok: true };
+    revalidateRoadmapRoutes();
+    return { ok: true, proposal };
   } catch (error) {
     if (
       error instanceof RoadmapError &&
@@ -173,51 +177,55 @@ export async function saveRoadmapProposalAction(input: {
         userId: session.user.id,
         errorName: error instanceof Error ? error.name : "UnknownError",
       },
-      "Failed to save roadmap draft",
+      "Failed to complete roadmap session",
     );
     return { ok: false, errorCode: "GENERIC" };
   }
 }
 
-export async function setMasteredTopicAction(input: {
+export async function recordFinalProofAction(input: {
   goalId: string;
-  topic: string;
-  mastered: boolean;
-}): Promise<EditResult> {
+  score: number;
+}): Promise<ExecutionResult> {
   const session = await getCurrentSession();
   if (!session) return { ok: false, errorCode: "UNAUTHORIZED" };
   if (!(await hasActiveProSubscription(session.user.id)))
     return { ok: false, errorCode: "FORBIDDEN" };
-  const parsed = z
-    .object({
-      goalId: z.string().trim().min(1).max(200),
-      topic: z.string().trim().min(1).max(2000),
-      mastered: z.boolean(),
-    })
-    .safeParse(input);
+  const parsed = recordFinalProofInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, errorCode: "INVALID_INPUT" };
   try {
-    await setMasteredTopicForUser({ userId: session.user.id, ...parsed.data });
-    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
-    return { ok: true };
+    const proposal = await recordFinalProofForUser({
+      userId: session.user.id,
+      ...parsed.data,
+    });
+    revalidateRoadmapRoutes();
+    return { ok: true, proposal };
   } catch (error) {
-    if (error instanceof RoadmapError && error.code === "NOT_FOUND")
+    if (
+      error instanceof RoadmapError &&
+      (error.code === "NOT_FOUND" ||
+        error.code === "NOT_READY" ||
+        error.code === "INVALID_ROADMAP")
+    )
       return { ok: false, errorCode: error.code };
     logger.error(
       {
         userId: session.user.id,
         errorName: error instanceof Error ? error.name : "UnknownError",
       },
-      "Failed to update mastered topic",
+      "Failed to record final goal proof",
     );
     return { ok: false, errorCode: "GENERIC" };
   }
 }
 
-export async function copyActiveRoadmapAction(input: {
-  goalId: string;
-}): Promise<
-  | { ok: true; proposalId: string; removedPastChallenges: boolean }
+const ensureSessionDetailInputSchema = z.object({
+  goalId: z.string().trim().min(1).max(200),
+  challengeId: z.string().trim().uuid(),
+});
+
+type EnsureSessionDetailResult =
+  | { ok: true; challenge: RoadmapContent["challenges"][number] }
   | {
       ok: false;
       errorCode:
@@ -225,33 +233,42 @@ export async function copyActiveRoadmapAction(input: {
         | "FORBIDDEN"
         | "INVALID_INPUT"
         | "NOT_FOUND"
+        | "NOT_READY"
+        | "INVALID_ROADMAP"
         | "GENERIC";
-    }
-> {
+    };
+
+export async function ensureSessionDetailAction(input: {
+  goalId: string;
+  challengeId: string;
+}): Promise<EnsureSessionDetailResult> {
   const session = await getCurrentSession();
   if (!session) return { ok: false, errorCode: "UNAUTHORIZED" };
   if (!(await hasActiveProSubscription(session.user.id)))
     return { ok: false, errorCode: "FORBIDDEN" };
-  const parsed = z
-    .object({ goalId: z.string().trim().min(1).max(200) })
-    .safeParse(input);
+  const parsed = ensureSessionDetailInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, errorCode: "INVALID_INPUT" };
   try {
-    const result = await copyActiveRoadmapForUser({
+    const challenge = await ensureChallengeDetailForUser({
       userId: session.user.id,
-      goalId: parsed.data.goalId,
+      ...parsed.data,
     });
-    revalidatePath("/[locale]/goals/[goalId]/roadmap", "page");
-    return { ok: true, ...result };
+    revalidateRoadmapRoutes();
+    return { ok: true, challenge };
   } catch (error) {
-    if (error instanceof RoadmapError && error.code === "NOT_FOUND")
-      return { ok: false, errorCode: "NOT_FOUND" };
+    if (
+      error instanceof RoadmapError &&
+      (error.code === "NOT_FOUND" ||
+        error.code === "NOT_READY" ||
+        error.code === "INVALID_ROADMAP")
+    )
+      return { ok: false, errorCode: error.code };
     logger.error(
       {
         userId: session.user.id,
         errorName: error instanceof Error ? error.name : "UnknownError",
       },
-      "Failed to copy active roadmap",
+      "Failed to enrich session detail",
     );
     return { ok: false, errorCode: "GENERIC" };
   }

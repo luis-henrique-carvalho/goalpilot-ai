@@ -9,23 +9,23 @@ The outcome a **User** aims to achieve by an agreed date through learning, such 
 _Avoid_: Task, Topic
 
 **Diagnostic** (diagnóstico):
-The initial guided conversation with the **Coach** that turns a vague intention into a confirmed **Learning Goal** with a target date, **Study Schedule** availability, success criterion, optional **Baseline**, **Diagnostic Brief**, and first **Challenge**.
-_Avoid_: Onboarding quiz, Course intake
+The guided 3-step goal intake (outcome and starting level, weekly **Study Schedule** and target horizon, and final proof criterion with optional **Coach** suggestion) that creates a **Learning Goal** and queues its initial **Roadmap Preview**.
+_Avoid_: Onboarding quiz, Course intake, Multi-column form
 
 **Diagnostic Brief** (briefing do diagnóstico):
-The structured learner context captured during the **Diagnostic** (such as tools or stack, blockers, study preferences, and practical constraints) that informs **Learning Roadmap** generation and **Coach** adjustments.
+Optional structured learner context captured for a **Learning Goal** (such as tools or stack, blockers, study preferences, and practical constraints) that informs **Learning Roadmap** generation and pre-confirmation **Coach** adjustments.
 _Avoid_: Raw transcript, Prompt notes
 
 **Baseline** (linha de base):
-The starting measurement or initial reference point for a **Learning Goal**'s success criterion, which may remain pending until the **User** completes an initial **Challenge**.
+The starting measurement or initial reference point for a **Learning Goal**'s success criterion, established on the initial **Reference Challenge** when pending.
 _Avoid_: Final target, Practice count
 
 **Learning Roadmap** (roteiro de aprendizagem):
-The sequence of **Milestones** leading to a **Learning Goal**, with detailed **Challenges** for the current week.
-_Avoid_: Plan (reserved for billing)
+The complete sequence of **Milestones**, scheduled **Challenges**, and a final goal proof leading to a **Learning Goal**, unlocked progressively after the **User** confirms the **Roadmap Preview**.
+_Avoid_: Plan (reserved for billing), Post-activation draft
 
 **Milestone** (marco):
-A sequenced capability phase of a **Learning Roadmap** toward a **Learning Goal**, defined by a target date, competency objective, and **Exit Proof**.
+A sequenced capability phase of a **Learning Roadmap** toward a **Learning Goal**, defined by a target window, competency objective, **Exit Proof**, and prerequisite **Milestones**.
 _Avoid_: Step, Week module, Course chapter
 
 **Exit Proof** (prova de saída):
@@ -33,16 +33,16 @@ The concrete evidence and objective criteria showing a **User** has achieved a *
 _Avoid_: Quiz score, Completion checkbox
 
 **Coach** (coach):
-The guide that proposes **Challenges**, reviews practice results and suggests adjustments to a **Learning Roadmap**.
-_Avoid_: Course generator
+The guide that suggests initial criteria, adjusts a **Roadmap Preview** upon **User** request before confirmation, and stays out of locked post-confirmation **Learning Roadmaps**.
+_Avoid_: Course generator, Runtime roadmap editor
 
 **Study Schedule** (agenda de estudos):
 The single schedule that distributes a **User**’s available study time across all active **Learning Goals**.
 _Avoid_: Per-goal calendar
 
 **Challenge** (desafio):
-A concrete task that lets a **User** try or demonstrate a skill toward a **Learning Goal**, such as taking a portrait in natural light.
-_Avoid_: Learning Goal
+A concrete scheduled practice session linked to a **Milestone**, planned in outline across the full **Learning Roadmap** on creation and enriched Just-in-Time with deep study instructions when reached or opened.
+_Avoid_: Learning Goal, Lesson-only stub
 
 **Reference Challenge** (desafio de referência):
 A repeatable **Challenge** used to compare performance across attempts under similar conditions.
@@ -61,8 +61,8 @@ A unit of monthly usage shared across creation of **Learning Roadmaps**, chat re
 _Avoid_: Token, Payment credit
 
 **Roadmap Preview** (prévia do roteiro):
-An editable outline of a **Learning Roadmap** showing its milestones and estimated cost in **Learning Credits** before the **User** authorizes generation.
-_Avoid_: Completed roadmap
+A generated pre-confirmation **Learning Roadmap** showing all **Milestones** and planned **Challenges** that the **User** can adjust via the **Coach** or regenerate before locking the journey for execution.
+_Avoid_: Completed roadmap, Active editable draft
 
 **Assessment Allowance** (franquia de avaliações):
 The separate monthly allowance for feedback on **Practice Samples**.

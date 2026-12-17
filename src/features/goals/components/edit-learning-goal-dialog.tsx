@@ -271,6 +271,7 @@ export function EditLearningGoalDialog({
             type="button"
             variant="outline"
             size="sm"
+            className="min-h-11 px-3"
             aria-label={tEdit("triggerAriaLabel", { outcome: goal.outcome })}
           >
             <PencilIcon data-icon="inline-start" aria-hidden="true" />
@@ -347,7 +348,7 @@ export function EditLearningGoalDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  className="w-full sm:w-auto"
+                  className="min-h-11 w-full sm:w-auto"
                   disabled={isSubmitting}
                 >
                   {tEdit("cancelButton")}
@@ -356,7 +357,7 @@ export function EditLearningGoalDialog({
             />
             <Button
               type="submit"
-              className="w-full sm:w-auto"
+              className="min-h-11 w-full sm:w-auto"
               disabled={isSubmitting}
             >
               {isSubmitting ? <Spinner data-icon="inline-start" /> : null}

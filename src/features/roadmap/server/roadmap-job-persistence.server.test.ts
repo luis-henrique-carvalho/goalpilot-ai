@@ -15,7 +15,7 @@ vi.mock("@/features/billing/server/billing.server", async (importOriginal) => {
 import {
   learningAnalyticsEvent,
   learningGoal,
-  learningRoadmapMasteredTopic,
+  learningRoadmapChallenge,
   learningRoadmapProposal,
   studySchedule,
   user,
@@ -23,8 +23,8 @@ import {
 import { createTestDb } from "@/test-utils/postgres-db";
 import type {
   ChallengeDesignOutput,
+  FullJourneyOutlineOutput,
   MilestoneArchitectOutput,
-  WeekPlanOutlineOutput,
 } from "../roadmap-ai.schemas";
 import { executeRoadmapGeneration } from "./roadmap-job.server";
 import {
@@ -89,12 +89,6 @@ describe("roadmap-job Postgres persistence (postgres-test)", () => {
         notes: null,
       }),
     });
-    await ctx.db.insert(learningRoadmapMasteredTopic).values({
-      id: randomUUID(),
-      userId,
-      goalId,
-      topic: "Basic HTTP verbs",
-    });
 
     const proposalId = await createRoadmapProposalForUser({
       userId,
@@ -148,7 +142,7 @@ describe("roadmap-job Postgres persistence (postgres-test)", () => {
                   {
                     tempId: "m1",
                     title: "Typed Boundaries",
-                    targetDate: "2027-03-01",
+                    targetDate: "2027-01-15",
                     durationWeeks: 4,
                     estimatedHours: 16,
                     whyThisPhaseNow: "Eliminates malformed input early.",
@@ -165,6 +159,26 @@ describe("roadmap-job Postgres persistence (postgres-test)", () => {
                       },
                     ],
                   },
+                  {
+                    tempId: "m2",
+                    title: "Persistence & Testing",
+                    targetDate: "2027-03-01",
+                    durationWeeks: 4,
+                    estimatedHours: 16,
+                    whyThisPhaseNow: "Hardens transactions and queries.",
+                    description: "Write real Postgres tests.",
+                    competencyGoal: "Build reliable Drizzle services.",
+                    exitProof: "Tested CRUD service",
+                    exitCriteria: ["All integration tests pass"],
+                    prerequisiteTempIds: ["m1"],
+                    subSkills: [
+                      {
+                        topic: "Drizzle transactions",
+                        whatYouWillMaster: "Atomic row locks",
+                        commonMistake: "Locking across network calls",
+                      },
+                    ],
+                  },
                 ],
               } satisfies MilestoneArchitectOutput,
               usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 },
@@ -176,22 +190,40 @@ describe("roadmap-job Postgres persistence (postgres-test)", () => {
               usage: { inputTokens: 30, outputTokens: 20, totalTokens: 50 },
             };
           }
-          if (params.prompt.includes("WEEK_OUTLINE")) {
+          if (params.prompt.includes("FULL_JOURNEY_OUTLINE")) {
             return {
               output: {
                 slots: [
                   {
                     tempId: "s1",
-                    date: "2026-12-13",
-                    durationMinutes: 45,
                     milestoneTempId: "m1",
-                    isReferenceChallenge: true,
+                    weekNumber: 1,
+                    dayNumber: 1,
+                    date: "2026-12-13",
+                    scheduledDateLabel: "Sun · Dec 13",
                     title: "Diagnostic endpoint schema",
-                    sessionFocus: "Establish baseline",
+                    modality: "practice",
+                    durationMinutes: 45,
+                    focusSummary: "Establish baseline",
                     targetSubSkill: "Zod parsing",
+                    isReferenceChallenge: true,
+                  },
+                  {
+                    tempId: "s2",
+                    milestoneTempId: "m2",
+                    weekNumber: 4,
+                    dayNumber: 2,
+                    date: "2027-01-18",
+                    scheduledDateLabel: "Mon · Jan 18",
+                    title: "Atomic transaction drill",
+                    modality: "simulation",
+                    durationMinutes: 45,
+                    focusSummary: "Practice row-locked Drizzle transaction",
+                    targetSubSkill: "Drizzle transactions",
+                    isReferenceChallenge: false,
                   },
                 ],
-              } satisfies WeekPlanOutlineOutput,
+              } satisfies FullJourneyOutlineOutput,
               usage: { inputTokens: 50, outputTokens: 30, totalTokens: 80 },
             };
           }
@@ -283,10 +315,18 @@ describe("roadmap-job Postgres persistence (postgres-test)", () => {
           whyThisPhaseNow: "Eliminates malformed input early.",
           estimatedHours: 16,
         }),
+        expect.objectContaining({
+          title: "Persistence & Testing",
+        }),
       ],
       challenges: [
         expect.objectContaining({
           title: "Diagnostic endpoint schema",
+          jitGenerated: true,
+          weekNumber: 1,
+          dayNumber: 1,
+          modality: "practice",
+          focusSummary: "Establish baseline",
           isReferenceChallenge: true,
           durationMinutes: 45,
           resources: [
@@ -296,8 +336,30 @@ describe("roadmap-job Postgres persistence (postgres-test)", () => {
             }),
           ],
         }),
+        expect.objectContaining({
+          title: "Atomic transaction drill",
+          jitGenerated: false,
+          weekNumber: 4,
+          dayNumber: 2,
+          modality: "simulation",
+          instructions: "Practice row-locked Drizzle transaction",
+          focusSummary: "Practice row-locked Drizzle transaction",
+          durationMinutes: 45,
+        }),
       ],
     });
+
+    const dbChallenges = await ctx.db
+      .select()
+      .from(learningRoadmapChallenge)
+      .where(eq(learningRoadmapChallenge.proposalId, proposalId));
+    expect(dbChallenges).toHaveLength(2);
+    const futureRow = dbChallenges.find(
+      (c) => c.title === "Atomic transaction drill",
+    );
+    expect(futureRow?.jitGenerated).toBe(false);
+    expect(futureRow?.stepsJson).toBeNull();
+    expect(futureRow?.conceptBriefingJson).toBeNull();
 
     const [proposalRow] = await ctx.db
       .select()

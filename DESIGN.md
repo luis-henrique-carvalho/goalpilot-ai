@@ -132,9 +132,9 @@ Contraste AA (`4,5:1` texto, `3:1` elementos grandes) em claro e escuro; leitura
 | Tela | Estrutura dominante | Por quê |
 |---|---|---|
 | **Landing** (`/`) | **Cena ilustrada + friso rasgado + vitrine viva do caderno** (Hero `7/5` sobre arte própria com rasura única, friso `.papel-rasgado`, vitrine interativa com meta digitável e simulação `3h` vs. `90 min`, trilho `01–04`, contraste `5/7`) | Mostra a filosofia na abertura e prova o método ao vivo com a meta do visitante |
-| **Diagnóstico** | **Prontuário guiado** (coluna de resumo vivo `4/8` + perguntas/confirmador de meta, prazo e prova) | Transforma intenção vaga em contrato claro de meta |
-| **Roadmap** (`/goals`) | **Linha do tempo vertical de marcos + semana atual expandida** | Mostra o horizonte completo sem detalhar semanas futuras |
-| **Hoje** (`/dashboard`) | **Pôster de decisão** (`8/4`: desafio do dia em destaque + justificativa + último comparável à esquerda; agenda do dia e coach à direita) | A tela existe para uma ação imediata por vez |
+| **Diagnóstico / Nova Meta** | **Wizard guiado em 3 passos** (1. Objetivo e nível → 2. Rotina e prazo → 3. Prova final com sugestão IA → Prévia do Roteiro) | Elimina formulário denso de 7 campos e leva direto à prévia acionável |
+| **Roadmap** (`/goals`, `/goals/[goalId]/roadmap`) | **Fita de Capítulos + Estúdio 7/5** (fita horizontal numerada de marcos com pino `--fita` + prova final no topo; pôster `--acao` da próxima sessão + sessões do marco à esquerda `7/12`; ritmo e pendências à direita `5/12`; gaveta `Sheet` para detalhes de qualquer marco; estudo focado `8/4` em `.caderno-pautado`) | Dá visão completa do horizonte até a meta e destaca a única ação imediata sem ruído de edição |
+| **Hoje** (`/dashboard`) | **Pôster de decisão** (`8/4`: sessão de hoje em bloco cheio `--acao` com atalho direto para estudo e roteiro à esquerda; lista limpa das metas com progresso real à direita) | A tela existe para uma ação imediata por vez |
 | **Progresso** | **Comparador lado a lado + extrato de tentativas** (desempenho comparável `7/5` separado da frequência semanal) | Impede confundir horas estudadas com evolução real |
 | **Revisão Semanal** | **Prontuário de decisão** (relatos da semana + ajuste proposto antes/depois para aprovar, editar ou recusar) | O aprendiz decide conscientemente a carga da próxima semana |
 | **Agenda** | **Calendário semanal com capacidade diária** (blocos de tempo compartilhados entre metas) | Garante que a soma das metas caiba nas horas reais |

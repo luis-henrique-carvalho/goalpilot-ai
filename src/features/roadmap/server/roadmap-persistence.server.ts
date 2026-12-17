@@ -156,6 +156,14 @@ function mapChallengeRow(
     durationMinutes: row.durationMinutes,
     instructions: row.instructions,
     completionCriterion: row.completionCriterion,
+    weekNumber: row.weekNumber,
+    dayNumber: row.dayNumber,
+    scheduledDateLabel: row.scheduledDateLabel,
+    modality: row.modality,
+    focusSummary: row.focusSummary,
+    jitGenerated: row.jitGenerated,
+    completed: row.completed,
+    ...(row.completedNote !== null ? { completedNote: row.completedNote } : {}),
     ...(row.whyItMatters !== null ? { whyItMatters: row.whyItMatters } : {}),
     ...(conceptBriefing !== undefined ? { conceptBriefing } : {}),
     ...(commonPitfalls !== undefined ? { commonPitfalls } : {}),
@@ -213,7 +221,6 @@ export async function hydrateProposalDTOs(
   return proposals.map((proposal) => ({
     id: proposal.id,
     goalId: proposal.goalId,
-    parentProposalId: proposal.parentProposalId,
     status:
       proposal.status === "active" || proposal.status === "archived"
         ? "completed"
@@ -221,6 +228,9 @@ export async function hydrateProposalDTOs(
     isActive: proposal.status === "active",
     weekStart: proposal.weekStart,
     timezone: proposal.timezone,
+    progressDayIndex: proposal.progressDayIndex,
+    finalProofTaken: proposal.finalProofTaken,
+    finalProofScore: proposal.finalProofScore,
     ...(proposal.pedagogicalSummary !== null
       ? { pedagogicalSummary: proposal.pedagogicalSummary }
       : {}),
@@ -328,6 +338,14 @@ function toChallengeInsertRows(
       proposalId,
       milestoneId: mappedMilestoneId,
       orderIndex,
+      weekNumber: challenge.weekNumber ?? 1,
+      dayNumber: challenge.dayNumber ?? orderIndex + 1,
+      scheduledDateLabel: challenge.scheduledDateLabel ?? "",
+      modality: challenge.modality ?? "practice",
+      focusSummary: challenge.focusSummary ?? "",
+      jitGenerated: challenge.jitGenerated ?? true,
+      completed: challenge.completed ?? false,
+      completedNote: challenge.completedNote ?? null,
       title: challenge.title,
       date: challenge.date,
       durationMinutes: challenge.durationMinutes,

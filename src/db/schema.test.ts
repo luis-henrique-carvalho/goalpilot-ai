@@ -270,7 +270,7 @@ describe("database schema (Better Auth Postgres)", () => {
     expect(remainingEvents).toHaveLength(0);
   });
 
-  it("persists normalized roadmap proposals, milestones, challenges, lineage set-null, and cascade rules", async () => {
+  it("persists normalized roadmap proposals, milestones, challenges, v3 JIT/progress columns, and cascade rules", async () => {
     if (!ctx) throw new Error("Test DB not initialized");
 
     const userId = `user_${randomUUID()}`;
@@ -291,35 +291,23 @@ describe("database schema (Better Auth Postgres)", () => {
       firstChallenge: "Write a Postgres test",
     });
 
-    const parentProposalId = `prop_${randomUUID()}`;
-    const childProposalId = `prop_${randomUUID()}`;
+    const proposalId = `prop_${randomUUID()}`;
     await ctx.db.insert(learningRoadmapProposal).values({
-      id: parentProposalId,
+      id: proposalId,
       userId,
       goalId,
-      status: "archived",
-      locale: "en",
-      weekStart: "2026-12-14",
-      timezone: "UTC",
-      pedagogicalSummary: "Parent arc summary",
-      generationMetadataJson: JSON.stringify({ model: "test-model" }),
-    });
-    await ctx.db.insert(learningRoadmapProposal).values({
-      id: childProposalId,
-      userId,
-      goalId,
-      parentProposalId,
       status: "completed",
       locale: "en",
       weekStart: "2026-12-14",
       timezone: "UTC",
-      pedagogicalSummary: "Child arc summary",
+      pedagogicalSummary: "Full journey arc summary",
+      generationMetadataJson: JSON.stringify({ model: "test-model" }),
     });
 
     const milestoneId = randomUUID();
     await ctx.db.insert(learningRoadmapMilestone).values({
       id: milestoneId,
-      proposalId: childProposalId,
+      proposalId,
       orderIndex: 0,
       title: "Relational Foundation",
       description: "Normalized tables and FKs",
@@ -336,21 +324,26 @@ describe("database schema (Better Auth Postgres)", () => {
     const challengeId = randomUUID();
     await ctx.db.insert(learningRoadmapChallenge).values({
       id: challengeId,
-      proposalId: childProposalId,
+      proposalId,
       milestoneId,
       orderIndex: 0,
+      weekNumber: 1,
+      dayNumber: 1,
+      scheduledDateLabel: "Mon · Dec 14",
+      modality: "practice",
+      focusSummary: "Verify schema constraints and JIT outline",
+      jitGenerated: false,
+      completed: false,
       title: "Verify cascade and FK rules",
       date: "2026-12-14",
       durationMinutes: 30,
-      instructions: "Insert milestone then challenge",
-      completionCriterion: "FK rejects dangling milestoneId",
       isReferenceChallenge: true,
     });
 
     await expect(
       ctx.db.insert(learningRoadmapChallenge).values({
         id: randomUUID(),
-        proposalId: childProposalId,
+        proposalId,
         milestoneId: randomUUID(),
         orderIndex: 1,
         title: "Orphan challenge",
@@ -362,40 +355,43 @@ describe("database schema (Better Auth Postgres)", () => {
     ).rejects.toThrow();
 
     const loaded = await ctx.db.query.learningRoadmapProposal.findFirst({
-      where: eq(learningRoadmapProposal.id, childProposalId),
+      where: eq(learningRoadmapProposal.id, proposalId),
       with: {
-        parentProposal: true,
         milestones: true,
         challenges: true,
       },
     });
-    expect(loaded?.parentProposal?.id).toBe(parentProposalId);
+    expect(loaded?.progressDayIndex).toBe(0);
+    expect(loaded?.finalProofTaken).toBe(false);
+    expect(loaded?.finalProofScore).toBeNull();
     expect(loaded?.milestones).toHaveLength(1);
     expect(loaded?.challenges).toHaveLength(1);
-    expect(loaded?.challenges[0]?.isReferenceChallenge).toBe(true);
+    expect(loaded?.challenges[0]).toMatchObject({
+      weekNumber: 1,
+      dayNumber: 1,
+      scheduledDateLabel: "Mon · Dec 14",
+      modality: "practice",
+      focusSummary: "Verify schema constraints and JIT outline",
+      jitGenerated: false,
+      completed: false,
+      completedNote: null,
+      instructions: "",
+      completionCriterion: "",
+      isReferenceChallenge: true,
+    });
 
     await ctx.db
       .delete(learningRoadmapProposal)
-      .where(eq(learningRoadmapProposal.id, parentProposalId));
-
-    const [afterParentDelete] = await ctx.db
-      .select()
-      .from(learningRoadmapProposal)
-      .where(eq(learningRoadmapProposal.id, childProposalId));
-    expect(afterParentDelete?.parentProposalId).toBeNull();
-
-    await ctx.db
-      .delete(learningRoadmapProposal)
-      .where(eq(learningRoadmapProposal.id, childProposalId));
+      .where(eq(learningRoadmapProposal.id, proposalId));
 
     const remainingMilestones = await ctx.db
       .select()
       .from(learningRoadmapMilestone)
-      .where(eq(learningRoadmapMilestone.proposalId, childProposalId));
+      .where(eq(learningRoadmapMilestone.proposalId, proposalId));
     const remainingChallenges = await ctx.db
       .select()
       .from(learningRoadmapChallenge)
-      .where(eq(learningRoadmapChallenge.proposalId, childProposalId));
+      .where(eq(learningRoadmapChallenge.proposalId, proposalId));
     expect(remainingMilestones).toHaveLength(0);
     expect(remainingChallenges).toHaveLength(0);
   });

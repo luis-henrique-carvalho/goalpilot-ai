@@ -39,23 +39,41 @@ export type MilestoneArchitectOutput = z.infer<
   typeof milestoneArchitectOutputSchema
 >;
 
-export const weekPlanSlotSchema = z.object({
+export const challengeModalitySchema = z.enum([
+  "speaking",
+  "practice",
+  "reading",
+  "simulation",
+  "review",
+]);
+
+export type ChallengeModality = z.infer<typeof challengeModalitySchema>;
+
+export const fullJourneyOutlineSlotSchema = z.object({
   tempId: z.string(),
-  date: z.string(),
-  durationMinutes: z.number(),
   milestoneTempId: z.string(),
-  isReferenceChallenge: z.boolean(),
+  weekNumber: z.number(),
+  dayNumber: z.number(),
+  date: z.string(),
+  scheduledDateLabel: z.string(),
   title: z.string(),
-  sessionFocus: z.string(),
+  modality: challengeModalitySchema,
+  durationMinutes: z.number(),
+  focusSummary: z.string(),
   targetSubSkill: z.string(),
+  isReferenceChallenge: z.boolean(),
 });
 
-export const weekPlanOutlineOutputSchema = z.object({
-  slots: z.array(weekPlanSlotSchema),
+export const fullJourneyOutlineOutputSchema = z.object({
+  slots: z.array(fullJourneyOutlineSlotSchema),
 });
 
-export type WeekPlanSlot = z.infer<typeof weekPlanSlotSchema>;
-export type WeekPlanOutlineOutput = z.infer<typeof weekPlanOutlineOutputSchema>;
+export type FullJourneyOutlineSlot = z.infer<
+  typeof fullJourneyOutlineSlotSchema
+>;
+export type FullJourneyOutlineOutput = z.infer<
+  typeof fullJourneyOutlineOutputSchema
+>;
 
 export const challengeDesignOutputSchema = z.object({
   title: z.string(),

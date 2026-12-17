@@ -36,7 +36,7 @@ export async function CurrentPlanCard({
     : null;
 
   return (
-    <Card className="flex flex-col lg:col-span-7">
+    <Card className="flex flex-col">
       <CardHeader>
         <div className="flex items-center gap-2">
           <CreditCardIcon className="size-4 text-primary" aria-hidden="true" />
@@ -79,6 +79,7 @@ export async function CurrentPlanCard({
           variant="outline"
           render={<Link href="/billing" />}
           nativeButton={false}
+          className="min-h-11 px-4"
         >
           <span>{t("currentPlan.upgradeLink")}</span>
           <ArrowRightIcon data-icon="inline-end" aria-hidden="true" />

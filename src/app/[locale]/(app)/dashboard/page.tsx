@@ -3,25 +3,18 @@ import { CheckCircle2Icon, ClockIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
+import { Card, CardContent } from "@/components/ui/card";
 import { CurrentPlanCard } from "@/features/billing/components/current-plan-card";
-import { GoalsDashboardOverviewCard } from "@/features/goals/components/goals-dashboard-overview-card";
+import { TodayDashboardView } from "@/features/dashboard/components/today-dashboard-view";
 import { getUserGoalsDashboardData } from "@/features/goals/server/goals-queries.server";
+import { getUserRoadmapsByGoal } from "@/features/roadmap/server/roadmap-queries.server";
 import { resolveAppLocale, routing } from "@/i18n/routing";
 import { requireAuthenticatedSession } from "@/lib/auth/session.server";
 import { getAppConfig } from "@/lib/shared/app-config";
 
 /**
- * Resolves localized metadata for the protected dashboard route.
+ * Resolves localized metadata for the protected `Hoje.` (`/dashboard`) route.
  */
 export async function generateMetadata({
   params,
@@ -41,8 +34,8 @@ export async function generateMetadata({
 }
 
 /**
- * Localized protected dashboard page displaying a lightweight Goals overview,
- * account session details, and current Subscription plan.
+ * Consolidated `Hoje.` (`/dashboard`) route rendering the `8/4` Decision Poster
+ * with the active goal's next session, goal progress list, plan status, and verified session badge.
  */
 export default async function DashboardPage({
   params,
@@ -58,92 +51,58 @@ export default async function DashboardPage({
   setRequestLocale(locale);
 
   const session = await requireAuthenticatedSession(locale);
-  const [tDashboard, tCommon, { goals, studySchedule, entitlement }] =
-    await Promise.all([
-      getTranslations("Dashboard"),
-      getTranslations("Common"),
-      getUserGoalsDashboardData(),
-    ]);
+  const [
+    tDashboard,
+    tCommon,
+    { goals, studySchedule, entitlement },
+    roadmapsByGoal,
+  ] = await Promise.all([
+    getTranslations("Dashboard"),
+    getTranslations("Common"),
+    getUserGoalsDashboardData(),
+    getUserRoadmapsByGoal(),
+  ]);
+
+  const accountAndPlanSlot = (
+    <div className="space-y-5">
+      <CurrentPlanCard entitlement={entitlement} locale={locale} />
+
+      <Card className="py-5">
+        <CardContent className="space-y-3 px-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="rotulo">{tDashboard("today.accountStatusTitle")}</p>
+            <Badge
+              variant={session.user.emailVerified ? "secondary" : "outline"}
+            >
+              {session.user.emailVerified ? (
+                <CheckCircle2Icon data-icon="inline-start" aria-hidden="true" />
+              ) : (
+                <ClockIcon data-icon="inline-start" aria-hidden="true" />
+              )}
+              {session.user.emailVerified
+                ? tDashboard("verifiedBadge")
+                : tDashboard("unverifiedBadge")}
+            </Badge>
+          </div>
+          <p className="break-all text-[var(--t-rotulo)] text-muted-foreground">
+            {session.user.name} · {session.user.email} ·{" "}
+            {tCommon(`locales.${locale}`)}
+          </p>
+        </CardContent>
+      </Card>
+    </div>
+  );
 
   return (
-    <div className="flex flex-1 flex-col gap-6 px-4 py-4 md:py-6 lg:px-6">
-      <PageHeader
-        title={tDashboard("welcome", { name: session.user.name })}
-        description={tDashboard("subtitle")}
-      />
-
-      <GoalsDashboardOverviewCard
-        goalsCount={goals.length}
+    <main className="mx-auto flex w-full min-w-0 max-w-[var(--conteudo)] flex-1 flex-col px-4 py-4 md:py-6 lg:px-6">
+      <TodayDashboardView
+        goals={goals}
+        roadmapsByGoal={roadmapsByGoal}
         studySchedule={studySchedule}
         isPro={entitlement.isPro}
+        locale={locale}
+        accountAndPlanSlot={accountAndPlanSlot}
       />
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
-          <CardHeader>
-            <CardTitle>{tDashboard("sessionSectionTitle")}</CardTitle>
-            <CardDescription>{tDashboard("title")}</CardDescription>
-          </CardHeader>
-          <Separator />
-          <CardContent>
-            <dl className="flex flex-col gap-4 text-sm">
-              <div className="flex flex-col gap-1">
-                <dt className="text-xs font-medium text-muted-foreground">
-                  {tDashboard("identityLabel")}
-                </dt>
-                <dd className="font-medium break-words text-foreground">
-                  {session.user.name}
-                </dd>
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <dt className="text-xs font-medium text-muted-foreground">
-                  {tDashboard("emailLabel")}
-                </dt>
-                <dd className="font-medium break-all text-foreground">
-                  {session.user.email}
-                </dd>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <dt className="text-xs font-medium text-muted-foreground">
-                  {tDashboard("verificationStatusLabel")}
-                </dt>
-                <dd>
-                  <Badge
-                    variant={
-                      session.user.emailVerified ? "secondary" : "outline"
-                    }
-                  >
-                    {session.user.emailVerified ? (
-                      <CheckCircle2Icon
-                        data-icon="inline-start"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <ClockIcon data-icon="inline-start" aria-hidden="true" />
-                    )}
-                    {session.user.emailVerified
-                      ? tDashboard("verifiedBadge")
-                      : tDashboard("unverifiedBadge")}
-                  </Badge>
-                </dd>
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <dt className="text-xs font-medium text-muted-foreground">
-                  {tDashboard("languagePreference")}
-                </dt>
-                <dd className="font-medium text-foreground">
-                  {tCommon(`locales.${locale}`)}
-                </dd>
-              </div>
-            </dl>
-          </CardContent>
-        </Card>
-
-        <CurrentPlanCard entitlement={entitlement} locale={locale} />
-      </div>
-    </div>
+    </main>
   );
 }

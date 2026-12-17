@@ -1,12 +1,12 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
 import { db as defaultDb } from "@/db";
 import {
   learningGoal,
+  learningRoadmapChallenge,
   learningRoadmapProposal,
-  learningRoadmapMasteredTopic,
   studySchedule,
 } from "@/db/schema";
 import {
@@ -46,6 +46,7 @@ export async function createRoadmapProposalForUser(
           eq(learningGoal.userId, params.userId),
         ),
       )
+      .for("update")
       .limit(1);
     const [schedule] = await tx
       .select()
@@ -54,6 +55,19 @@ export async function createRoadmapProposalForUser(
       .limit(1);
     if (!goal || !schedule)
       throw new RoadmapError("NOT_FOUND", "Goal or schedule not found");
+    const [activeProposal] = await tx
+      .select({ id: learningRoadmapProposal.id })
+      .from(learningRoadmapProposal)
+      .where(
+        and(
+          eq(learningRoadmapProposal.goalId, params.goalId),
+          eq(learningRoadmapProposal.userId, params.userId),
+          eq(learningRoadmapProposal.status, "active"),
+        ),
+      )
+      .limit(1);
+    if (activeProposal)
+      throw new RoadmapError("NOT_READY", "Active roadmap is already locked");
     const id = randomUUID();
     const [created] = await tx
       .insert(learningRoadmapProposal)
@@ -140,21 +154,12 @@ export async function loadRoadmapGenerationContext(
     )
     .limit(1);
   if (!row) return null;
-  const topics = await database
-    .select({ topic: learningRoadmapMasteredTopic.topic })
-    .from(learningRoadmapMasteredTopic)
-    .where(
-      and(
-        eq(learningRoadmapMasteredTopic.userId, params.userId),
-        eq(learningRoadmapMasteredTopic.goalId, row.goal.id),
-      ),
-    );
   return {
     ...row,
     diagnosticContext: parseDiagnosticContextJson(
       row.goal.diagnosticContextJson,
     ),
-    masteredTopics: topics.map((item) => item.topic),
+    masteredTopics: [],
   };
 }
 
@@ -231,4 +236,167 @@ export async function getStalePendingRoadmaps(
         lt(learningRoadmapProposal.createdAt, params.olderThan),
       ),
     );
+}
+
+/**
+ * Mark abandoned pending proposals older than `olderThan` as `failed` so an
+ * interrupted job or unreachable `onFailure` hook cannot leave a goal stuck
+ * polling in `pending` forever.
+ */
+export async function failStalePendingRoadmaps(
+  params: { olderThan: Date } & Deps,
+): Promise<{ id: string; userId: string }[]> {
+  return (params.db ?? defaultDb)
+    .update(learningRoadmapProposal)
+    .set({ status: "failed" })
+    .where(
+      and(
+        eq(learningRoadmapProposal.status, "pending"),
+        lt(learningRoadmapProposal.createdAt, params.olderThan),
+      ),
+    )
+    .returning({
+      id: learningRoadmapProposal.id,
+      userId: learningRoadmapProposal.userId,
+    });
+}
+
+/**
+ * Mark an active roadmap session completed, persist an optional reflection note,
+ * and advance `progress_day_index` monotonically under a row lock.
+ */
+export async function completeSessionForUser(
+  params: {
+    userId: string;
+    goalId: string;
+    challengeId: string;
+    note?: string;
+  } & Deps,
+): Promise<RoadmapProposalDTO> {
+  const database = params.db ?? defaultDb;
+  return database.transaction(async (tx) => {
+    const [proposal] = await tx
+      .select()
+      .from(learningRoadmapProposal)
+      .where(
+        and(
+          eq(learningRoadmapProposal.goalId, params.goalId),
+          eq(learningRoadmapProposal.userId, params.userId),
+          eq(learningRoadmapProposal.status, "active"),
+        ),
+      )
+      .for("update")
+      .limit(1);
+
+    if (!proposal) {
+      throw new RoadmapError("NOT_FOUND", "Active roadmap not found");
+    }
+
+    const challenges = await tx
+      .select({ id: learningRoadmapChallenge.id })
+      .from(learningRoadmapChallenge)
+      .where(eq(learningRoadmapChallenge.proposalId, proposal.id))
+      .orderBy(
+        asc(learningRoadmapChallenge.orderIndex),
+        asc(learningRoadmapChallenge.id),
+      );
+
+    const challengeIndex = challenges.findIndex(
+      (item) => item.id === params.challengeId,
+    );
+    if (challengeIndex === -1) {
+      throw new RoadmapError("NOT_FOUND", "Challenge not found");
+    }
+
+    await tx
+      .update(learningRoadmapChallenge)
+      .set({
+        completed: true,
+        ...(params.note !== undefined
+          ? { completedNote: params.note.trim() || null }
+          : {}),
+      })
+      .where(
+        and(
+          eq(learningRoadmapChallenge.id, params.challengeId),
+          eq(learningRoadmapChallenge.proposalId, proposal.id),
+        ),
+      );
+
+    const nextCursor = challengeIndex + 1;
+    const [updatedProposal] = await tx
+      .update(learningRoadmapProposal)
+      .set({
+        progressDayIndex: sql`GREATEST(${learningRoadmapProposal.progressDayIndex}, ${nextCursor})`,
+      })
+      .where(eq(learningRoadmapProposal.id, proposal.id))
+      .returning();
+
+    return hydrateProposalDTO(tx, updatedProposal ?? proposal);
+  });
+}
+
+/**
+ * Record the final proof outcome on an active roadmap once every scheduled
+ * session has been completed.
+ */
+export async function recordFinalProofForUser(
+  params: { userId: string; goalId: string; score: number } & Deps,
+): Promise<RoadmapProposalDTO> {
+  if (
+    !Number.isInteger(params.score) ||
+    params.score < 0 ||
+    params.score > 100
+  ) {
+    throw new RoadmapError(
+      "INVALID_ROADMAP",
+      "Final proof score must be an integer between 0 and 100",
+    );
+  }
+
+  const database = params.db ?? defaultDb;
+  return database.transaction(async (tx) => {
+    const [proposal] = await tx
+      .select()
+      .from(learningRoadmapProposal)
+      .where(
+        and(
+          eq(learningRoadmapProposal.goalId, params.goalId),
+          eq(learningRoadmapProposal.userId, params.userId),
+          eq(learningRoadmapProposal.status, "active"),
+        ),
+      )
+      .for("update")
+      .limit(1);
+
+    if (!proposal) {
+      throw new RoadmapError("NOT_FOUND", "Active roadmap not found");
+    }
+
+    const challenges = await tx
+      .select({ completed: learningRoadmapChallenge.completed })
+      .from(learningRoadmapChallenge)
+      .where(eq(learningRoadmapChallenge.proposalId, proposal.id));
+
+    if (
+      challenges.length === 0 ||
+      challenges.some((challenge) => !challenge.completed)
+    ) {
+      throw new RoadmapError(
+        "NOT_READY",
+        "All sessions must be completed before recording final proof",
+      );
+    }
+
+    const [updatedProposal] = await tx
+      .update(learningRoadmapProposal)
+      .set({
+        finalProofTaken: true,
+        finalProofScore: params.score,
+      })
+      .where(eq(learningRoadmapProposal.id, proposal.id))
+      .returning();
+
+    return hydrateProposalDTO(tx, updatedProposal ?? proposal);
+  });
 }

@@ -40,7 +40,7 @@ const sampleSchedule: StudyScheduleDTO = {
 };
 
 describe("GoalsDashboardOverviewCard", () => {
-  it("renders active goal count, weekly hours, timezone, and /goals + /goals/new CTAs for Pro users", () => {
+  it("renders active goal count, weekly hours, timezone, and /goals + /goals?new=1 CTAs for Pro users", () => {
     render(
       <NextIntlClientProvider locale="en" messages={{ Goals: enGoals }}>
         <GoalsDashboardOverviewCard
@@ -60,7 +60,7 @@ describe("GoalsDashboardOverviewCard", () => {
     ).toBe("/goals");
     expect(
       screen.getByText("New goal").closest("a")?.getAttribute("href"),
-    ).toBe("/goals/new");
+    ).toBe("/goals?new=1");
   });
 
   it("renders schedule hint and /billing upgrade CTA for non-Pro users with no schedule", () => {

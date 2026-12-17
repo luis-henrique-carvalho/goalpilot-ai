@@ -75,7 +75,7 @@ export function LearningGoalsDashboard({
               <EmptyContent>
                 {entitlement.isPro ? (
                   <Button
-                    render={<Link href="/goals/new" />}
+                    render={<Link href="/goals?new=1" />}
                     nativeButton={false}
                   >
                     <PlusIcon data-icon="inline-start" aria-hidden="true" />

@@ -320,3 +320,91 @@ describe("v2 roadmap schema compatibility", () => {
     ).toThrow();
   });
 });
+
+describe("v3 outline JIT and session/proof input schemas", () => {
+  it("accepts outline-only challenges with jitGenerated=false and empty deep fields", async () => {
+    const { roadmapContentSchema } = await import("./roadmap.schemas");
+    const parsed = roadmapContentSchema.parse({
+      milestones: [
+        {
+          id: "m1",
+          title: "Phase 1",
+          description: "Foundations",
+          targetDate: "2027-03-01",
+          topics: ["Basics"],
+        },
+      ],
+      challenges: [
+        {
+          id: "c-outline",
+          milestoneId: "m1",
+          title: "Future outline session",
+          date: "2027-01-15",
+          durationMinutes: 45,
+          instructions: "",
+          completionCriterion: "",
+          weekNumber: 3,
+          dayNumber: 9,
+          scheduledDateLabel: "Fri · Jan 15",
+          modality: "build",
+          focusSummary: "Implement parser edge cases",
+          jitGenerated: false,
+          completed: false,
+          completedNote: null,
+        },
+      ],
+    });
+
+    expect(parsed.challenges[0]).toMatchObject({
+      weekNumber: 3,
+      dayNumber: 9,
+      scheduledDateLabel: "Fri · Jan 15",
+      modality: "build",
+      focusSummary: "Implement parser edge cases",
+      jitGenerated: false,
+      completed: false,
+      completedNote: null,
+    });
+  });
+
+  it("validates completeSessionInputSchema and recordFinalProofInputSchema boundaries", async () => {
+    const { completeSessionInputSchema, recordFinalProofInputSchema } =
+      await import("./roadmap.schemas");
+
+    expect(
+      completeSessionInputSchema.parse({
+        goalId: "goal-1",
+        challengeId: "11111111-1111-4111-8111-111111111111",
+        note: "  Finished smoothly  ",
+      }),
+    ).toEqual({
+      goalId: "goal-1",
+      challengeId: "11111111-1111-4111-8111-111111111111",
+      note: "Finished smoothly",
+    });
+
+    expect(
+      completeSessionInputSchema.safeParse({
+        goalId: "goal-1",
+        challengeId: "not-a-uuid",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      recordFinalProofInputSchema.parse({ goalId: "goal-1", score: 85 }),
+    ).toEqual({ goalId: "goal-1", score: 85 });
+
+    expect(
+      recordFinalProofInputSchema.safeParse({ goalId: "goal-1", score: 101 })
+        .success,
+    ).toBe(false);
+    expect(
+      recordFinalProofInputSchema.safeParse({ goalId: "goal-1", score: -1 })
+        .success,
+    ).toBe(false);
+    expect(
+      recordFinalProofInputSchema.safeParse({ goalId: "goal-1", score: 85.5 })
+        .success,
+    ).toBe(false);
+  });
+});

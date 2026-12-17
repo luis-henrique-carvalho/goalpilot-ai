@@ -1,40 +1,35 @@
 "use client";
 
-import {
-  useState,
-  useTransition,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
-import { useRouter } from "@/i18n/navigation";
-import type { AppLocale } from "@/i18n/routing";
+import { useCallback, useState, useTransition } from "react";
 import type {
   RoadmapContent,
   RoadmapProposalDTO,
 } from "@/features/roadmap/roadmap.schemas";
 import {
   approveRoadmapAction,
-  copyActiveRoadmapAction,
+  completeSessionAction,
+  ensureSessionDetailAction,
   generateRoadmapAction,
-  saveRoadmapProposalAction,
-  setMasteredTopicAction,
+  recordFinalProofAction,
 } from "@/features/roadmap/server/roadmap.actions";
+import { useRouter } from "@/i18n/navigation";
+import type { AppLocale } from "@/i18n/routing";
 
-type ErrorKey =
+export type RoadmapActionErrorKey =
   | "requestError"
   | "subscriptionError"
+  | "jitError"
   | "approvalStaleWeek"
   | "approvalCapacityExceeded"
   | "approvalInvalidRoadmap"
   | "approvalNotReady"
   | "approvalNotFound"
   | "approvalUnauthorized"
-  | "approvalError"
-  | "saveError"
-  | "masteryError"
-  | "copyError";
+  | "approvalError";
+
 type Result = { ok: true } | { ok: false; errorCode: string };
-function approvalError(code: string): ErrorKey {
+
+function approvalError(code: string): RoadmapActionErrorKey {
   switch (code) {
     case "STALE_WEEK":
       return "approvalStaleWeek";
@@ -55,16 +50,17 @@ function approvalError(code: string): ErrorKey {
       return "approvalError";
   }
 }
+
 function useRoadmapMutation() {
   const router = useRouter();
   const [isSubmitting, startTransition] = useTransition();
-  const [error, setError] = useState<ErrorKey | null>(null);
+  const [error, setError] = useState<RoadmapActionErrorKey | null>(null);
+
   function run<T extends Result>(
     task: () => Promise<T>,
-    fallback: ErrorKey,
+    fallback: RoadmapActionErrorKey,
     onSuccess?: (result: T) => void,
     approval = false,
-    onError?: () => void,
   ) {
     setError(null);
     startTransition(async () => {
@@ -78,89 +74,130 @@ function useRoadmapMutation() {
                 ? "subscriptionError"
                 : fallback,
           );
-          onError?.();
           return;
         }
         if (result.ok) onSuccess?.(result);
         router.refresh();
       } catch {
         setError(fallback);
-        onError?.();
       }
     });
   }
-  return { isSubmitting, error, setError, run };
+
+  return { router, isSubmitting, error, setError, run };
+}
+
+function useJitDetailLoader(
+  goalId: string,
+  router: ReturnType<typeof useRouter>,
+) {
+  const [enrichingSessionId, setEnrichingSessionId] = useState<string | null>(
+    null,
+  );
+  const [jitError, setJitError] = useState<RoadmapActionErrorKey | null>(null);
+
+  const ensureSessionDetail = useCallback(
+    async (
+      challengeId: string,
+      onSuccess?: (challenge: RoadmapContent["challenges"][number]) => void,
+    ) => {
+      setJitError(null);
+      setEnrichingSessionId(challengeId);
+      try {
+        const res = await ensureSessionDetailAction({ goalId, challengeId });
+        if (!res.ok) {
+          setJitError(
+            res.errorCode === "FORBIDDEN" ? "subscriptionError" : "jitError",
+          );
+          return false;
+        }
+        onSuccess?.(res.challenge);
+        router.refresh();
+        return true;
+      } catch {
+        setJitError("jitError");
+        return false;
+      } finally {
+        setEnrichingSessionId((current) =>
+          current === challengeId ? null : current,
+        );
+      }
+    },
+    [goalId, router],
+  );
+
+  return { enrichingSessionId, jitError, setJitError, ensureSessionDetail };
 }
 
 type UseRoadmapActionsParams = {
   goalId: string;
   locale: AppLocale;
   selected: RoadmapProposalDTO | null;
-  setSelectedId: Dispatch<SetStateAction<string | null>>;
-  setEditing: Dispatch<SetStateAction<boolean>>;
   onApproved: () => void;
-  onCopied: (proposalId: string, removedPastChallenges: boolean) => void;
 };
 
+/** Encapsulates roadmap generation, preview approval, JIT enrichment, session completion, and final proof mutations. */
 export function useRoadmapActions({
   goalId,
   locale,
   selected,
-  setSelectedId,
-  setEditing,
   onApproved,
-  onCopied,
 }: UseRoadmapActionsParams) {
-  const { isSubmitting, error, setError, run } = useRoadmapMutation();
-  const generate = () => {
-    if (selected) setSelectedId(selected.id);
+  const { router, isSubmitting, error, setError, run } = useRoadmapMutation();
+  const jit = useJitDetailLoader(goalId, router);
+
+  const generate = useCallback(() => {
     run(() => generateRoadmapAction({ goalId, locale }), "requestError");
-  };
-  const copyActive = () =>
-    run(
-      () => copyActiveRoadmapAction({ goalId }),
-      "copyError",
-      (r) => r.ok && onCopied(r.proposalId, r.removedPastChallenges),
-    );
-  const approve = () =>
-    selected &&
+  }, [goalId, locale, run]);
+
+  const approve = useCallback(() => {
+    if (!selected) return;
     run(
       () => approveRoadmapAction({ goalId, proposalId: selected.id }),
       "approvalError",
       onApproved,
       true,
     );
-  const save = (
-    content: RoadmapContent,
-    afterSave?: () => void,
-    onError?: () => void,
-  ) => {
-    if (!selected) return onError?.();
-    run(
-      () =>
-        saveRoadmapProposalAction({ goalId, proposalId: selected.id, content }),
-      "saveError",
-      () => {
-        setEditing(false);
-        afterSave?.();
-      },
-      false,
-      onError,
-    );
-  };
-  const toggleMastery = (topic: string, mastered: boolean) =>
-    run(
-      () => setMasteredTopicAction({ goalId, topic, mastered }),
-      "masteryError",
-    );
+  }, [goalId, onApproved, run, selected]);
+
+  const completeSession = useCallback(
+    (
+      challengeId: string,
+      note?: string,
+      onSuccess?: (proposal: RoadmapProposalDTO) => void,
+    ) => {
+      run(
+        () => completeSessionAction({ goalId, challengeId, note }),
+        "requestError",
+        (res) => {
+          if (res.ok) onSuccess?.(res.proposal);
+        },
+      );
+    },
+    [goalId, run],
+  );
+
+  const recordFinalProof = useCallback(
+    (score: number, onSuccess?: (proposal: RoadmapProposalDTO) => void) => {
+      run(
+        () => recordFinalProofAction({ goalId, score }),
+        "requestError",
+        (res) => {
+          if (res.ok) onSuccess?.(res.proposal);
+        },
+      );
+    },
+    [goalId, run],
+  );
+
   return {
     isSubmitting,
     error,
     setError,
+    ...jit,
     generate,
-    copyActive,
     approve,
-    save,
-    toggleMastery,
+    completeSession,
+    recordFinalProof,
   };
 }

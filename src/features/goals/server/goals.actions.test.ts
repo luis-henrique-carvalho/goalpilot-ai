@@ -36,6 +36,27 @@ vi.mock("@/features/goals/server/goals.server", async () => {
   };
 });
 
+const mockCreateRoadmapProposalForUser = vi.fn();
+const mockFailRoadmapProposal = vi.fn();
+vi.mock("@/features/roadmap/server/roadmap.server", () => ({
+  createRoadmapProposalForUser: (...args: unknown[]) =>
+    mockCreateRoadmapProposalForUser(...args),
+  failRoadmapProposal: (...args: unknown[]) => mockFailRoadmapProposal(...args),
+}));
+
+const mockInngestSend = vi.fn();
+vi.mock("@/lib/inngest/client", () => ({
+  inngest: {
+    send: (...args: unknown[]) => mockInngestSend(...args),
+  },
+}));
+
+const mockSuggestGoalCriterionWithAi = vi.fn();
+vi.mock("@/features/goals/server/goal-suggestion.server", () => ({
+  suggestGoalCriterionWithAi: (...args: unknown[]) =>
+    mockSuggestGoalCriterionWithAi(...args),
+}));
+
 import type {
   CreateLearningGoalInput,
   LearningGoalDTO,
@@ -50,6 +71,7 @@ import { logger } from "@/lib/observability/logger.server";
 import {
   createLearningGoalAction,
   deleteLearningGoalAction,
+  suggestGoalCriterionAction,
   updateLearningGoalAction,
 } from "./goals.actions";
 import { GoalsError } from "./goals.server";
@@ -82,7 +104,7 @@ const sampleGoal: LearningGoalDTO = {
   targetValue: null,
   baselineValue: null,
   baselineStatus: "pending",
-  firstChallenge: validInput.firstChallenge,
+  firstChallenge: "Take one window-light portrait",
   createdAt: "2026-12-13T12:00:00.000Z",
   updatedAt: "2026-12-13T12:00:00.000Z",
 };
@@ -112,6 +134,9 @@ const sampleStudySchedule: StudyScheduleDTO = {
 describe("goals.actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCreateRoadmapProposalForUser.mockResolvedValue("prop_1");
+    mockInngestSend.mockResolvedValue(undefined);
+    mockFailRoadmapProposal.mockResolvedValue(undefined);
   });
 
   it("rejects unauthenticated createLearningGoalAction calls with UNAUTHORIZED", async () => {
@@ -235,9 +260,23 @@ describe("goals.actions", () => {
     );
     expect(mockRevalidatePath).toHaveBeenCalledWith("/[locale]/goals", "page");
     expect(mockRevalidatePath).toHaveBeenCalledWith(
+      "/[locale]/goals/[goalId]/roadmap",
+      "page",
+    );
+    expect(mockRevalidatePath).toHaveBeenCalledWith(
       "/[locale]/goals/new",
       "page",
     );
+    expect(mockCreateRoadmapProposalForUser).toHaveBeenCalledWith({
+      userId: "usr_1",
+      goalId: "goal_1",
+      locale: "en",
+    });
+    expect(mockInngestSend).toHaveBeenCalledWith({
+      id: "roadmap-prop_1",
+      name: "app/roadmap.generate",
+      data: { userId: "usr_1", proposalId: "prop_1" },
+    });
   });
 
   it("maps domain GoalsError cleanly without logging unexpected server error", async () => {
@@ -675,6 +714,86 @@ describe("goals.actions", () => {
           ...validUpdateInput,
           diagnosticContext: brief,
         },
+      });
+    });
+  });
+
+  describe("roadmap preview queuing & criterion suggestion", () => {
+    it("cleans up pending proposal when inngest.send fails without failing goal creation", async () => {
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(true);
+      mockCreateLearningGoalForUser.mockResolvedValueOnce(sampleGoal);
+      mockCreateRoadmapProposalForUser.mockResolvedValueOnce("prop_fail");
+      mockInngestSend.mockRejectedValueOnce(new Error("Inngest offline"));
+
+      const result = await createLearningGoalAction(validInput, {
+        locale: "pt-BR",
+      });
+
+      expect(result).toEqual({ ok: true, goal: sampleGoal });
+      expect(mockCreateRoadmapProposalForUser).toHaveBeenCalledWith({
+        userId: "usr_1",
+        goalId: "goal_1",
+        locale: "pt-BR",
+      });
+      expect(mockFailRoadmapProposal).toHaveBeenCalledWith({
+        userId: "usr_1",
+        proposalId: "prop_fail",
+      });
+    });
+
+    it("enforces auth, Pro check, validation, and returns suggestion in suggestGoalCriterionAction", async () => {
+      mockGetCurrentSession.mockResolvedValueOnce(null);
+      await expect(
+        suggestGoalCriterionAction({
+          outcome: "Lead interviews in English",
+          locale: "en",
+        }),
+      ).resolves.toEqual({ ok: false, errorCode: "UNAUTHORIZED" });
+
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(false);
+      await expect(
+        suggestGoalCriterionAction({
+          outcome: "Lead interviews in English",
+          locale: "en",
+        }),
+      ).resolves.toEqual({ ok: false, errorCode: "FORBIDDEN" });
+
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(true);
+      await expect(
+        suggestGoalCriterionAction({
+          outcome: "   ",
+          locale: "en",
+        }),
+      ).resolves.toEqual({ ok: false, errorCode: "INVALID_INPUT" });
+
+      mockGetCurrentSession.mockResolvedValueOnce({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValueOnce(true);
+      mockSuggestGoalCriterionWithAi.mockResolvedValueOnce({
+        successCriterion: "Conduct a 20-min mock interview without notes",
+        source: "ai",
+      });
+
+      await expect(
+        suggestGoalCriterionAction({
+          outcome: "Lead interviews in English",
+          currentLevel: "Practicing",
+          locale: "en",
+        }),
+      ).resolves.toEqual({
+        ok: true,
+        successCriterion: "Conduct a 20-min mock interview without notes",
+        source: "ai",
       });
     });
   });

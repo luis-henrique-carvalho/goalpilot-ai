@@ -35,10 +35,10 @@ import {
 import { getOtherGoalChallengesForUser } from "@/features/roadmap/server/roadmap-approval.server";
 import type {
   ChallengeDesignOutput,
+  FullJourneyOutlineOutput,
   MilestoneArchitectOutput,
   RoadmapCriticOutput,
   RoadmapRepairOutput,
-  WeekPlanOutlineOutput,
 } from "../roadmap-ai.schemas";
 import {
   executeRoadmapGeneration,
@@ -330,17 +330,49 @@ describe("roadmap 3-stage durable background generation", () => {
         ],
       };
 
-      const outlineOutput: WeekPlanOutlineOutput = {
+      const outlineOutput: FullJourneyOutlineOutput = {
         slots: [
           {
             tempId: "s1",
-            date: "2026-12-13",
-            durationMinutes: 40,
             milestoneTempId: "m1",
-            isReferenceChallenge: false, // Test that pipeline enforces true when baselineStatus=pending
+            weekNumber: 1,
+            dayNumber: 1,
+            date: "2026-12-13",
+            scheduledDateLabel: "Sun · Dec 13",
             title: "Baseline diagnostic pitch",
-            sessionFocus: "Initial unscripted benchmark",
+            modality: "speaking",
+            durationMinutes: 40,
+            focusSummary: "Initial unscripted benchmark",
             targetSubSkill: "Architecture signposting",
+            isReferenceChallenge: false, // Test that pipeline enforces true when baselineStatus=pending
+          },
+          {
+            tempId: "s2",
+            milestoneTempId: "m1",
+            weekNumber: 2,
+            dayNumber: 2,
+            date: "2026-12-15",
+            scheduledDateLabel: "Tue · Dec 15",
+            title: "Tradeoff framing drill",
+            modality: "practice",
+            durationMinutes: 45,
+            focusSummary: "Practice latency vs consistency tradeoffs",
+            targetSubSkill: "Architecture signposting",
+            isReferenceChallenge: false,
+          },
+          {
+            tempId: "s3",
+            milestoneTempId: "m1",
+            weekNumber: 3,
+            dayNumber: 3,
+            date: "2026-12-22",
+            scheduledDateLabel: "Tue · Dec 22",
+            title: "Simulated Q&A review",
+            modality: "simulation",
+            durationMinutes: 45,
+            focusSummary: "Handle follow-up objections under timer",
+            targetSubSkill: "Architecture signposting",
+            isReferenceChallenge: false,
           },
         ],
       };
@@ -386,7 +418,7 @@ describe("roadmap 3-stage durable background generation", () => {
             usage: { inputTokens: 80, outputTokens: 40, totalTokens: 120 },
           };
         }
-        if (params.prompt.includes("WEEK_OUTLINE")) {
+        if (params.prompt.includes("FULL_JOURNEY_OUTLINE")) {
           return {
             output: outlineOutput,
             usage: { inputTokens: 120, outputTokens: 60, totalTokens: 180 },
@@ -438,13 +470,15 @@ describe("roadmap 3-stage durable background generation", () => {
           "run:load-available-capacity",
           "ai.wrap:architect-milestones",
           "ai.wrap:curate-study-resources",
-          "ai.wrap:design-week-outline",
-          "ai.wrap:design-week-challenge-0",
+          "ai.wrap:outline-full-journey",
+          "ai.wrap:design-opening-challenge-0",
           "ai.wrap:verify-and-critique",
           "run:save-proposal",
           "run:record-success",
         ]),
       );
+      expect(stepCalls).not.toContain("ai.wrap:design-opening-challenge-1");
+      expect(stepCalls).not.toContain("ai.wrap:design-opening-challenge-2");
 
       // Stage 1 receives full recurring schedule & diagnosticContext & baselineStatus
       const stage1Prompt = JSON.parse(capturedPrompts[0]!.prompt);
@@ -461,7 +495,7 @@ describe("roadmap 3-stage durable background generation", () => {
       });
       expect(stage1Prompt.masteredTopics).toEqual(["Apresentação básica"]);
 
-      // Persisted content has grounded URL, stripped hallucinated URL, normalized steps summing to 40, and Reference Challenge #1
+      // Persisted content has hydrated opening session + lightweight future JIT skeleton rows
       expect(completeRoadmapProposal).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: "learner-1",
@@ -472,6 +506,11 @@ describe("roadmap 3-stage durable background generation", () => {
               "Build baseline fluency before live Q&A drills.",
             challenges: [
               expect.objectContaining({
+                jitGenerated: true,
+                weekNumber: 1,
+                dayNumber: 1,
+                modality: "speaking",
+                focusSummary: "Initial unscripted benchmark",
                 isReferenceChallenge: true,
                 durationMinutes: 40,
                 steps: [
@@ -490,10 +529,31 @@ describe("roadmap 3-stage durable background generation", () => {
                   }),
                 ],
               }),
+              expect.objectContaining({
+                jitGenerated: false,
+                weekNumber: 2,
+                dayNumber: 2,
+                modality: "practice",
+                instructions: "Practice latency vs consistency tradeoffs",
+                focusSummary: "Practice latency vs consistency tradeoffs",
+              }),
+              expect.objectContaining({
+                jitGenerated: false,
+                weekNumber: 3,
+                dayNumber: 3,
+                modality: "simulation",
+                instructions: "Handle follow-up objections under timer",
+                focusSummary: "Handle follow-up objections under timer",
+              }),
             ],
           }),
         }),
       );
+      const persistedContent = vi.mocked(completeRoadmapProposal).mock
+        .calls[0]?.[0]?.content;
+      expect(persistedContent?.challenges[1]?.steps).toBeUndefined();
+      expect(persistedContent?.challenges[1]?.conceptBriefing).toBeUndefined();
+      expect(persistedContent?.challenges[2]?.steps).toBeUndefined();
 
       // Telemetry aggregates all stages (300 + 80 + 180 + 550 + 120 = 1230 totalTokens) without free text
       expect(recordLearningAnalyticsEvent).toHaveBeenCalledWith(
@@ -572,22 +632,26 @@ describe("roadmap 3-stage durable background generation", () => {
             usage: { inputTokens: 5, outputTokens: 5, totalTokens: 10 },
           };
         }
-        if (params.prompt.includes("WEEK_OUTLINE")) {
+        if (params.prompt.includes("FULL_JOURNEY_OUTLINE")) {
           return {
             output: {
               slots: [
                 {
                   tempId: "s1",
-                  date: "2026-12-13",
-                  durationMinutes: 30,
                   milestoneTempId: "m1",
-                  isReferenceChallenge: true,
+                  weekNumber: 1,
+                  dayNumber: 1,
+                  date: "2026-12-13",
+                  scheduledDateLabel: "Sun · Dec 13",
                   title: "Baseline",
-                  sessionFocus: "Check",
+                  modality: "practice",
+                  durationMinutes: 30,
+                  focusSummary: "Check",
                   targetSubSkill: "Topic 1",
+                  isReferenceChallenge: true,
                 },
               ],
-            } satisfies WeekPlanOutlineOutput,
+            } satisfies FullJourneyOutlineOutput,
             usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
           };
         }
@@ -709,22 +773,26 @@ describe("roadmap 3-stage durable background generation", () => {
             usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
           };
         }
-        if (params.prompt.includes("WEEK_OUTLINE")) {
+        if (params.prompt.includes("FULL_JOURNEY_OUTLINE")) {
           return {
             output: {
               slots: [
                 {
                   tempId: "s1",
-                  date: "2026-12-13",
-                  durationMinutes: 30,
                   milestoneTempId: "m1",
-                  isReferenceChallenge: false,
+                  weekNumber: 1,
+                  dayNumber: 1,
+                  date: "2026-12-13",
+                  scheduledDateLabel: "Sun · Dec 13",
                   title: "Drill 1",
-                  sessionFocus: "Focus",
+                  modality: "practice",
+                  durationMinutes: 30,
+                  focusSummary: "Focus",
                   targetSubSkill: "Topic 1",
+                  isReferenceChallenge: false,
                 },
               ],
-            } satisfies WeekPlanOutlineOutput,
+            } satisfies FullJourneyOutlineOutput,
             usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
           };
         }
@@ -856,22 +924,26 @@ describe("roadmap 3-stage durable background generation", () => {
             usage: { inputTokens: 5, outputTokens: 5, totalTokens: 10 },
           };
         }
-        if (params.prompt.includes("WEEK_OUTLINE")) {
+        if (params.prompt.includes("FULL_JOURNEY_OUTLINE")) {
           return {
             output: {
               slots: [
                 {
                   tempId: "s1",
-                  date: "2026-12-13",
-                  durationMinutes: 30,
                   milestoneTempId: "m1",
-                  isReferenceChallenge: false,
+                  weekNumber: 1,
+                  dayNumber: 1,
+                  date: "2026-12-13",
+                  scheduledDateLabel: "Sun · Dec 13",
                   title: "Drill",
-                  sessionFocus: "Focus",
+                  modality: "practice",
+                  durationMinutes: 30,
+                  focusSummary: "Focus",
                   targetSubSkill: "Topic 1",
+                  isReferenceChallenge: false,
                 },
               ],
-            } satisfies WeekPlanOutlineOutput,
+            } satisfies FullJourneyOutlineOutput,
             usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
           };
         }
@@ -991,22 +1063,26 @@ describe("roadmap 3-stage durable background generation", () => {
             usage: { inputTokens: 5, outputTokens: 5, totalTokens: 10 },
           };
         }
-        if (params.prompt.includes("WEEK_OUTLINE")) {
+        if (params.prompt.includes("FULL_JOURNEY_OUTLINE")) {
           return {
             output: {
               slots: [
                 {
                   tempId: "s1",
-                  date: "2026-12-13",
-                  durationMinutes: 30,
                   milestoneTempId: "m1",
-                  isReferenceChallenge: false,
+                  weekNumber: 1,
+                  dayNumber: 1,
+                  date: "2026-12-13",
+                  scheduledDateLabel: "Sun · Dec 13",
                   title: "Drill",
-                  sessionFocus: "Focus",
+                  modality: "practice",
+                  durationMinutes: 30,
+                  focusSummary: "Focus",
                   targetSubSkill: "Topic 1",
+                  isReferenceChallenge: false,
                 },
               ],
-            } satisfies WeekPlanOutlineOutput,
+            } satisfies FullJourneyOutlineOutput,
             usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
           };
         }
@@ -1039,6 +1115,153 @@ describe("roadmap 3-stage durable background generation", () => {
       expect(result).toEqual({ status: "failed" });
       expect(getOtherGoalChallengesForUser).toHaveBeenCalledTimes(2);
       expect(completeRoadmapProposal).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fails fast without calling repair LLM when full-journey outline verification fails", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
+    try {
+      vi.mocked(loadRoadmapGenerationContext).mockResolvedValue(
+        makeBaseContext({
+          goal: {
+            ...makeBaseContext().goal,
+            baselineStatus: "recorded",
+          },
+          schedule: {
+            timezone: "UTC",
+            mondayMinutes: 0,
+            tuesdayMinutes: 0,
+            wednesdayMinutes: 0,
+            thursdayMinutes: 0,
+            fridayMinutes: 0,
+            saturdayMinutes: 0,
+            sundayMinutes: 60,
+          },
+        }) as never,
+      );
+
+      let repairCalls = 0;
+      const { step } = createMockStep();
+      const runStructuredAi = vi.fn(async (params) => {
+        if (params.stage === "roadmap_planner") {
+          return {
+            output: {
+              pedagogicalSummary: "Summary",
+              milestones: [
+                {
+                  tempId: "m1",
+                  title: "M1",
+                  targetDate: "2027-02-01",
+                  durationWeeks: 4,
+                  estimatedHours: 10,
+                  whyThisPhaseNow: "First",
+                  description: "Desc",
+                  competencyGoal: "Goal",
+                  exitProof: "Proof",
+                  exitCriteria: ["Crit 1"],
+                  prerequisiteTempIds: [],
+                  subSkills: [
+                    {
+                      topic: "Topic 1",
+                      whatYouWillMaster: "Master",
+                      commonMistake: "Mistake",
+                    },
+                  ],
+                },
+              ],
+            } satisfies MilestoneArchitectOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        if (params.stage === "roadmap_critic") {
+          return {
+            output: { passes: true, summary: "OK", defects: [] },
+            usage: { inputTokens: 5, outputTokens: 5, totalTokens: 10 },
+          };
+        }
+        if (params.prompt.includes("FULL_JOURNEY_OUTLINE")) {
+          return {
+            output: {
+              slots: [
+                {
+                  tempId: "s1",
+                  milestoneTempId: "m1",
+                  weekNumber: 1,
+                  dayNumber: 1,
+                  date: "2026-12-13",
+                  scheduledDateLabel: "Sun · Dec 13",
+                  title: "Opening Sunday drill",
+                  modality: "practice",
+                  durationMinutes: 30,
+                  focusSummary: "Focus",
+                  targetSubSkill: "Topic 1",
+                  isReferenceChallenge: false,
+                },
+                {
+                  tempId: "s2",
+                  milestoneTempId: "m1",
+                  weekNumber: 1,
+                  dayNumber: 2,
+                  // Scheduled on Monday rest day (mondayMinutes = 0) -> outlineVerification fails!
+                  date: "2026-12-14",
+                  scheduledDateLabel: "Mon · Dec 14",
+                  title: "Invalid rest-day outline slot",
+                  modality: "practice",
+                  durationMinutes: 30,
+                  focusSummary: "Rest day violation",
+                  targetSubSkill: "Topic 1",
+                  isReferenceChallenge: false,
+                },
+              ],
+            } satisfies FullJourneyOutlineOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        if (params.prompt.includes("REPAIR_CHALLENGES")) {
+          repairCalls += 1;
+          return {
+            output: { repairedChallenges: [] } satisfies RoadmapRepairOutput,
+            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          };
+        }
+        return {
+          output: makeRichChallenge({
+            durationMinutes: 30,
+            isReferenceChallenge: false,
+          }),
+          usage: { inputTokens: 20, outputTokens: 20, totalTokens: 40 },
+        };
+      });
+
+      const result = await executeRoadmapGeneration(
+        {
+          event,
+          step: step as unknown as Parameters<
+            typeof executeRoadmapGeneration
+          >[0]["step"],
+        },
+        {
+          runStructuredAi: runStructuredAi as never,
+          runWebSearch: async () => ({
+            sources: [],
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          }),
+          resolveStageTarget: defaultResolveTarget,
+        },
+      );
+
+      expect(result).toEqual({ status: "failed" });
+      expect(repairCalls).toBe(0);
+      expect(completeRoadmapProposal).not.toHaveBeenCalled();
+      expect(failRoadmapProposal).toHaveBeenCalled();
+      expect(recordLearningAnalyticsEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: "ai_roadmap_error",
+        }),
+      );
     } finally {
       vi.useRealTimers();
     }

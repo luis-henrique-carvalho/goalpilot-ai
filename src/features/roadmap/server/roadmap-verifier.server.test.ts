@@ -4,13 +4,18 @@ vi.mock("server-only", () => ({}));
 
 import type {
   ChallengeDesignOutput,
+  FullJourneyOutlineSlot,
   MilestoneArchitectOutput,
 } from "../roadmap-ai.schemas";
 import {
+  buildJourneyAvailability,
   filterAndCheckCuratedSources,
   isSafePublicHttpsUrl,
+  toPersistedJourneyRoadmapContent,
   toPersistedRoadmapContent,
+  verifyAndNormalizeSingleChallenge,
   verifyAndNormalizeWeek,
+  verifyFullJourneyOutline,
   verifyMilestonesTopology,
 } from "./roadmap-verifier.server";
 
@@ -481,6 +486,233 @@ describe("roadmap-verifier.server", () => {
           }),
         ],
       });
+    });
+  });
+
+  describe("full-journey availability, outline verification, and single-challenge JIT normalization", () => {
+    it("builds full-range availability from today to targetDate subtracting competing commitments", () => {
+      const days = buildJourneyAvailability({
+        today: "2026-12-14",
+        targetDate: "2026-12-23",
+        schedule: {
+          mondayMinutes: 60,
+          tuesdayMinutes: 0,
+          wednesdayMinutes: 45,
+          thursdayMinutes: 0,
+          fridayMinutes: 30,
+          saturdayMinutes: 0,
+          sundayMinutes: 0,
+        },
+        remainingDays: [
+          { date: "2026-12-14", minutes: 30 }, // Competing goal already took 30m on Mon Dec 14
+        ],
+        commitments: [{ date: "2026-12-21", durationMinutes: 20 }],
+      });
+
+      expect(days).toHaveLength(10);
+      expect(days.find((d) => d.date === "2026-12-14")?.minutes).toBe(30);
+      expect(days.find((d) => d.date === "2026-12-16")?.minutes).toBe(45);
+      expect(days.find((d) => d.date === "2026-12-21")?.minutes).toBe(40);
+      expect(days.find((d) => d.date === "2026-12-22")?.minutes).toBe(0);
+    });
+
+    it("verifies full-journey outline slots across multiple weeks and rejects capacity or milestone errors", () => {
+      const milestones = [
+        makeMilestone({ tempId: "m1", targetDate: "2026-12-21" }),
+        makeMilestone({
+          tempId: "m2",
+          targetDate: "2026-12-28",
+          prerequisiteTempIds: ["m1"],
+        }),
+      ];
+      const availability = [
+        { date: "2026-12-14", minutes: 45 },
+        { date: "2026-12-21", minutes: 45 },
+        { date: "2026-12-28", minutes: 45 },
+      ];
+      const validSlots: FullJourneyOutlineSlot[] = [
+        {
+          tempId: "s1",
+          milestoneTempId: "m1",
+          weekNumber: 1,
+          dayNumber: 1,
+          date: "2026-12-14",
+          scheduledDateLabel: "Mon · Dec 14",
+          title: "Baseline narrow parser",
+          modality: "practice",
+          durationMinutes: 45,
+          focusSummary: "Implement initial discriminated union parser",
+          targetSubSkill: "Type Narrowing",
+          isReferenceChallenge: true,
+        },
+        {
+          tempId: "s2",
+          milestoneTempId: "m2",
+          weekNumber: 2,
+          dayNumber: 2,
+          date: "2026-12-21",
+          scheduledDateLabel: "",
+          title: "Timed API simulation",
+          modality: "simulation",
+          durationMinutes: 45,
+          focusSummary: "Handle async webhook narrowing under timer",
+          targetSubSkill: "Type Narrowing",
+          isReferenceChallenge: false,
+        },
+      ];
+
+      const validResult = verifyFullJourneyOutline({
+        slots: validSlots,
+        milestones,
+        journeyAvailability: availability,
+        targetDate: "2026-12-28",
+        baselineStatus: "pending",
+        locale: "en",
+      });
+      expect(validResult.ok).toBe(true);
+      expect(validResult.normalizedSlots[1]?.scheduledDateLabel).toBeTruthy();
+
+      const invalidResult = verifyFullJourneyOutline({
+        slots: [
+          { ...validSlots[0]!, isReferenceChallenge: false },
+          {
+            ...validSlots[1]!,
+            milestoneTempId: "missing",
+            durationMinutes: 90,
+          },
+        ],
+        milestones,
+        journeyAvailability: availability,
+        targetDate: "2026-12-28",
+        baselineStatus: "pending",
+        locale: "en",
+      });
+      expect(invalidResult.ok).toBe(false);
+      expect(invalidResult.defects.map((d) => d.field)).toEqual(
+        expect.arrayContaining([
+          "isReferenceChallenge",
+          "milestoneTempId",
+          "durationMinutes",
+        ]),
+      );
+    });
+
+    it("normalizes a single JIT challenge and persists mixed hydrated + lightweight outline journey", () => {
+      const milestones = [makeMilestone()];
+      const single = verifyAndNormalizeSingleChallenge({
+        challenge: makeChallenge({
+          durationMinutes: 45,
+          steps: [
+            {
+              title: "Step 1",
+              instruction: "Read",
+              minutes: 10,
+              starterPromptOrCode: null,
+              checkpoint: "Done",
+            },
+            {
+              title: "Step 2",
+              instruction: "Practice",
+              minutes: 20,
+              starterPromptOrCode: null,
+              checkpoint: "Done",
+            },
+          ],
+          resources: [
+            {
+              title: "Verified",
+              url: "https://www.typescriptlang.org/docs/handbook/2/narrowing.html",
+              sourceType: "documentation",
+              focusSection: "Narrowing",
+              whyReadThis: "Ref",
+              searchQuery: "ts narrowing",
+            },
+            {
+              title: "Unverified",
+              url: "https://fake.example.com/nope",
+              sourceType: "article",
+              focusSection: "Intro",
+              whyReadThis: "Extra",
+              searchQuery: "ts unions",
+            },
+          ],
+        }),
+        milestones,
+        availableDayMinutes: 45,
+        targetDate: "2027-01-15",
+        verifiedUrls: [
+          "https://www.typescriptlang.org/docs/handbook/2/narrowing.html",
+        ],
+      });
+
+      expect(single.ok).toBe(true);
+      expect(
+        single.normalized.steps.reduce((sum, step) => sum + step.minutes, 0),
+      ).toBe(45);
+      expect(single.normalized.resources[0]?.verifiedByWebSearch).toBe(true);
+      expect(single.normalized.resources[1]?.url).toBeNull();
+      expect(single.normalized.resources[1]?.verifiedByWebSearch).toBe(false);
+
+      const slots: FullJourneyOutlineSlot[] = [
+        {
+          tempId: "s1",
+          milestoneTempId: "m1",
+          weekNumber: 1,
+          dayNumber: 1,
+          date: "2026-12-14",
+          scheduledDateLabel: "Mon · Dec 14",
+          title: "Practice Type Narrowing",
+          modality: "practice",
+          durationMinutes: 45,
+          focusSummary: "Implement discriminated union parser",
+          targetSubSkill: "Type Narrowing",
+          isReferenceChallenge: false,
+        },
+        {
+          tempId: "s2",
+          milestoneTempId: "m1",
+          weekNumber: 2,
+          dayNumber: 2,
+          date: "2026-12-21",
+          scheduledDateLabel: "Mon · Dec 21",
+          title: "Future JIT Review",
+          modality: "review",
+          durationMinutes: 30,
+          focusSummary: "Review exhaustiveness edge cases",
+          targetSubSkill: "Type Narrowing",
+          isReferenceChallenge: false,
+        },
+      ];
+
+      const persisted = toPersistedJourneyRoadmapContent({
+        architect: {
+          pedagogicalSummary: "Structured progression.",
+          milestones,
+        },
+        slots,
+        hydratedBySlotIndex: new Map([[0, single.normalized]]),
+        locale: "en",
+      });
+
+      expect(persisted.challenges).toHaveLength(2);
+      expect(persisted.challenges[0]).toMatchObject({
+        jitGenerated: true,
+        weekNumber: 1,
+        dayNumber: 1,
+        modality: "practice",
+        focusSummary: "Implement discriminated union parser",
+      });
+      expect(persisted.challenges[0]?.steps).toHaveLength(2);
+      expect(persisted.challenges[1]).toMatchObject({
+        jitGenerated: false,
+        weekNumber: 2,
+        dayNumber: 2,
+        modality: "review",
+        instructions: "Review exhaustiveness edge cases",
+        focusSummary: "Review exhaustiveness edge cases",
+      });
+      expect(persisted.challenges[1]?.steps).toBeUndefined();
+      expect(persisted.challenges[1]?.conceptBriefing).toBeUndefined();
     });
   });
 });

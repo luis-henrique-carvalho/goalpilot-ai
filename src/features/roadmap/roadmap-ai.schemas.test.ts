@@ -1,11 +1,12 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { assertStrictAiOutputSchema } from "@/test-utils/ai-schema-assertions";
 import {
   challengeDesignOutputSchema,
+  challengeModalitySchema,
+  fullJourneyOutlineOutputSchema,
   milestoneArchitectOutputSchema,
   roadmapCriticOutputSchema,
   roadmapRepairOutputSchema,
-  weekPlanOutlineOutputSchema,
 } from "./roadmap-ai.schemas";
 
 describe("roadmap-ai.schemas strict JSON Schema compliance", () => {
@@ -16,11 +17,21 @@ describe("roadmap-ai.schemas strict JSON Schema compliance", () => {
     );
   });
 
-  it("verifies weekPlanOutlineOutputSchema is strict JSON-Schema compliant", async () => {
+  it("verifies fullJourneyOutlineOutputSchema is strict JSON-Schema compliant and validates modalities", async () => {
     await assertStrictAiOutputSchema(
-      weekPlanOutlineOutputSchema,
-      "weekPlanOutlineOutputSchema",
+      fullJourneyOutlineOutputSchema,
+      "fullJourneyOutlineOutputSchema",
     );
+    for (const modality of [
+      "speaking",
+      "practice",
+      "reading",
+      "simulation",
+      "review",
+    ]) {
+      expect(challengeModalitySchema.parse(modality)).toBe(modality);
+    }
+    expect(challengeModalitySchema.safeParse("invalid").success).toBe(false);
   });
 
   it("verifies challengeDesignOutputSchema is strict JSON-Schema compliant", async () => {

@@ -15,23 +15,22 @@ import {
 } from "@/features/goals/goals.schemas";
 import { recordLearningAnalyticsEvent } from "@/features/goals/server/goals.server";
 import {
-  getRemainingAvailability,
   getWeekStart,
   validateRoadmapContent,
   type RoadmapContent,
 } from "@/features/roadmap/roadmap.schemas";
 import {
   challengeDesignOutputSchema,
+  fullJourneyOutlineOutputSchema,
   milestoneArchitectOutputSchema,
   roadmapCriticOutputSchema,
   roadmapRepairOutputSchema,
-  weekPlanOutlineOutputSchema,
   type ChallengeDesignOutput,
+  type FullJourneyOutlineSlot,
   type MilestoneArchitectItem,
   type MilestoneArchitectOutput,
   type RoadmapCriticDefect,
   type RoadmapCriticOutput,
-  type WeekPlanSlot,
 } from "@/features/roadmap/roadmap-ai.schemas";
 import { getOtherGoalChallengesForUser } from "@/features/roadmap/server/roadmap-approval.server";
 import {
@@ -40,9 +39,11 @@ import {
   loadRoadmapGenerationContext,
 } from "@/features/roadmap/server/roadmap.server";
 import {
+  buildJourneyAvailability,
   filterAndCheckCuratedSources,
-  toPersistedRoadmapContent,
+  toPersistedJourneyRoadmapContent,
   verifyAndNormalizeWeek,
+  verifyFullJourneyOutline,
   verifyMilestonesTopology,
   type CuratedResource,
   type CuratedSourceCandidate,
@@ -63,6 +64,8 @@ import { logger } from "@/lib/observability/logger.server";
 
 const STAGE_TIMEOUT_MS = 60_000;
 const WEB_SEARCH_TIMEOUT_MS = 25_000;
+const MAX_OPENING_HYDRATED_SESSIONS = 2;
+const MAX_OUTLINE_PROMPT_OPEN_DAYS = 450;
 
 const eventSchema = z.object({
   userId: z.string().min(1),
@@ -164,7 +167,7 @@ function languageInstruction(locale: string): string {
     : "Write all learner-facing text strictly in English (en).";
 }
 
-async function defaultRunStructuredAi<TSchema extends z.ZodTypeAny>(
+export async function defaultRunStructuredAi<TSchema extends z.ZodTypeAny>(
   params: StructuredAiCallParams<TSchema>,
 ): Promise<StructuredAiCallResult<z.infer<TSchema>>> {
   const languageModel = createLanguageModel(
@@ -190,7 +193,7 @@ async function defaultRunStructuredAi<TSchema extends z.ZodTypeAny>(
   };
 }
 
-async function defaultRunWebSearch(
+export async function defaultRunWebSearch(
   params: WebSearchCallParams,
 ): Promise<WebSearchCallResult> {
   const languageModel = createLanguageModel(
@@ -254,18 +257,12 @@ async function getAvailableMinutes(
     now,
     db,
   });
-  return getRemainingAvailability(today, context.schedule)
-    .filter((day) => day.date <= context.goal.targetDate)
-    .map((day) => ({
-      ...day,
-      minutes: Math.max(
-        0,
-        day.minutes -
-          commitments
-            .filter((item) => item.date === day.date)
-            .reduce((total, item) => total + item.durationMinutes, 0),
-      ),
-    }));
+  return buildJourneyAvailability({
+    today,
+    targetDate: context.goal.targetDate,
+    schedule: context.schedule,
+    commitments,
+  });
 }
 
 function buildArchitectPrompt(
@@ -317,31 +314,39 @@ function buildCuratorPrompt(
   };
 }
 
-function buildWeekOutlinePrompt(
+function buildFullJourneyOutlinePrompt(
   context: RoadmapContext,
   milestones: readonly MilestoneArchitectItem[],
+  journeyAvailability: readonly { date: string; minutes: number }[],
   today: string,
 ): { system: string; prompt: string } {
+  const openDays = journeyAvailability
+    .filter((day) => day.minutes > 0)
+    .slice(0, MAX_OUTLINE_PROMPT_OPEN_DAYS);
   return {
     system: [
-      "You are the GoalPilot AI Week Planner (Stage 2b Outline).",
+      "You are the GoalPilot AI Full-Journey Planner (Stage 2b Outline).",
       languageInstruction(context.proposal.locale),
-      "Allocate concrete study sessions ONLY on dates in openDays (with durationMinutes <= each day's available minutes).",
+      "Generate the COMPLETE scheduled outline of Challenges across the full journey from today through goal.targetDate, covering ALL milestones in chronological progression.",
+      "Schedule sessions ONLY on dates in openDays (with durationMinutes <= each day's available minutes).",
+      "For each slot provide: tempId, milestoneTempId, weekNumber (1-based from week1Start), dayNumber (1..N sequential), date, scheduledDateLabel (short label e.g. 'Mon · Dec 14' or 'Seg · 14 dez'), title, modality ('speaking' | 'practice' | 'reading' | 'simulation' | 'review'), durationMinutes, focusSummary, targetSubSkill, and isReferenceChallenge.",
       context.goal.baselineStatus === "pending"
         ? "CRITICAL: baselineStatus is 'pending'. Slot #1 MUST have isReferenceChallenge=true and be calibrated as a diagnostic starting check aligned to goal.firstChallenge and goal.successCriterion."
         : "Calibrate sessions to currentLevel and diagnosticContext.",
       "Avoid repeating masteredTopics as introductory drills.",
     ].join("\n"),
     prompt: JSON.stringify({
-      stage: "WEEK_OUTLINE",
+      stage: "FULL_JOURNEY_OUTLINE",
       today,
+      week1Start: getWeekStart(today),
       goal: context.goal,
-      openDays: context.remainingDays.filter((day) => day.minutes > 0),
+      openDays,
       milestones: milestones.map((m) => ({
         tempId: m.tempId,
         title: m.title,
         targetDate: m.targetDate,
         competencyGoal: m.competencyGoal,
+        exitProof: m.exitProof,
         subSkills: m.subSkills.map((s) => s.topic),
       })),
       masteredTopics: context.masteredTopics,
@@ -351,7 +356,7 @@ function buildWeekOutlinePrompt(
 
 function buildChallengeDesignPrompt(params: {
   context: RoadmapContext;
-  slot: WeekPlanSlot;
+  slot: FullJourneyOutlineSlot;
   slotIndex: number;
   milestone: MilestoneArchitectItem;
   curatedCatalog: readonly CuratedResource[];
@@ -367,7 +372,7 @@ function buildChallengeDesignPrompt(params: {
   } = params;
   return {
     system: [
-      "You are the GoalPilot AI Session Designer (Stage 2b Deep Session).",
+      "You are the GoalPilot AI Session Designer (Stage 2b Opening Session Hydration).",
       languageInstruction(context.proposal.locale),
       "Design ONE deeply actionable study Challenge matching the assigned date, durationMinutes, and milestoneTempId.",
       "Include: concrete conceptBriefing (title, explanation, mentalModelSummary), commonPitfalls[], timed steps[] whose minutes sum EXACTLY to durationMinutes (with starterPromptOrCode when helpful and clear checkpoint), concrete deliverable (artifact + constraints[]), concise hint, annotated workedExample (title, codeOrSample, walkthrough[]), and Good-vs-Shallow selfCheckRubric[].",
@@ -396,20 +401,22 @@ function buildChallengeDesignPrompt(params: {
 function buildCriticPrompt(params: {
   context: RoadmapContext;
   architect: MilestoneArchitectOutput;
+  outlineSlots: readonly FullJourneyOutlineSlot[];
   challenges: readonly ChallengeDesignOutput[];
 }): { system: string; prompt: string } {
   return {
     system: [
       "You are an independent Pedagogical Critic (Stage 3).",
       languageInstruction(params.context.proposal.locale),
-      "Evaluate alignment with goal, diagnosticContext (tools, blockers, preferences, constraints), pending baseline diagnostic calibration, progression clarity, concreteness of deliverables/rubrics, and non-repetition of masteredTopics.",
-      "Set passes=false with specific challengeIndex defects only when meaningful pedagogical or structural defects exist.",
+      "Evaluate alignment with goal, diagnosticContext (tools, blockers, preferences, constraints), pending baseline diagnostic calibration, full-journey outline progression across milestones, concreteness of deliverables/rubrics on opening sessions, and non-repetition of masteredTopics.",
+      "Set passes=false with specific challengeIndex defects (indexing into challenges[]) only when meaningful pedagogical or structural defects exist.",
     ].join("\n"),
     prompt: JSON.stringify({
       stage: "PEDAGOGICAL_CRITIC",
       goal: params.context.goal,
       masteredTopics: params.context.masteredTopics,
       milestones: params.architect.milestones,
+      outlineSlots: params.outlineSlots,
       challenges: params.challenges,
     }),
   };
@@ -569,34 +576,61 @@ async function runStage2aCurator(params: {
   }
 }
 
-function resolveWeekSlots(
-  outlineSlots: readonly WeekPlanSlot[],
+function resolveJourneySlots(
+  outlineSlots: readonly FullJourneyOutlineSlot[],
   openDays: readonly { date: string; minutes: number }[],
   context: RoadmapContext,
   fallbackMilestone: MilestoneArchitectItem,
-): WeekPlanSlot[] {
-  if (outlineSlots.length > 0) {
-    return [...outlineSlots];
+): FullJourneyOutlineSlot[] {
+  const slots: FullJourneyOutlineSlot[] =
+    outlineSlots.length > 0
+      ? [...outlineSlots]
+      : [
+          {
+            tempId: "slot-1",
+            milestoneTempId: fallbackMilestone.tempId,
+            weekNumber: 1,
+            dayNumber: 1,
+            date: openDays[0]!.date,
+            scheduledDateLabel: openDays[0]!.date,
+            title: context.goal.firstChallenge,
+            modality: "practice",
+            durationMinutes: Math.min(45, openDays[0]!.minutes),
+            focusSummary: fallbackMilestone.competencyGoal,
+            targetSubSkill:
+              fallbackMilestone.subSkills[0]?.topic ?? fallbackMilestone.title,
+            isReferenceChallenge: context.goal.baselineStatus === "pending",
+          },
+        ];
+
+  if (context.goal.baselineStatus === "pending" && slots.length > 0) {
+    slots[0] = { ...slots[0]!, isReferenceChallenge: true };
   }
-  return [
-    {
-      tempId: "slot-1",
-      date: openDays[0]!.date,
-      durationMinutes: Math.min(45, openDays[0]!.minutes),
-      milestoneTempId: fallbackMilestone.tempId,
-      isReferenceChallenge: context.goal.baselineStatus === "pending",
-      title: context.goal.firstChallenge,
-      sessionFocus: fallbackMilestone.competencyGoal,
-      targetSubSkill:
-        fallbackMilestone.subSkills[0]?.topic ?? fallbackMilestone.title,
-    },
-  ];
+  return slots;
 }
 
-async function designSingleWeekChallenge(params: {
+function selectOpeningHydrationIndices(
+  slots: readonly FullJourneyOutlineSlot[],
+): number[] {
+  if (slots.length === 0) return [];
+  const indices = [0];
+  const openingWeekStart = getWeekStart(slots[0]!.date);
+  for (
+    let index = 1;
+    index < slots.length && indices.length < MAX_OPENING_HYDRATED_SESSIONS;
+    index += 1
+  ) {
+    if (getWeekStart(slots[index]!.date) === openingWeekStart) {
+      indices.push(index);
+    }
+  }
+  return indices;
+}
+
+async function designSingleOpeningChallenge(params: {
   step: RoadmapStep;
   context: RoadmapContext;
-  slot: WeekPlanSlot;
+  slot: FullJourneyOutlineSlot;
   index: number;
   milestone: MilestoneArchitectItem;
   curatedResources: readonly CuratedResource[];
@@ -616,7 +650,7 @@ async function designSingleWeekChallenge(params: {
   });
 
   const result = await params.step.ai.wrap(
-    `design-week-challenge-${params.index}`,
+    `design-opening-challenge-${params.index}`,
     async (stepInput: {
       provider: AiProvider;
       model: string;
@@ -650,29 +684,25 @@ async function designSingleWeekChallenge(params: {
   };
 }
 
-async function runStage2bWeekDesign(params: {
+async function runOutlineStep(params: {
   step: RoadmapStep;
   context: RoadmapContext;
   architect: MilestoneArchitectOutput;
+  journeyAvailability: readonly { date: string; minutes: number }[];
   today: string;
   designerTarget: ResolvedAiTarget;
-  curatedResources: readonly CuratedResource[];
   resolveTarget: (stage: AiStageRole) => ResolvedAiTarget;
   runStructuredAi: NonNullable<RoadmapJobDeps["runStructuredAi"]>;
   usageTotals: UsageTotals;
-}): Promise<ChallengeDesignOutput[]> {
-  const openDays = params.context.remainingDays.filter(
-    (day) => day.minutes > 0,
-  );
-  if (openDays.length === 0) return [];
-
-  const outlinePrompt = buildWeekOutlinePrompt(
+}): Promise<FullJourneyOutlineSlot[]> {
+  const outlinePrompt = buildFullJourneyOutlinePrompt(
     params.context,
     params.architect.milestones,
+    params.journeyAvailability,
     params.today,
   );
   const outlineResult = await params.step.ai.wrap(
-    "design-week-outline",
+    "outline-full-journey",
     async (stepInput: {
       provider: AiProvider;
       model: string;
@@ -685,7 +715,7 @@ async function runStage2bWeekDesign(params: {
         provider: stepInput.provider,
         model: stepInput.model,
         apiKey: resolved.apiKey,
-        schema: weekPlanOutlineOutputSchema,
+        schema: fullJourneyOutlineOutputSchema,
         system: stepInput.system,
         prompt: stepInput.prompt,
       });
@@ -698,44 +728,75 @@ async function runStage2bWeekDesign(params: {
     },
   );
   addUsage(params.usageTotals, outlineResult.usage);
+  return outlineResult.output.slots;
+}
 
+async function runStage2bFullJourneyAndOpening(params: {
+  step: RoadmapStep;
+  context: RoadmapContext;
+  architect: MilestoneArchitectOutput;
+  journeyAvailability: readonly { date: string; minutes: number }[];
+  today: string;
+  designerTarget: ResolvedAiTarget;
+  curatedResources: readonly CuratedResource[];
+  resolveTarget: (stage: AiStageRole) => ResolvedAiTarget;
+  runStructuredAi: NonNullable<RoadmapJobDeps["runStructuredAi"]>;
+  usageTotals: UsageTotals;
+}): Promise<{
+  outlineSlots: FullJourneyOutlineSlot[];
+  openingIndices: number[];
+  openingChallenges: ChallengeDesignOutput[];
+}> {
+  const openDays = params.journeyAvailability.filter((day) => day.minutes > 0);
+  if (openDays.length === 0) {
+    return { outlineSlots: [], openingIndices: [], openingChallenges: [] };
+  }
+
+  const rawSlots = await runOutlineStep(params);
   const fallbackMilestone = params.architect.milestones[0]!;
-  const slots = resolveWeekSlots(
-    outlineResult.output.slots,
+  const outlineSlots = resolveJourneySlots(
+    rawSlots,
     openDays,
     params.context,
     fallbackMilestone,
   );
+  const openingIndices = selectOpeningHydrationIndices(outlineSlots);
   const milestoneById = new Map(
     params.architect.milestones.map((m) => [m.tempId, m]),
   );
 
   const sessionResults = await Promise.all(
-    slots.map((slot, index) =>
-      designSingleWeekChallenge({
+    openingIndices.map((slotIndex) => {
+      const slot = outlineSlots[slotIndex]!;
+      return designSingleOpeningChallenge({
         step: params.step,
         context: params.context,
         slot,
-        index,
+        index: slotIndex,
         milestone: milestoneById.get(slot.milestoneTempId) ?? fallbackMilestone,
         curatedResources: params.curatedResources,
         designerTarget: params.designerTarget,
         resolveTarget: params.resolveTarget,
         runStructuredAi: params.runStructuredAi,
-      }),
-    ),
+      });
+    }),
   );
 
-  return sessionResults.map((res) => {
-    addUsage(params.usageTotals, res.usage);
-    return res.output;
-  });
+  return {
+    outlineSlots,
+    openingIndices,
+    openingChallenges: sessionResults.map((res) => {
+      addUsage(params.usageTotals, res.usage);
+      return res.output;
+    }),
+  };
 }
 
 async function runCriticStep(params: {
   step: RoadmapStep;
   context: RoadmapContext;
   architect: MilestoneArchitectOutput;
+  outlineSlots: readonly FullJourneyOutlineSlot[];
   challenges: readonly ChallengeDesignOutput[];
   criticTarget: ResolvedAiTarget;
   resolveTarget: (stage: AiStageRole) => ResolvedAiTarget;
@@ -745,6 +806,7 @@ async function runCriticStep(params: {
   const criticPrompt = buildCriticPrompt({
     context: params.context,
     architect: params.architect,
+    outlineSlots: params.outlineSlots,
     challenges: params.challenges,
   });
   const criticResult = await params.step.ai.wrap(
@@ -849,11 +911,96 @@ async function runBoundedRepairPass(params: {
   }
 }
 
+async function runStage3RepairAndFinalize(params: {
+  step: RoadmapStep;
+  context: RoadmapContext;
+  architect: MilestoneArchitectOutput;
+  outlineVerification: ReturnType<typeof verifyFullJourneyOutline>;
+  initialVerification: ReturnType<typeof verifyAndNormalizeWeek>;
+  criticOutput: RoadmapCriticOutput;
+  workingChallenges: ChallengeDesignOutput[];
+  verifyParams: {
+    milestones: readonly MilestoneArchitectItem[];
+    remainingDays: readonly { date: string; minutes: number }[];
+    targetDate: string;
+    baselineStatus: BaselineStatus;
+    masteredTopics: readonly string[];
+    verifiedUrls: readonly string[];
+  };
+  openingIndices: readonly number[];
+  curatedResources: readonly CuratedResource[];
+  designerTarget: ResolvedAiTarget;
+  resolveTarget: (stage: AiStageRole) => ResolvedAiTarget;
+  runStructuredAi: NonNullable<RoadmapJobDeps["runStructuredAi"]>;
+  usageTotals: UsageTotals;
+}) {
+  if (!params.outlineVerification.ok) {
+    const allDefects = [
+      ...params.outlineVerification.defects,
+      ...params.initialVerification.defects,
+    ];
+    throw new Error(
+      `Roadmap verification failed: ${allDefects.map((d) => d.issue).join("; ")}`,
+    );
+  }
+
+  let verification = params.initialVerification;
+  const needsRepair = !verification.ok || !params.criticOutput.passes;
+  let repairAttempted = false;
+
+  if (needsRepair && params.workingChallenges.length > 0) {
+    repairAttempted = true;
+    await runBoundedRepairPass({
+      step: params.step,
+      context: params.context,
+      architect: params.architect,
+      workingChallenges: params.workingChallenges,
+      defects: [...verification.defects, ...params.criticOutput.defects],
+      curatedResources: params.curatedResources,
+      designerTarget: params.designerTarget,
+      resolveTarget: params.resolveTarget,
+      runStructuredAi: params.runStructuredAi,
+      usageTotals: params.usageTotals,
+    });
+    verification = verifyAndNormalizeWeek({
+      challenges: params.workingChallenges,
+      ...params.verifyParams,
+    });
+  }
+
+  if (!verification.ok) {
+    throw new Error(
+      `Roadmap verification failed: ${verification.defects.map((d) => d.issue).join("; ")}`,
+    );
+  }
+
+  const hydratedBySlotIndex = new Map<number, NormalizedChallengeDesign>();
+  params.openingIndices.forEach((slotIndex, hydratedIdx) => {
+    const normalized = verification.normalizedChallenges[hydratedIdx];
+    if (normalized) hydratedBySlotIndex.set(slotIndex, normalized);
+  });
+
+  return {
+    content: toPersistedJourneyRoadmapContent({
+      architect: params.architect,
+      slots: params.outlineVerification.normalizedSlots,
+      hydratedBySlotIndex,
+      locale: params.context.proposal.locale,
+    }),
+    normalizedChallenges: verification.normalizedChallenges,
+    criticPassed: params.criticOutput.passes,
+    repairAttempted,
+  };
+}
+
 async function runStage3VerifyAndCritique(params: {
   step: RoadmapStep;
   context: RoadmapContext;
   architect: MilestoneArchitectOutput;
-  designedChallenges: ChallengeDesignOutput[];
+  journeyAvailability: readonly { date: string; minutes: number }[];
+  outlineSlots: readonly FullJourneyOutlineSlot[];
+  openingIndices: readonly number[];
+  openingChallenges: ChallengeDesignOutput[];
   curatedResources: readonly CuratedResource[];
   verifiedUrls: readonly string[];
   designerTarget: ResolvedAiTarget;
@@ -867,17 +1014,26 @@ async function runStage3VerifyAndCritique(params: {
   criticPassed: boolean;
   repairAttempted: boolean;
 }> {
-  const workingChallenges = [...params.designedChallenges];
+  const outlineVerification = verifyFullJourneyOutline({
+    slots: params.outlineSlots,
+    milestones: params.architect.milestones,
+    journeyAvailability: params.journeyAvailability,
+    targetDate: params.context.goal.targetDate,
+    baselineStatus: params.context.goal.baselineStatus,
+    locale: params.context.proposal.locale,
+  });
+
+  const workingChallenges = [...params.openingChallenges];
   const verifyParams = {
     milestones: params.architect.milestones,
-    remainingDays: params.context.remainingDays,
+    remainingDays: params.journeyAvailability,
     targetDate: params.context.goal.targetDate,
     baselineStatus: params.context.goal.baselineStatus,
     masteredTopics: params.context.masteredTopics,
     verifiedUrls: params.verifiedUrls,
   };
 
-  let verification = verifyAndNormalizeWeek({
+  const initialVerification = verifyAndNormalizeWeek({
     challenges: workingChallenges,
     ...verifyParams,
   });
@@ -886,6 +1042,7 @@ async function runStage3VerifyAndCritique(params: {
     step: params.step,
     context: params.context,
     architect: params.architect,
+    outlineSlots: outlineVerification.normalizedSlots,
     challenges: workingChallenges,
     criticTarget: params.criticTarget,
     resolveTarget: params.resolveTarget,
@@ -893,44 +1050,22 @@ async function runStage3VerifyAndCritique(params: {
     usageTotals: params.usageTotals,
   });
 
-  const needsRepair = !verification.ok || !criticOutput.passes;
-  let repairAttempted = false;
-
-  if (needsRepair && workingChallenges.length > 0) {
-    repairAttempted = true;
-    await runBoundedRepairPass({
-      step: params.step,
-      context: params.context,
-      architect: params.architect,
-      workingChallenges,
-      defects: [...verification.defects, ...criticOutput.defects],
-      curatedResources: params.curatedResources,
-      designerTarget: params.designerTarget,
-      resolveTarget: params.resolveTarget,
-      runStructuredAi: params.runStructuredAi,
-      usageTotals: params.usageTotals,
-    });
-    verification = verifyAndNormalizeWeek({
-      challenges: workingChallenges,
-      ...verifyParams,
-    });
-  }
-
-  if (!verification.ok) {
-    throw new Error(
-      `Roadmap verification failed: ${verification.defects.map((d) => d.issue).join("; ")}`,
-    );
-  }
-
-  return {
-    content: toPersistedRoadmapContent(
-      params.architect,
-      verification.normalizedChallenges,
-    ),
-    normalizedChallenges: verification.normalizedChallenges,
-    criticPassed: criticOutput.passes,
-    repairAttempted,
-  };
+  return runStage3RepairAndFinalize({
+    step: params.step,
+    context: params.context,
+    architect: params.architect,
+    outlineVerification,
+    initialVerification,
+    criticOutput,
+    workingChallenges,
+    verifyParams,
+    openingIndices: params.openingIndices,
+    curatedResources: params.curatedResources,
+    designerTarget: params.designerTarget,
+    resolveTarget: params.resolveTarget,
+    runStructuredAi: params.runStructuredAi,
+    usageTotals: params.usageTotals,
+  });
 }
 
 async function saveGeneratedRoadmap(params: {
@@ -1223,6 +1358,13 @@ async function executeAllRoadmapStages(params: {
   const runStructuredAi = deps.runStructuredAi ?? defaultRunStructuredAi;
   const runWebSearch = deps.runWebSearch ?? defaultRunWebSearch;
 
+  const journeyAvailability = buildJourneyAvailability({
+    today,
+    targetDate: context.goal.targetDate,
+    schedule: context.schedule,
+    remainingDays: context.remainingDays,
+  });
+
   const architect = await runStage1Architect({
     step,
     context,
@@ -1242,10 +1384,11 @@ async function executeAllRoadmapStages(params: {
     checkUrlReachable: deps.checkUrlReachable,
     usageTotals,
   });
-  const designedChallenges = await runStage2bWeekDesign({
+  const stage2b = await runStage2bFullJourneyAndOpening({
     step,
     context,
     architect,
+    journeyAvailability,
     today,
     designerTarget,
     curatedResources: curation.curatedResources,
@@ -1257,7 +1400,10 @@ async function executeAllRoadmapStages(params: {
     step,
     context,
     architect,
-    designedChallenges,
+    journeyAvailability,
+    outlineSlots: stage2b.outlineSlots,
+    openingIndices: stage2b.openingIndices,
+    openingChallenges: stage2b.openingChallenges,
     curatedResources: curation.curatedResources,
     verifiedUrls: curation.verifiedUrls,
     designerTarget,
@@ -1384,10 +1530,10 @@ async function runRoadmapStagesAndPersist(params: {
 }
 
 /**
- * Durable 3-stage Learning Roadmap generation workflow:
- * 1. `architect-milestones`: Milestone arc + deterministic topology check
+ * Durable 2-tier Learning Roadmap generation workflow:
+ * 1. `architect-milestones`: Full Milestone arc through goal.targetDate + deterministic topology check
  * 2a. `curate-study-resources`: Native provider web search + safe HTTPS URL grounding
- * 2b. `design-week-outline` + per-challenge `design-week-challenge-*`: Deep week sessions
+ * 2b. `outline-full-journey` + opening `design-opening-challenge-*`: Full scheduled outline + pre-hydrated opening sessions (`jitGenerated = true`)
  * 3. `verify-and-critique` + max 1 bounded `repair-week-challenges`: Symbolic verifier + Critic
  */
 export async function executeRoadmapGeneration(

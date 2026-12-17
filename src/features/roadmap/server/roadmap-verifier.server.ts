@@ -9,6 +9,7 @@ import {
 import type { RoadmapContent } from "@/features/roadmap/roadmap.schemas";
 import type {
   ChallengeDesignOutput,
+  FullJourneyOutlineSlot,
   MilestoneArchitectItem,
   MilestoneArchitectOutput,
   RoadmapCriticDefect,
@@ -16,6 +17,8 @@ import type {
 
 const URL_CHECK_TIMEOUT_MS = 2500;
 const MAX_CURATED_SOURCES = 12;
+const MAX_JOURNEY_DAYS = 1095;
+const MAX_JOURNEY_SLOTS = 500;
 
 export interface CuratedSourceCandidate {
   url: string;
@@ -858,16 +861,10 @@ function toPersistedMilestone(
   };
 }
 
-function toPersistedChallenge(
+export function toPersistedChallengeDeepFields(
   challenge: NormalizedChallengeDesign,
-  index: number,
-): RoadmapContent["challenges"][number] {
+) {
   return {
-    id: `challenge-${index + 1}`,
-    milestoneId: challenge.milestoneTempId,
-    title: challenge.title.trim(),
-    date: challenge.date,
-    durationMinutes: challenge.durationMinutes,
     instructions: challenge.instructions.trim(),
     completionCriterion: challenge.completionCriterion.trim(),
     whyItMatters: challenge.whyItMatters.trim(),
@@ -920,8 +917,447 @@ function toPersistedChallenge(
       focusSection: resource.focusSection,
       whyReadThis: resource.whyReadThis,
     })),
+  };
+}
+
+function toPersistedChallenge(
+  challenge: NormalizedChallengeDesign,
+  index: number,
+): RoadmapContent["challenges"][number] {
+  return {
+    id: `challenge-${index + 1}`,
+    milestoneId: challenge.milestoneTempId,
+    title: challenge.title.trim(),
+    date: challenge.date,
+    durationMinutes: challenge.durationMinutes,
+    ...toPersistedChallengeDeepFields(challenge),
     isReferenceChallenge: challenge.isReferenceChallenge,
   };
+}
+
+function formatScheduledDateLabel(isoDate: string, locale: string): string {
+  const date = new Date(`${isoDate}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) return isoDate;
+  const intlLocale = locale === "pt-BR" ? "pt-BR" : "en-US";
+  const weekday = new Intl.DateTimeFormat(intlLocale, {
+    weekday: "short",
+    timeZone: "UTC",
+  })
+    .format(date)
+    .replace(/\.$/, "");
+  const monthDay = new Intl.DateTimeFormat(intlLocale, {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  })
+    .format(date)
+    .replace(/\.$/, "");
+  return `${weekday} · ${monthDay}`;
+}
+
+/**
+ * Summarizes daily study availability and overbooked dates from `today` through
+ * `targetDate`, preserving pre-computed `remainingDays` and subtracting
+ * competing commitments on any remaining dates.
+ */
+export function summarizeJourneyAvailability(params: {
+  today: string;
+  targetDate: string;
+  schedule: DailyMinutesFields;
+  remainingDays?: readonly { date: string; minutes: number }[];
+  commitments?: readonly { date: string; durationMinutes: number }[];
+}): {
+  availability: { date: string; minutes: number }[];
+  overbookedDates: Set<string>;
+} {
+  const { today, targetDate, schedule, remainingDays, commitments } = params;
+  const overbookedDates = new Set<string>();
+  if (
+    !isValidIsoCalendarDate(today) ||
+    !isValidIsoCalendarDate(targetDate) ||
+    targetDate < today
+  ) {
+    return { availability: [], overbookedDates };
+  }
+
+  const minutesByIsoDay = [
+    schedule.mondayMinutes,
+    schedule.tuesdayMinutes,
+    schedule.wednesdayMinutes,
+    schedule.thursdayMinutes,
+    schedule.fridayMinutes,
+    schedule.saturdayMinutes,
+    schedule.sundayMinutes,
+  ];
+  const remainingByDate = new Map(
+    (remainingDays ?? []).map((day) => [day.date, day.minutes]),
+  );
+  const commitmentByDate = new Map<string, number>();
+  for (const item of commitments ?? []) {
+    commitmentByDate.set(
+      item.date,
+      (commitmentByDate.get(item.date) ?? 0) + item.durationMinutes,
+    );
+  }
+
+  const start = new Date(`${today}T00:00:00.000Z`);
+  const end = new Date(`${targetDate}T00:00:00.000Z`);
+  const totalDays = Math.min(
+    MAX_JOURNEY_DAYS,
+    Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1,
+  );
+
+  const days: { date: string; minutes: number }[] = [];
+  for (let offset = 0; offset < totalDays; offset += 1) {
+    const current = new Date(start);
+    current.setUTCDate(current.getUTCDate() + offset);
+    const date = current.toISOString().slice(0, 10);
+    const precomputed = remainingByDate.get(date);
+    if (precomputed !== undefined) {
+      if (precomputed < 0) overbookedDates.add(date);
+      days.push({ date, minutes: Math.max(0, precomputed) });
+      continue;
+    }
+    const isoDay = (current.getUTCDay() + 6) % 7;
+    const base = minutesByIsoDay[isoDay] ?? 0;
+    const occupied = commitmentByDate.get(date) ?? 0;
+    if (occupied > base) overbookedDates.add(date);
+    days.push({ date, minutes: Math.max(0, base - occupied) });
+  }
+  return { availability: days, overbookedDates };
+}
+
+/**
+ * Builds daily study availability from `today` through `targetDate`, preserving
+ * pre-computed `remainingDays` for the current week and subtracting competing
+ * commitments on any remaining dates.
+ */
+export function buildJourneyAvailability(params: {
+  today: string;
+  targetDate: string;
+  schedule: DailyMinutesFields;
+  remainingDays?: readonly { date: string; minutes: number }[];
+  commitments?: readonly { date: string; durationMinutes: number }[];
+}): { date: string; minutes: number }[] {
+  return summarizeJourneyAvailability(params).availability;
+}
+
+function normalizeOutlineSlotFields(
+  slot: FullJourneyOutlineSlot,
+  index: number,
+  locale: string,
+): FullJourneyOutlineSlot {
+  return {
+    ...slot,
+    tempId: slot.tempId.trim() || `slot-${index + 1}`,
+    milestoneTempId: slot.milestoneTempId.trim(),
+    weekNumber: Math.max(
+      1,
+      Math.round(Number.isFinite(slot.weekNumber) ? slot.weekNumber : 1),
+    ),
+    dayNumber: Math.max(
+      1,
+      Math.round(Number.isFinite(slot.dayNumber) ? slot.dayNumber : index + 1),
+    ),
+    date: slot.date.trim(),
+    scheduledDateLabel:
+      slot.scheduledDateLabel.trim() ||
+      formatScheduledDateLabel(slot.date, locale),
+    title: slot.title.trim(),
+    durationMinutes: Math.max(
+      1,
+      Math.round(
+        Number.isFinite(slot.durationMinutes) ? slot.durationMinutes : 1,
+      ),
+    ),
+    focusSummary: slot.focusSummary.trim(),
+    targetSubSkill: slot.targetSubSkill.trim(),
+  };
+}
+
+function normalizeAndValidateOutlineSlot(params: {
+  slot: FullJourneyOutlineSlot;
+  index: number;
+  locale: string;
+  targetDate: string;
+  milestoneIds: ReadonlySet<string>;
+  initialCapacity: ReadonlyMap<string, number>;
+  remainingCapacity: Map<string, number>;
+  defects: RoadmapCriticDefect[];
+}): FullJourneyOutlineSlot {
+  const { slot, index, defects } = params;
+  const normalized = normalizeOutlineSlotFields(slot, index, params.locale);
+
+  if (!params.milestoneIds.has(normalized.milestoneTempId)) {
+    defects.push({
+      challengeIndex: index,
+      field: "milestoneTempId",
+      issue: `Unknown milestoneTempId "${normalized.milestoneTempId}"`,
+      repairInstruction: "Reference an existing milestone tempId from Stage 1.",
+    });
+  }
+  if (!normalized.title) {
+    defects.push({
+      challengeIndex: index,
+      field: "title",
+      issue: `Outline slot ${index} title must not be empty`,
+      repairInstruction: "Provide a concise, actionable session title.",
+    });
+  }
+  if (!normalized.focusSummary) {
+    defects.push({
+      challengeIndex: index,
+      field: "focusSummary",
+      issue: `Outline slot ${index} focusSummary must not be empty`,
+      repairInstruction: "Provide a clear focusSummary for the session.",
+    });
+  }
+
+  const dayInitial = params.initialCapacity.get(normalized.date);
+  if (
+    dayInitial === undefined ||
+    dayInitial <= 0 ||
+    normalized.date > params.targetDate
+  ) {
+    defects.push({
+      challengeIndex: index,
+      field: "date",
+      issue: `Date ${normalized.date} has no open capacity in the journey schedule`,
+      repairInstruction:
+        "Schedule outline slot on an open date <= goal.targetDate with positive minutes.",
+    });
+  } else {
+    const left = params.remainingCapacity.get(normalized.date) ?? 0;
+    if (normalized.durationMinutes > left) {
+      defects.push({
+        challengeIndex: index,
+        field: "durationMinutes",
+        issue: `Duration ${normalized.durationMinutes}m exceeds remaining daily capacity (${left}m) on ${normalized.date}`,
+        repairInstruction: `Reduce durationMinutes to <= ${left} or move to another open slot.`,
+      });
+    } else {
+      params.remainingCapacity.set(
+        normalized.date,
+        left - normalized.durationMinutes,
+      );
+    }
+  }
+
+  return normalized;
+}
+
+/**
+ * Deterministic verifier for Stage 2b full-journey outline slots: checks
+ * milestone references, daily capacity across the full target horizon,
+ * sequential metadata, and pending baseline Reference Challenge on slot #1.
+ */
+export function verifyFullJourneyOutline(params: {
+  slots: readonly FullJourneyOutlineSlot[];
+  milestones: readonly MilestoneArchitectItem[];
+  journeyAvailability: readonly { date: string; minutes: number }[];
+  targetDate: string;
+  baselineStatus: BaselineStatus;
+  locale: string;
+}): {
+  ok: boolean;
+  defects: RoadmapCriticDefect[];
+  normalizedSlots: FullJourneyOutlineSlot[];
+} {
+  const defects: RoadmapCriticDefect[] = [];
+  const milestoneIds = new Set(params.milestones.map((m) => m.tempId));
+  const initialCapacity = new Map(
+    params.journeyAvailability.map((day) => [day.date, day.minutes]),
+  );
+  const remainingCapacity = new Map(initialCapacity);
+
+  if (
+    params.journeyAvailability.some((day) => day.minutes > 0) &&
+    params.slots.length === 0
+  ) {
+    defects.push({
+      challengeIndex: null,
+      field: "slots",
+      issue:
+        "At least one outline slot is required when open study time exists",
+      repairInstruction:
+        "Schedule concrete outline sessions across open journey dates.",
+    });
+  }
+
+  if (params.slots.length > MAX_JOURNEY_SLOTS) {
+    defects.push({
+      challengeIndex: null,
+      field: "slots",
+      issue: `Outline exceeds maximum ${MAX_JOURNEY_SLOTS} scheduled sessions`,
+      repairInstruction:
+        "Consolidate outline sessions so total count is <= 500.",
+    });
+  }
+
+  const normalizedSlots = params.slots.map((slot, index) =>
+    normalizeAndValidateOutlineSlot({
+      slot,
+      index,
+      locale: params.locale,
+      targetDate: params.targetDate,
+      milestoneIds,
+      initialCapacity,
+      remainingCapacity,
+      defects,
+    }),
+  );
+
+  if (
+    params.baselineStatus === "pending" &&
+    normalizedSlots.length > 0 &&
+    !normalizedSlots[0]!.isReferenceChallenge
+  ) {
+    defects.push({
+      challengeIndex: 0,
+      field: "isReferenceChallenge",
+      issue:
+        "Outline slot #1 must be marked isReferenceChallenge=true when baselineStatus is pending",
+      repairInstruction:
+        "Set isReferenceChallenge=true on slot #1 for baseline calibration.",
+    });
+  }
+
+  return {
+    ok: defects.length === 0,
+    defects,
+    normalizedSlots,
+  };
+}
+
+function collectSingleChallengeScheduleDefects(params: {
+  normalized: NormalizedChallengeDesign;
+  index: number;
+  milestones?: readonly MilestoneArchitectItem[];
+  availableDayMinutes?: number;
+  targetDate: string;
+  defects: RoadmapCriticDefect[];
+}): void {
+  const { normalized, index, defects } = params;
+  if (
+    params.milestones &&
+    !params.milestones.some((m) => m.tempId === normalized.milestoneTempId)
+  ) {
+    defects.push({
+      challengeIndex: index,
+      field: "milestoneTempId",
+      issue: `Unknown milestoneTempId "${normalized.milestoneTempId}"`,
+      repairInstruction: "Reference an existing milestone tempId from Stage 1.",
+    });
+  }
+
+  if (params.availableDayMinutes !== undefined) {
+    if (
+      params.availableDayMinutes <= 0 ||
+      normalized.date > params.targetDate
+    ) {
+      defects.push({
+        challengeIndex: index,
+        field: "date",
+        issue: `Date ${normalized.date} has no open capacity`,
+        repairInstruction:
+          "Keep challenge on an open date <= goal.targetDate with positive minutes.",
+      });
+    } else if (normalized.durationMinutes > params.availableDayMinutes) {
+      defects.push({
+        challengeIndex: index,
+        field: "durationMinutes",
+        issue: `Duration ${normalized.durationMinutes}m exceeds remaining daily capacity (${params.availableDayMinutes}m) on ${normalized.date}`,
+        repairInstruction: `Reduce durationMinutes to <= ${params.availableDayMinutes}.`,
+      });
+    }
+  }
+}
+
+/**
+ * Normalizes and deterministically verifies a single deep challenge design
+ * (used by both opening session hydration and on-demand JIT enrichment).
+ */
+export function verifyAndNormalizeSingleChallenge(params: {
+  challenge: ChallengeDesignOutput;
+  index?: number;
+  milestones?: readonly MilestoneArchitectItem[];
+  availableDayMinutes?: number;
+  targetDate: string;
+  requireReferenceChallenge?: boolean;
+  masteredTopics?: readonly string[];
+  verifiedUrls: readonly string[];
+}): {
+  ok: boolean;
+  defects: RoadmapCriticDefect[];
+  normalized: NormalizedChallengeDesign;
+} {
+  const index = params.index ?? 0;
+  const normalized = normalizeChallengeDesign(
+    params.challenge,
+    new Set(params.verifiedUrls),
+  );
+  const defects: RoadmapCriticDefect[] = [];
+  const normalizedMasteredTopics = (params.masteredTopics ?? [])
+    .map(normalizeTopicText)
+    .filter((topic) => topic.length > 0);
+
+  collectSingleChallengeScheduleDefects({
+    normalized,
+    index,
+    milestones: params.milestones,
+    availableDayMinutes: params.availableDayMinutes,
+    targetDate: params.targetDate,
+    defects,
+  });
+
+  if (
+    normalized.steps.length === 0 ||
+    normalized.steps.reduce((sum, step) => sum + step.minutes, 0) !==
+      normalized.durationMinutes
+  ) {
+    defects.push({
+      challengeIndex: index,
+      field: "steps",
+      issue: "Steps must be non-empty and sum to durationMinutes",
+      repairInstruction:
+        "Provide concrete timed steps whose minutes sum to durationMinutes.",
+    });
+  }
+
+  if (hasShallowPedagogicalFields(normalized)) {
+    defects.push({
+      challengeIndex: index,
+      field: "pedagogicalDepth",
+      issue: "Challenge is missing required pedagogical depth fields",
+      repairInstruction:
+        "Populate briefing, pitfalls, steps, deliverable constraints, hint, workedExample, and rubric.",
+    });
+  }
+
+  if (
+    repeatsMasteredTopicAsNewContent(params.challenge, normalizedMasteredTopics)
+  ) {
+    defects.push({
+      challengeIndex: index,
+      field: "title",
+      issue: `Challenge "${normalized.title}" repeats a topic already in masteredTopics`,
+      repairInstruction:
+        "Advance to unmastered skills or frame as a diagnostic/application check.",
+    });
+  }
+
+  if (params.requireReferenceChallenge && !normalized.isReferenceChallenge) {
+    defects.push({
+      challengeIndex: index,
+      field: "isReferenceChallenge",
+      issue:
+        "Challenge #1 must be marked isReferenceChallenge=true when baselineStatus is pending",
+      repairInstruction:
+        "Set isReferenceChallenge=true on Challenge #1 and calibrate it as an initial diagnostic check.",
+    });
+  }
+
+  return { ok: defects.length === 0, defects, normalized };
 }
 
 /**
@@ -936,5 +1372,67 @@ export function toPersistedRoadmapContent(
     pedagogicalSummary: architect.pedagogicalSummary.trim(),
     milestones: architect.milestones.map(toPersistedMilestone),
     challenges: challenges.map(toPersistedChallenge),
+  };
+}
+
+/**
+ * Converts a full-journey outline plus pre-hydrated opening sessions into
+ * `RoadmapContent`, preserving `jitGenerated: true` on hydrated sessions and
+ * `jitGenerated: false` lightweight outline rows on future sessions.
+ */
+export function toPersistedJourneyRoadmapContent(params: {
+  architect: MilestoneArchitectOutput;
+  slots: readonly FullJourneyOutlineSlot[];
+  hydratedBySlotIndex: ReadonlyMap<number, NormalizedChallengeDesign>;
+  locale: string;
+}): RoadmapContent {
+  return {
+    pedagogicalSummary: params.architect.pedagogicalSummary.trim(),
+    milestones: params.architect.milestones.map(toPersistedMilestone),
+    challenges: params.slots.map((slot, index) => {
+      const hydrated = params.hydratedBySlotIndex.get(index);
+      if (hydrated) {
+        return {
+          ...toPersistedChallenge(hydrated, index),
+          milestoneId: slot.milestoneTempId,
+          date: slot.date,
+          durationMinutes: slot.durationMinutes,
+          weekNumber: slot.weekNumber,
+          dayNumber: slot.dayNumber,
+          scheduledDateLabel: slot.scheduledDateLabel,
+          modality: slot.modality,
+          focusSummary: slot.focusSummary.trim(),
+          jitGenerated: true,
+          completed: false,
+          completedNote: null,
+          isReferenceChallenge:
+            slot.isReferenceChallenge || hydrated.isReferenceChallenge,
+        };
+      }
+
+      const trimmedTitle = slot.title.trim();
+      const trimmedFocus = slot.focusSummary.trim();
+      return {
+        id: `challenge-${index + 1}`,
+        milestoneId: slot.milestoneTempId,
+        title: trimmedTitle,
+        date: slot.date,
+        durationMinutes: slot.durationMinutes,
+        instructions: trimmedFocus,
+        completionCriterion:
+          params.locale === "pt-BR"
+            ? `Concluir "${trimmedTitle}" (${slot.durationMinutes} min)`
+            : `Complete "${trimmedTitle}" (${slot.durationMinutes} min)`,
+        weekNumber: slot.weekNumber,
+        dayNumber: slot.dayNumber,
+        scheduledDateLabel: slot.scheduledDateLabel,
+        modality: slot.modality,
+        focusSummary: trimmedFocus,
+        jitGenerated: false,
+        completed: false,
+        completedNote: null,
+        ...(slot.isReferenceChallenge ? { isReferenceChallenge: true } : {}),
+      };
+    }),
   };
 }

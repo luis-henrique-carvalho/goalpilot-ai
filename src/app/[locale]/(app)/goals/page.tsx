@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
-import { PlusIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { PageHeader } from "@/components/shared/page-header";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { LearningGoalsDashboard } from "@/features/goals/components/learning-goals-dashboard";
+import { UnifiedGoalsWorkspace } from "@/features/goals/components/unified-goals-workspace";
 import { getUserGoalsDashboardData } from "@/features/goals/server/goals-queries.server";
-import { Link } from "@/i18n/navigation";
+import {
+  getActiveRoadmapForGoal,
+  getOtherGoalChallengesForGoal,
+  getRoadmapProposalForGoal,
+} from "@/features/roadmap/server/roadmap-queries.server";
 import { resolveAppLocale, routing } from "@/i18n/routing";
 import { requireAuthenticatedSession } from "@/lib/auth/session.server";
 import { getAppConfig } from "@/lib/shared/app-config";
@@ -34,53 +34,59 @@ export async function generateMetadata({
 }
 
 /**
- * Protected Learning Goals and Study Schedule management route (`/goals`).
+ * Unified protected Goals & Roadmaps route (`/goals`), displaying the selected
+ * Learning Goal's roadmap directly with goal selector tabs, shared Study Schedule drawer,
+ * and inline 3-step GoalCreationWizard.
  */
 export default async function GoalsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ goalId?: string; new?: string; session?: string }>;
 }) {
-  const { locale } = await params;
+  const [{ locale }, query] = await Promise.all([params, searchParams]);
 
   if (!hasLocale(routing.locales, locale)) {
     notFound();
   }
 
   setRequestLocale(locale);
-
   await requireAuthenticatedSession(locale);
-  const [{ goals, studySchedule, entitlement }, t] = await Promise.all([
-    getUserGoalsDashboardData(),
-    getTranslations("Goals.dashboard"),
-  ]);
+
+  const { goals, studySchedule, entitlement } =
+    await getUserGoalsDashboardData();
+
+  const selectedGoal =
+    (query.goalId ? goals.find((item) => item.id === query.goalId) : null) ??
+    goals[0] ??
+    null;
+
+  const [proposal, activeRoadmap, otherGoalChallenges] = selectedGoal
+    ? await Promise.all([
+        getRoadmapProposalForGoal(selectedGoal.id),
+        getActiveRoadmapForGoal(selectedGoal.id),
+        getOtherGoalChallengesForGoal(selectedGoal.id),
+      ])
+    : [null, null, []];
+
+  const isNewRequested = query.new === "1" || query.new === "true";
 
   return (
-    <div className="flex flex-1 flex-col gap-6 px-4 py-4 md:py-6 lg:px-6">
-      <PageHeader
-        title={t("sectionTitle")}
-        description={t("sectionDescription")}
-        badge={
-          !entitlement.isPro && goals.length > 0 ? (
-            <Badge variant="secondary">{t("readOnlyBadge")}</Badge>
-          ) : undefined
-        }
-        actions={
-          entitlement.isPro ? (
-            <Button render={<Link href="/goals/new" />} nativeButton={false}>
-              <PlusIcon data-icon="inline-start" aria-hidden="true" />
-              <span>{t("newGoalCta")}</span>
-            </Button>
-          ) : undefined
-        }
-      />
-
-      <LearningGoalsDashboard
+    <main className="mx-auto flex w-full min-w-0 max-w-[var(--conteudo)] flex-1 flex-col px-4 py-4 md:py-6 lg:px-6">
+      <UnifiedGoalsWorkspace
         goals={goals}
+        selectedGoalId={selectedGoal?.id ?? null}
         studySchedule={studySchedule}
         entitlement={entitlement}
         locale={locale}
+        proposal={proposal}
+        activeRoadmap={activeRoadmap}
+        otherGoalChallenges={otherGoalChallenges}
+        initialShowWizard={isNewRequested && entitlement.isPro}
+        initialBlockedNew={isNewRequested && !entitlement.isPro}
+        initialSessionId={query.session ?? null}
       />
-    </div>
+    </main>
   );
 }
