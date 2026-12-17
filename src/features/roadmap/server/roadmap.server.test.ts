@@ -15,6 +15,7 @@ import {
   completeSessionForUser,
   createRoadmapProposalForUser,
   failRoadmapProposal,
+  failStalePendingRoadmaps,
   getLatestRoadmapForUser,
   getStalePendingRoadmaps,
   loadRoadmapGenerationContext,
@@ -287,6 +288,24 @@ describe("roadmap generation and retrieval (postgres-test)", () => {
     expect(
       pending.some((item) => item.id === freshId || item.id === finishedId),
     ).toBe(false);
+
+    const failed = await failStalePendingRoadmaps({
+      olderThan: new Date("2021-01-01T00:00:00Z"),
+      db: ctx.db,
+    });
+    expect(failed).toEqual([{ id: staleId, userId: stale.userId }]);
+    const staleAfter = await getLatestRoadmapForUser({
+      userId: stale.userId,
+      goalId: stale.goalId,
+      db: ctx.db,
+    });
+    expect(staleAfter?.status).toBe("failed");
+    const freshAfter = await getLatestRoadmapForUser({
+      userId: fresh.userId,
+      goalId: fresh.goalId,
+      db: ctx.db,
+    });
+    expect(freshAfter?.status).toBe("pending");
   });
 
   it("persists full skeleton with JIT flags, completes sessions advancing progressDayIndex, and gates final proof", async () => {

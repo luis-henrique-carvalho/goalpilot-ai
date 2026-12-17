@@ -239,6 +239,29 @@ export async function getStalePendingRoadmaps(
 }
 
 /**
+ * Mark abandoned pending proposals older than `olderThan` as `failed` so an
+ * interrupted job or unreachable `onFailure` hook cannot leave a goal stuck
+ * polling in `pending` forever.
+ */
+export async function failStalePendingRoadmaps(
+  params: { olderThan: Date } & Deps,
+): Promise<{ id: string; userId: string }[]> {
+  return (params.db ?? defaultDb)
+    .update(learningRoadmapProposal)
+    .set({ status: "failed" })
+    .where(
+      and(
+        eq(learningRoadmapProposal.status, "pending"),
+        lt(learningRoadmapProposal.createdAt, params.olderThan),
+      ),
+    )
+    .returning({
+      id: learningRoadmapProposal.id,
+      userId: learningRoadmapProposal.userId,
+    });
+}
+
+/**
  * Mark an active roadmap session completed, persist an optional reflection note,
  * and advance `progress_day_index` monotonically under a row lock.
  */
