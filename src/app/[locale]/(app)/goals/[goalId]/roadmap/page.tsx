@@ -51,6 +51,7 @@ export default async function RoadmapPage({
         goalId={goalId}
         goalTitle={goal.outcome}
         goalTargetDate={goal.targetDate}
+        diagnosticContext={goal.diagnosticContext ?? null}
         locale={locale}
         proposal={proposal}
         proposals={proposals}

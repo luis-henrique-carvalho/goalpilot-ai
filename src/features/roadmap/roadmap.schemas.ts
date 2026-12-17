@@ -3,6 +3,60 @@ import { isValidIsoCalendarDate } from "@/features/goals/goals.schemas";
 
 const isoDate = z.string().refine(isValidIsoCalendarDate, "Invalid date");
 const shortText = z.string().trim().min(1).max(2000);
+const longText = z.string().trim().min(1).max(4000);
+
+export const milestoneSubSkillSchema = z.object({
+  topic: shortText,
+  whatYouWillMaster: shortText,
+  commonMistake: shortText,
+});
+
+export const conceptBriefingSchema = z.object({
+  summary: longText,
+  mentalModel: longText,
+  keyTakeaways: z.array(shortText).max(10).optional(),
+});
+
+export const commonPitfallSchema = z.object({
+  pitfall: shortText,
+  howToAvoid: shortText,
+});
+
+export const challengeStepSchema = z.object({
+  title: shortText,
+  minutes: z.number().int().positive().max(720),
+  instructions: longText,
+  starterPromptOrCode: longText.optional(),
+  checkpoint: shortText,
+});
+
+export const challengeDeliverableSchema = z.object({
+  artifact: shortText,
+  constraints: z.array(shortText).max(20),
+});
+
+export const workedExampleSchema = z.object({
+  title: shortText,
+  scenario: longText,
+  annotatedExample: longText,
+  explanation: longText.optional(),
+});
+
+export const selfCheckRubricItemSchema = z.object({
+  criterion: shortText,
+  doneWell: shortText,
+  doneShallow: shortText,
+});
+
+export const studyResourceSchema = z.object({
+  title: shortText,
+  url: z.string().url().max(2000).nullable().optional(),
+  sourceType: shortText.optional(),
+  verifiedByWebSearch: z.boolean().optional(),
+  searchQuery: shortText,
+  focusSection: shortText,
+  whyReadThis: shortText,
+});
 
 export const roadmapGenerationInputSchema = z.object({
   goalId: z.string().trim().min(1).max(200),
@@ -10,14 +64,26 @@ export const roadmapGenerationInputSchema = z.object({
 });
 
 export const roadmapContentSchema = z.object({
+  pedagogicalSummary: longText.optional(),
   milestones: z
     .array(
       z.object({
         id: z.string().trim().min(1).max(100),
         title: shortText,
         description: shortText,
+        whyThisPhaseNow: longText.optional(),
         targetDate: isoDate,
+        durationWeeks: z.number().int().positive().max(260).optional(),
+        estimatedHours: z.number().int().positive().max(5000).optional(),
+        competencyGoal: longText.optional(),
+        exitProof: longText.optional(),
+        exitCriteria: z.array(shortText).max(20).optional(),
+        subSkills: z.array(milestoneSubSkillSchema).max(30).optional(),
         topics: z.array(shortText).max(30),
+        prerequisiteMilestoneIds: z
+          .array(z.string().trim().min(1).max(100))
+          .max(40)
+          .optional(),
       }),
     )
     .min(1)
@@ -32,6 +98,16 @@ export const roadmapContentSchema = z.object({
         durationMinutes: z.number().int().positive().max(720),
         instructions: shortText,
         completionCriterion: shortText,
+        whyItMatters: longText.optional(),
+        conceptBriefing: conceptBriefingSchema.optional(),
+        commonPitfalls: z.array(commonPitfallSchema).max(15).optional(),
+        steps: z.array(challengeStepSchema).max(20).optional(),
+        deliverable: challengeDeliverableSchema.optional(),
+        hint: longText.optional(),
+        workedExample: workedExampleSchema.optional(),
+        selfCheckRubric: z.array(selfCheckRubricItemSchema).max(15).optional(),
+        resources: z.array(studyResourceSchema).max(10).optional(),
+        isReferenceChallenge: z.boolean().optional(),
       }),
     )
     .max(30),
@@ -41,6 +117,7 @@ export type RoadmapContent = z.infer<typeof roadmapContentSchema>;
 export type RoadmapProposalDTO = RoadmapContent & {
   id: string;
   goalId: string;
+  parentProposalId?: string | null;
   status: "pending" | "completed" | "failed";
   isActive: boolean;
   weekStart: string;
@@ -110,10 +187,14 @@ export function validateRoadmapContent(
         milestone.targetDate > targetDate ||
         (availability[0] && milestone.targetDate < availability[0].date) ||
         (index > 0 &&
-          milestone.targetDate < result.milestones[index - 1].targetDate),
+          milestone.targetDate < result.milestones[index - 1].targetDate) ||
+        milestone.prerequisiteMilestoneIds?.some(
+          (prereqId) =>
+            prereqId === milestone.id || !milestoneIds.has(prereqId),
+        ),
     )
   )
-    throw new Error("Invalid milestone dates");
+    throw new Error("Invalid milestone dates or prerequisites");
   if (
     availability.some((day) => day.minutes > 0) &&
     result.challenges.length === 0

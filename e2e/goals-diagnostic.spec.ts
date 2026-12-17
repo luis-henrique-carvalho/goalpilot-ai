@@ -1323,4 +1323,155 @@ test.describe("Stage 01 Learning Goal Diagnostic & Dashboard E2E", () => {
       await context.close();
     }
   });
+
+  test("captures, displays, edits, and clears optional Diagnostic brief across creation, /goals card, and Edit dialog", async ({
+    browser,
+  }) => {
+    const copy = LOCALE_COPY.en;
+    const email = `e2e-brief-goals-${randomUUID()}@example.com`;
+    createdEmails.push(email);
+
+    const context = await browser.newContext({
+      locale: copy.browserLocale,
+      viewport: { width: 1440, height: 900 },
+    });
+    const page = await context.newPage();
+
+    try {
+      const userId = await signUpAndVerifyUser(page, {
+        locale: "en",
+        name: "Brief Learner",
+        email,
+        password: "BriefGoalsPassword123!",
+        callbackURL: "/en/goals/new",
+      });
+      await seedActiveProSubscription(userId);
+
+      const feasibleTargetDate = addDaysIso(90);
+
+      await page.route("**/api/diagnostic", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ok: true,
+            reply: "I captured your goal and Diagnostic brief.",
+            draftUpdates: {
+              outcome: "Ship reliable TypeScript integration tests",
+              targetDate: feasibleTargetDate,
+              successCriterion: "10 deterministic integration suites passing",
+              firstChallenge: "Write the first database transaction test",
+              diagnosticContext: {
+                toolsOrStack: ["TypeScript", "Vitest"],
+                blockers: ["Mocking database locks"],
+                studyPreferences: ["Hands-on drills"],
+                constraints: ["Weeknights only"],
+                notes: "Keep feedback loops under 30 minutes",
+              },
+            },
+            readyToConfirm: true,
+            meta: {
+              provider: "openai",
+              model: "gpt-4o-mini",
+              durationMs: 105,
+            },
+          }),
+        });
+      });
+
+      await page.goto("/en/goals/new");
+      await expect(page).toHaveURL(/\/en\/goals\/new$/);
+
+      await page
+        .getByLabel(copy.coach.inputLabel)
+        .fill("I use TypeScript and Vitest on weeknights.");
+      await page.getByRole("button", { name: copy.coach.sendButton }).click();
+      await expect(
+        page.getByText("I captured your goal and Diagnostic brief."),
+      ).toBeVisible();
+
+      // Expand Diagnostic brief in GoalSummaryCard, verify & refine values
+      await page.getByRole("button", { name: /Diagnostic brief/i }).click();
+      const toolsInput = page.getByLabel("Tools or stack");
+      await expect(toolsInput).toHaveValue("TypeScript, Vitest");
+      await toolsInput.fill("TypeScript, Vitest, Playwright");
+      await page
+        .getByLabel("Additional notes")
+        .fill("Prefer role-based queries and real Postgres");
+
+      await page
+        .getByLabel(copy.summary.days.monday, { exact: true })
+        .fill("45");
+      await page.getByLabel(copy.summary.timezoneLabel).fill(copy.timezone);
+
+      await page
+        .getByRole("button", { name: copy.summary.submitButton })
+        .click();
+      await expect(page).toHaveURL(/\/en\/goals$/);
+
+      // Verify chips & notes render on LearningGoalCard and persist across reload
+      await expect(page.getByText("Diagnostic brief")).toBeVisible();
+      await expect(page.getByText("Playwright", { exact: true })).toBeVisible();
+      await expect(
+        page.getByText("Mocking database locks", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Prefer role-based queries and real Postgres"),
+      ).toBeVisible();
+
+      await assertNoOverflowDesktopAndMobile(page);
+      await page.reload();
+      await expect(page.getByText("Playwright", { exact: true })).toBeVisible();
+
+      // Edit Diagnostic brief in EditLearningGoalDialog and verify update persists
+      await page
+        .getByRole("button", {
+          name: `${copy.dashboard.editTriggerButton} Ship reliable TypeScript integration tests`,
+        })
+        .click();
+
+      const editDialog = page.getByRole("dialog", {
+        name: copy.dashboard.editDialogTitle,
+      });
+      await expect(editDialog).toBeVisible();
+      await editDialog
+        .getByRole("button", { name: /Diagnostic brief/i })
+        .click();
+      await editDialog.getByLabel("Tools or stack").fill("TypeScript, Drizzle");
+      await editDialog
+        .getByLabel("Additional notes")
+        .fill("Updated brief note");
+      await editDialog
+        .getByRole("button", { name: copy.dashboard.editSaveButton })
+        .click();
+
+      await expect(editDialog).toBeHidden();
+      await expect(page.getByText("Drizzle", { exact: true })).toBeVisible();
+      await expect(page.getByText("Updated brief note")).toBeVisible();
+      await expect(page.getByText("Playwright", { exact: true })).toHaveCount(
+        0,
+      );
+
+      // Clear Diagnostic brief in EditLearningGoalDialog and verify brief disappears
+      await page
+        .getByRole("button", {
+          name: `${copy.dashboard.editTriggerButton} Ship reliable TypeScript integration tests`,
+        })
+        .click();
+      await editDialog
+        .getByRole("button", { name: /Diagnostic brief/i })
+        .click();
+      await editDialog.getByRole("button", { name: "Clear brief" }).click();
+      await editDialog
+        .getByRole("button", { name: copy.dashboard.editSaveButton })
+        .click();
+
+      await expect(editDialog).toBeHidden();
+      await expect(page.getByText("Diagnostic brief")).toHaveCount(0);
+      await page.reload();
+      await expect(page.getByText("Diagnostic brief")).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
 });

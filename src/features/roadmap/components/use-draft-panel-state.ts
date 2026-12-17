@@ -6,40 +6,30 @@ import {
   type RoadmapContent,
   type RoadmapProposalDTO,
 } from "@/features/roadmap/roadmap.schemas";
+import {
+  cloneRoadmapContent,
+  normalizeRoadmapContent,
+} from "./roadmap-draft-helpers";
 import type { NodeSelection } from "./roadmap-draft-panel";
-
-function normalizeContent(content: RoadmapContent): RoadmapContent {
-  return {
-    ...content,
-    milestones: content.milestones.map((m) => ({
-      ...m,
-      topics: m.topics.map((t) => t.trim()).filter(Boolean),
-    })),
-  };
-}
-
-function cloneProposalContent(proposal: RoadmapContent): RoadmapContent {
-  return structuredClone({
-    milestones: proposal.milestones,
-    challenges: proposal.challenges,
-  });
-}
 
 function submitPanelSave({
   selected,
   content,
+  fallbackContent,
   save,
   setError,
   setSnapshot,
   setDirty,
   setPanelEditing,
   resetPanel,
+  onSaved,
   afterSave,
   override,
   onError,
 }: {
   selected: RoadmapProposalDTO | null;
   content: RoadmapContent | null;
+  fallbackContent?: RoadmapContent | null;
   save: (
     content: RoadmapContent,
     afterSave?: () => void,
@@ -52,13 +42,14 @@ function submitPanelSave({
   setDirty: React.Dispatch<React.SetStateAction<boolean>>;
   setPanelEditing: React.Dispatch<React.SetStateAction<boolean>>;
   resetPanel: () => void;
+  onSaved?: () => void;
   afterSave?: (saved: RoadmapContent) => void;
   override?: RoadmapContent;
   onError?: () => void;
 }) {
-  const value = override ?? content;
+  const value = override ?? content ?? fallbackContent;
   if (!value) return onError?.();
-  const normalized = normalizeContent(value);
+  const normalized = normalizeRoadmapContent(value);
   if (!roadmapContentSchema.safeParse(normalized).success) {
     setError("saveError");
     return onError?.();
@@ -67,6 +58,7 @@ function submitPanelSave({
     normalized,
     () => {
       if (selected) setSnapshot({ id: selected.id, content: normalized });
+      onSaved?.();
       if (override) {
         resetPanel();
       } else {
@@ -77,6 +69,12 @@ function submitPanelSave({
     },
     onError,
   );
+}
+
+function sourceHasNode(source: RoadmapContent, node: NodeSelection) {
+  return node.type === "milestone"
+    ? source.milestones.some((m) => m.id === node.id)
+    : source.challenges.some((c) => c.id === node.id);
 }
 
 export function useDraftPanelState() {
@@ -95,8 +93,10 @@ export function useDraftPanelState() {
     setDirty(false);
   };
 
-  const guard = (action: (saved?: RoadmapContent) => void) =>
-    dirty ? setPending(() => action) : action();
+  const guard = (
+    action: (saved?: RoadmapContent) => void,
+    extraDirty = false,
+  ) => (dirty || extraDirty ? setPending(() => action) : action());
 
   function selectNode(
     type: "milestone" | "challenge",
@@ -109,7 +109,7 @@ export function useDraftPanelState() {
     if (!sourceProposal) return;
     const source = !isViewingActive && saved ? saved : sourceProposal;
     if (!isViewingActive) setSelectedId(sourceProposal.id);
-    setContent(cloneProposalContent(source));
+    setContent(cloneRoadmapContent(source));
     setNode({ type, id });
     setPanelEditing(false);
     setDirty(false);
@@ -135,13 +135,8 @@ export function useDraftPanelState() {
     saved?: RoadmapContent,
   ) {
     const source = saved ?? currentProposal;
-    if (!source || !node) return resetPanel();
-    const exists =
-      node.type === "milestone"
-        ? source.milestones.some((m) => m.id === node.id)
-        : source.challenges.some((c) => c.id === node.id);
-    if (!exists) return resetPanel();
-    setContent(cloneProposalContent(source));
+    if (!source || !node || !sourceHasNode(source, node)) return resetPanel();
+    setContent(cloneRoadmapContent(source));
     setPanelEditing(false);
     setDirty(false);
   }
@@ -149,6 +144,7 @@ export function useDraftPanelState() {
   return {
     node,
     content,
+    dirty,
     panelEditing,
     setPanelEditing,
     setContent,

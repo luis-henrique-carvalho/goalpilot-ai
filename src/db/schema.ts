@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   index,
   integer,
@@ -7,6 +8,7 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  uuid,
 } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
@@ -152,6 +154,7 @@ export const learningGoal = pgTable(
     baselineValue: text("baseline_value"),
     baselineStatus: text("baseline_status").default("pending").notNull(),
     firstChallenge: text("first_challenge").notNull(),
+    diagnosticContextJson: text("diagnostic_context_json"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -171,11 +174,16 @@ export const learningRoadmapProposal = pgTable(
     goalId: text("goal_id")
       .notNull()
       .references(() => learningGoal.id, { onDelete: "cascade" }),
+    parentProposalId: text("parent_proposal_id").references(
+      (): AnyPgColumn => learningRoadmapProposal.id,
+      { onDelete: "set null" },
+    ),
     status: text("status").notNull().default("pending"),
     locale: text("locale").notNull(),
     weekStart: text("week_start").notNull(),
     timezone: text("timezone").notNull(),
-    contentJson: text("content_json"),
+    pedagogicalSummary: text("pedagogical_summary"),
+    generationMetadataJson: text("generation_metadata_json"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -184,12 +192,96 @@ export const learningRoadmapProposal = pgTable(
   },
   (table) => [
     index("learning_roadmap_proposal_goal_idx").on(table.goalId),
+    index("learning_roadmap_proposal_parent_idx").on(table.parentProposalId),
     uniqueIndex("learning_roadmap_proposal_active_goal_idx")
       .on(table.goalId)
       .where(sql`${table.status} = 'active'`),
     uniqueIndex("learning_roadmap_proposal_pending_goal_idx")
       .on(table.goalId)
       .where(sql`${table.status} = 'pending'`),
+  ],
+);
+
+export const learningRoadmapMilestone = pgTable(
+  "learning_roadmap_milestone",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    proposalId: text("proposal_id")
+      .notNull()
+      .references(() => learningRoadmapProposal.id, { onDelete: "cascade" }),
+    orderIndex: integer("order_index").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    whyThisPhaseNow: text("why_this_phase_now"),
+    targetDate: text("target_date").notNull(),
+    durationWeeks: integer("duration_weeks"),
+    estimatedHours: integer("estimated_hours"),
+    competencyGoal: text("competency_goal"),
+    exitProof: text("exit_proof"),
+    exitCriteriaJson: text("exit_criteria_json"),
+    subSkillsJson: text("sub_skills_json"),
+    topicsJson: text("topics_json").default("[]").notNull(),
+    prerequisiteMilestoneIdsJson: text("prerequisite_milestone_ids_json"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("learning_roadmap_milestone_proposal_idx").on(table.proposalId),
+    index("learning_roadmap_milestone_proposal_order_idx").on(
+      table.proposalId,
+      table.orderIndex,
+    ),
+  ],
+);
+
+export const learningRoadmapChallenge = pgTable(
+  "learning_roadmap_challenge",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    proposalId: text("proposal_id")
+      .notNull()
+      .references(() => learningRoadmapProposal.id, { onDelete: "cascade" }),
+    milestoneId: uuid("milestone_id")
+      .notNull()
+      .references(() => learningRoadmapMilestone.id, { onDelete: "cascade" }),
+    orderIndex: integer("order_index").notNull(),
+    title: text("title").notNull(),
+    date: text("date").notNull(),
+    durationMinutes: integer("duration_minutes").notNull(),
+    instructions: text("instructions").notNull(),
+    completionCriterion: text("completion_criterion").notNull(),
+    whyItMatters: text("why_it_matters"),
+    conceptBriefingJson: text("concept_briefing_json"),
+    commonPitfallsJson: text("common_pitfalls_json"),
+    stepsJson: text("steps_json"),
+    deliverableJson: text("deliverable_json"),
+    hint: text("hint"),
+    workedExampleJson: text("worked_example_json"),
+    selfCheckRubricJson: text("self_check_rubric_json"),
+    resourcesJson: text("resources_json"),
+    isReferenceChallenge: boolean("is_reference_challenge")
+      .default(false)
+      .notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("learning_roadmap_challenge_proposal_idx").on(table.proposalId),
+    index("learning_roadmap_challenge_milestone_idx").on(table.milestoneId),
+    index("learning_roadmap_challenge_proposal_order_idx").on(
+      table.proposalId,
+      table.orderIndex,
+    ),
+    index("learning_roadmap_challenge_proposal_date_idx").on(
+      table.proposalId,
+      table.date,
+    ),
   ],
 );
 
@@ -257,7 +349,72 @@ export const learningGoalRelations = relations(
       fields: [learningGoal.userId],
       references: [user.id],
     }),
+    roadmapProposals: many(learningRoadmapProposal),
+    masteredTopics: many(learningRoadmapMasteredTopic),
     analyticsEvents: many(learningAnalyticsEvent),
+  }),
+);
+
+export const learningRoadmapProposalRelations = relations(
+  learningRoadmapProposal,
+  ({ many, one }) => ({
+    user: one(user, {
+      fields: [learningRoadmapProposal.userId],
+      references: [user.id],
+    }),
+    goal: one(learningGoal, {
+      fields: [learningRoadmapProposal.goalId],
+      references: [learningGoal.id],
+    }),
+    parentProposal: one(learningRoadmapProposal, {
+      fields: [learningRoadmapProposal.parentProposalId],
+      references: [learningRoadmapProposal.id],
+      relationName: "proposalLineage",
+    }),
+    childProposals: many(learningRoadmapProposal, {
+      relationName: "proposalLineage",
+    }),
+    milestones: many(learningRoadmapMilestone),
+    challenges: many(learningRoadmapChallenge),
+  }),
+);
+
+export const learningRoadmapMilestoneRelations = relations(
+  learningRoadmapMilestone,
+  ({ many, one }) => ({
+    proposal: one(learningRoadmapProposal, {
+      fields: [learningRoadmapMilestone.proposalId],
+      references: [learningRoadmapProposal.id],
+    }),
+    challenges: many(learningRoadmapChallenge),
+  }),
+);
+
+export const learningRoadmapChallengeRelations = relations(
+  learningRoadmapChallenge,
+  ({ one }) => ({
+    proposal: one(learningRoadmapProposal, {
+      fields: [learningRoadmapChallenge.proposalId],
+      references: [learningRoadmapProposal.id],
+    }),
+    milestone: one(learningRoadmapMilestone, {
+      fields: [learningRoadmapChallenge.milestoneId],
+      references: [learningRoadmapMilestone.id],
+    }),
+  }),
+);
+
+export const learningRoadmapMasteredTopicRelations = relations(
+  learningRoadmapMasteredTopic,
+  ({ one }) => ({
+    user: one(user, {
+      fields: [learningRoadmapMasteredTopic.userId],
+      references: [user.id],
+    }),
+    goal: one(learningGoal, {
+      fields: [learningRoadmapMasteredTopic.goalId],
+      references: [learningGoal.id],
+    }),
   }),
 );
 
@@ -312,6 +469,22 @@ export type StudySchedule = typeof studySchedule.$inferSelect;
 export type NewStudySchedule = typeof studySchedule.$inferInsert;
 export type LearningGoal = typeof learningGoal.$inferSelect;
 export type NewLearningGoal = typeof learningGoal.$inferInsert;
+export type LearningRoadmapProposal =
+  typeof learningRoadmapProposal.$inferSelect;
+export type NewLearningRoadmapProposal =
+  typeof learningRoadmapProposal.$inferInsert;
+export type LearningRoadmapMilestone =
+  typeof learningRoadmapMilestone.$inferSelect;
+export type NewLearningRoadmapMilestone =
+  typeof learningRoadmapMilestone.$inferInsert;
+export type LearningRoadmapChallenge =
+  typeof learningRoadmapChallenge.$inferSelect;
+export type NewLearningRoadmapChallenge =
+  typeof learningRoadmapChallenge.$inferInsert;
+export type LearningRoadmapMasteredTopic =
+  typeof learningRoadmapMasteredTopic.$inferSelect;
+export type NewLearningRoadmapMasteredTopic =
+  typeof learningRoadmapMasteredTopic.$inferInsert;
 export type LearningAnalyticsEvent = typeof learningAnalyticsEvent.$inferSelect;
 export type NewLearningAnalyticsEvent =
   typeof learningAnalyticsEvent.$inferInsert;

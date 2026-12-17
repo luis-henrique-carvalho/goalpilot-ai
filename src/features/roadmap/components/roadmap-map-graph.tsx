@@ -1,5 +1,5 @@
 // shadcn-ignore: pure React Flow graph builder
-import { Position, type Edge, type Node } from "@xyflow/react";
+import { MarkerType, Position, type Edge, type Node } from "@xyflow/react";
 import { formatCalendarDate } from "@/features/goals/goal-date-utils";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 import type { ChallengeNodeData } from "./flow-challenge-node";
@@ -15,6 +15,7 @@ export type MapNodeSelection = {
 type GraphLabels = {
   goalBadge: string;
   milestoneNumberLabel: (number: number) => string;
+  estimatedHoursLabel: (hours: number) => string;
   topicsCountLabel: (count: number) => string;
   challengesCountLabel: (count: number) => string;
   expandLabel: string;
@@ -24,7 +25,24 @@ type GraphLabels = {
   noChallengesLabel: string;
   durationLabel: (minutes: number) => string;
   viewDetailsLabel: (title: string) => string;
+  referenceBadgeLabel: string;
+  stepsCountLabel: (count: number) => string;
+  resourcesCountLabel: (count: number) => string;
 };
+
+function formatChallengeMetaSummary(
+  challenge: RoadmapProposalDTO["challenges"][number],
+  labels: GraphLabels,
+): string | undefined {
+  const parts: string[] = [];
+  if (challenge.steps && challenge.steps.length > 0) {
+    parts.push(labels.stepsCountLabel(challenge.steps.length));
+  }
+  if (challenge.resources && challenge.resources.length > 0) {
+    parts.push(labels.resourcesCountLabel(challenge.resources.length));
+  }
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
 
 function appendChallenges({
   milestoneId,
@@ -34,6 +52,7 @@ function appendChallenges({
   isLeft,
   locale,
   selectedNode,
+  highlightedSet,
   labels,
   nodes,
   edges,
@@ -45,6 +64,7 @@ function appendChallenges({
   isLeft: boolean;
   locale: string;
   selectedNode?: MapNodeSelection | null;
+  highlightedSet: ReadonlySet<string>;
   labels: GraphLabels;
   nodes: Node[];
   edges: Edge[];
@@ -67,8 +87,12 @@ function appendChallenges({
         dateLabel: formatCalendarDate(c.date, locale),
         durationLabel: labels.durationLabel(c.durationMinutes),
         criterion: c.completionCriterion,
+        isReferenceChallenge: Boolean(c.isReferenceChallenge),
+        referenceBadgeLabel: labels.referenceBadgeLabel,
+        metaSummary: formatChallengeMetaSummary(c, labels),
         selected:
           selectedNode?.type === "challenge" && selectedNode.id === c.id,
+        highlighted: highlightedSet.has(c.id),
         targetPosition: isLeft ? Position.Right : Position.Left,
       } satisfies ChallengeNodeData,
     });
@@ -95,6 +119,7 @@ export function buildRoadmapGraph({
   goalTargetDate,
   locale,
   selectedNode,
+  highlightedNodeIds = [],
   labels,
   onToggleExpand,
 }: {
@@ -105,10 +130,13 @@ export function buildRoadmapGraph({
   goalTargetDate?: string;
   locale: string;
   selectedNode?: MapNodeSelection | null;
+  highlightedNodeIds?: readonly string[];
   labels: GraphLabels;
   onToggleExpand: (id: string) => void;
 }) {
+  const highlightedSet = new Set(highlightedNodeIds);
   const positions = layoutRoadmap(milestones, challenges, expanded);
+  const milestoneIdSet = new Set(milestones.map((m) => m.id));
   const nodes: Node[] = [
     {
       id: "goal",
@@ -151,7 +179,12 @@ export function buildRoadmapGraph({
         expanded: open,
         selected:
           selectedNode?.type === "milestone" && selectedNode.id === m.id,
+        highlighted: highlightedSet.has(m.id),
         prefixLabel: labels.milestoneNumberLabel(index + 1),
+        estimatedHoursLabel:
+          m.estimatedHours != null
+            ? labels.estimatedHoursLabel(m.estimatedHours)
+            : undefined,
         topicsLabel: labels.topicsCountLabel(m.topics.length),
         challengesLabel: labels.challengesCountLabel(children.length),
         toggleLabel: open ? labels.collapseLabel : labels.expandLabel,
@@ -174,6 +207,25 @@ export function buildRoadmapGraph({
       style: { stroke: "var(--border)", strokeWidth: 2 },
     });
 
+    for (const prereqId of m.prerequisiteMilestoneIds ?? []) {
+      if (prereqId === m.id || !milestoneIdSet.has(prereqId)) continue;
+      edges.push({
+        id: `edge-prereq-${prereqId}-${m.id}`,
+        source: `milestone-${prereqId}`,
+        sourceHandle: "prereq-out",
+        target: mid,
+        targetHandle: "prereq-in",
+        type: "smoothstep",
+        markerEnd: { type: MarkerType.ArrowClosed },
+        style: {
+          stroke: "var(--primary)",
+          strokeOpacity: 0.7,
+          strokeWidth: 1.75,
+          strokeDasharray: "5 4",
+        },
+      });
+    }
+
     if (open) {
       appendChallenges({
         milestoneId: m.id,
@@ -183,6 +235,7 @@ export function buildRoadmapGraph({
         isLeft,
         locale,
         selectedNode,
+        highlightedSet,
         labels,
         nodes,
         edges,

@@ -1,6 +1,7 @@
 "use client";
 // shadcn-ignore: guard wrapper delegating UI to RoadmapControls
 
+import type { ReactNode } from "react";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 import type { WeeklyBudgetSummary } from "./roadmap-budget";
 import { RoadmapControls } from "./roadmap-controls";
@@ -16,6 +17,7 @@ export function GuardedControls({
   view,
   budget,
   guard,
+  guardDraft,
   resetPanel,
   changeView,
   setShowActive,
@@ -25,6 +27,7 @@ export function GuardedControls({
   onOpenMobileBudget,
   onCopyActive,
   onApprove,
+  trailingSlot,
 }: {
   active: RoadmapProposalDTO | null;
   selected: RoadmapProposalDTO | null;
@@ -36,6 +39,7 @@ export function GuardedControls({
   view: "map" | "list";
   budget: WeeklyBudgetSummary;
   guard: (a: () => void) => void;
+  guardDraft?: (a: () => void) => void;
   resetPanel: () => void;
   changeView: (v: "map" | "list") => void;
   setShowActive: React.Dispatch<React.SetStateAction<boolean>>;
@@ -45,7 +49,9 @@ export function GuardedControls({
   onOpenMobileBudget: () => void;
   onCopyActive: () => void;
   onApprove: () => void;
+  trailingSlot?: ReactNode;
 }) {
+  const versionGuard = guardDraft ?? guard;
   return active || selected ? (
     <RoadmapControls
       disabled={editing || isSubmitting}
@@ -58,6 +64,7 @@ export function GuardedControls({
       showActive={showActive}
       view={view}
       budget={budget}
+      trailingSlot={trailingSlot}
       onView={(v) =>
         guard(() => {
           resetPanel();
@@ -65,7 +72,7 @@ export function GuardedControls({
         })
       }
       onActive={() =>
-        guard(() => {
+        versionGuard(() => {
           resetPanel();
           setShowActive(true);
           setCopyWarning(false);
@@ -73,7 +80,7 @@ export function GuardedControls({
         })
       }
       onDraft={(id) =>
-        guard(() => {
+        versionGuard(() => {
           resetPanel();
           setSelectedId(id);
           setShowActive(false);
@@ -83,7 +90,7 @@ export function GuardedControls({
       }
       onOpenMobileBudget={onOpenMobileBudget}
       onCopyActive={onCopyActive}
-      onApprove={() => guard(onApprove)}
+      onApprove={() => versionGuard(onApprove)}
     />
   ) : null;
 }

@@ -902,4 +902,172 @@ describe("GoalCreationWorkspace", () => {
       ),
     ).toBeTruthy();
   });
+
+  it("syncs Coach diagnosticContext into collapsible Diagnostic brief, allows editing comma-separated tags and notes, and submits them", async () => {
+    const validFutureDate = futureIsoDate(90);
+    const requestDiagnosticTurn = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        reply: "Captured your stack and constraints in the Diagnostic brief.",
+        draftUpdates: {
+          outcome: "Master Playwright testing",
+          targetDate: validFutureDate,
+          successCriterion: "Ship stable E2E specs",
+          firstChallenge: "Write a smoke test",
+          diagnosticContext: {
+            toolsOrStack: ["TypeScript", "Playwright"],
+            blockers: ["Flaky selectors"],
+            studyPreferences: [],
+            constraints: ["Weeknights only"],
+            notes: "Focus on accessible locators",
+          },
+        },
+        readyToConfirm: true,
+        meta: {
+          provider: "openai",
+          model: "gpt-4o-mini",
+          durationMs: 115,
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        reply: "Noted your updated preferences.",
+        draftUpdates: {},
+        readyToConfirm: true,
+        meta: {
+          provider: "openai",
+          model: "gpt-4o-mini",
+          durationMs: 90,
+        },
+      });
+
+    mockCreateLearningGoalAction.mockResolvedValueOnce({
+      ok: true,
+      goal: {
+        id: "goal_brief_1",
+        userId: "usr_1",
+        outcome: "Master Playwright testing",
+        targetDate: validFutureDate,
+        currentLevel: null,
+        successCriterion: "Ship stable E2E specs",
+        targetValue: null,
+        baselineValue: null,
+        baselineStatus: "pending",
+        firstChallenge: "Write a smoke test",
+        diagnosticContext: {
+          toolsOrStack: ["TypeScript", "Playwright", "Vitest"],
+          blockers: [],
+          studyPreferences: ["Hands-on drills"],
+          constraints: ["Weeknights only"],
+          notes: "Prefer role-based selectors",
+        },
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+
+    renderWithIntl(
+      <GoalCreationWorkspace
+        initialStudySchedule={existingSchedule}
+        requestDiagnosticTurn={requestDiagnosticTurn}
+      />,
+      "en",
+    );
+
+    const coachInput = screen.getByLabelText(enGoals.coach.inputLabel);
+    fireEvent.change(coachInput, {
+      target: { value: "I use TypeScript and Playwright on weeknights." },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: enGoals.coach.sendButton }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Captured your stack and constraints in the Diagnostic brief.",
+      ),
+    ).toBeTruthy();
+
+    // Collapsed preview displays extracted brief chips and detail count
+    expect(screen.getByText("5 details")).toBeTruthy();
+    expect(screen.getByText("Stack: TypeScript")).toBeTruthy();
+    expect(screen.getByText("Focus on accessible locators")).toBeTruthy();
+
+    // Expand Diagnostic brief and edit comma-separated items, chip removal, and notes
+    const briefToggle = screen.getByRole("button", {
+      name: /Diagnostic brief/i,
+    });
+    fireEvent.click(briefToggle);
+
+    const toolsInput = screen.getByLabelText(
+      enGoals.brief.fields.toolsOrStack.label,
+    ) as HTMLInputElement;
+    expect(toolsInput.value).toBe("TypeScript, Playwright");
+
+    fireEvent.change(toolsInput, {
+      target: { value: "TypeScript, Playwright, " },
+    });
+    expect(toolsInput.value).toBe("TypeScript, Playwright, ");
+
+    fireEvent.change(toolsInput, {
+      target: { value: "TypeScript, Playwright, Vitest" },
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove Flaky selectors" }),
+    );
+
+    fireEvent.change(
+      screen.getByLabelText(enGoals.brief.fields.studyPreferences.label),
+      { target: { value: "Hands-on drills" } },
+    );
+    fireEvent.change(screen.getByLabelText(enGoals.brief.fields.notes.label), {
+      target: { value: "Prefer role-based selectors" },
+    });
+
+    // Subsequent Coach turn receives the updated diagnosticContext
+    fireEvent.change(coachInput, {
+      target: { value: "I prefer hands-on drills." },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: enGoals.coach.sendButton }),
+    );
+
+    await waitFor(() => {
+      expect(requestDiagnosticTurn).toHaveBeenCalledTimes(2);
+    });
+    expect(requestDiagnosticTurn).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        draft: expect.objectContaining({
+          diagnosticContext: {
+            toolsOrStack: ["TypeScript", "Playwright", "Vitest"],
+            blockers: [],
+            studyPreferences: ["Hands-on drills"],
+            constraints: ["Weeknights only"],
+            notes: "Prefer role-based selectors",
+          },
+        }),
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: enGoals.summary.submitButton }),
+    );
+
+    await waitFor(() => {
+      expect(mockCreateLearningGoalAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          diagnosticContext: {
+            toolsOrStack: ["TypeScript", "Playwright", "Vitest"],
+            blockers: [],
+            studyPreferences: ["Hands-on drills"],
+            constraints: ["Weeknights only"],
+            notes: "Prefer role-based selectors",
+          },
+        }),
+      );
+    });
+  });
 });

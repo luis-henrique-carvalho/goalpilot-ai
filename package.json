@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "eval:roadmap": "node --conditions=react-server --import ./src/features/roadmap/evals/node-ts-loader.mjs ./src/features/roadmap/evals/run-roadmap-eval.ts",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "obs:up": "docker compose --profile observability up -d",

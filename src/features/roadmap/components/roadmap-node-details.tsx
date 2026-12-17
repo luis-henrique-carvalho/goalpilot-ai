@@ -1,189 +1,158 @@
 "use client";
 
-import { Calendar, Clock, Flag, X } from "lucide-react";
+import { Calendar, Clock, Flag, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Typography } from "@/components/ui/typography";
 import { formatCalendarDate } from "@/features/goals/goal-date-utils";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
+import { RoadmapChallengeStudyTabs } from "./roadmap-challenge-study-tabs";
+import { RoadmapMilestoneDetails } from "./roadmap-milestone-details";
+
+type Milestone = RoadmapProposalDTO["milestones"][number];
+type Challenge = RoadmapProposalDTO["challenges"][number];
 
 export function RoadmapNodeDetails({
   selectedMilestone,
   milestoneIndex = 0,
+  allMilestones = [],
+  milestoneChallenges = [],
   selectedChallenge,
   challengeMilestoneTitle,
   locale,
   masteredTopics,
+  isHighlighted = false,
   onToggleMastery,
   masteryPending,
-  onClose,
+  onSelectNode,
 }: {
-  selectedMilestone?: RoadmapProposalDTO["milestones"][number];
+  selectedMilestone?: Milestone;
   milestoneIndex?: number;
-  selectedChallenge?: RoadmapProposalDTO["challenges"][number];
+  allMilestones?: Milestone[];
+  milestoneChallenges?: Challenge[];
+  selectedChallenge?: Challenge;
   challengeMilestoneTitle?: string;
   locale: string;
   masteredTopics: string[];
+  isHighlighted?: boolean;
   onToggleMastery?: (topic: string, mastered: boolean) => void;
   masteryPending: boolean;
-  onClose: () => void;
+  onSelectNode?: (type: "milestone" | "challenge", id: string) => void;
 }) {
   const t = useTranslations("Goals.roadmap");
-  const uniqueTopics = selectedMilestone
-    ? [...new Set(selectedMilestone.topics)]
-    : [];
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 space-y-1">
+      <div className="space-y-2 border-b border-border pb-4">
+        <div className="flex flex-wrap items-center gap-2">
           {selectedMilestone ? (
-            <Badge variant="secondary" className="gap-1">
-              <Flag className="size-3" />
-              {t("milestoneNumber", { number: milestoneIndex + 1 })}
-            </Badge>
+            <>
+              <Badge variant="secondary" className="gap-1">
+                <Flag className="size-3" />
+                {t("milestoneNumber", { number: milestoneIndex + 1 })}
+              </Badge>
+              {selectedMilestone.durationWeeks != null ? (
+                <Badge variant="outline" className="tabular-nums">
+                  {t("durationWeeksShort", {
+                    weeks: selectedMilestone.durationWeeks,
+                  })}
+                </Badge>
+              ) : null}
+              {selectedMilestone.estimatedHours != null ? (
+                <Badge variant="outline" className="tabular-nums">
+                  {t("estimatedHoursShort", {
+                    hours: selectedMilestone.estimatedHours,
+                  })}
+                </Badge>
+              ) : null}
+              <Badge variant="outline" className="gap-1 tabular-nums">
+                <Calendar className="size-3" />
+                {t("targetDate", {
+                  date: formatCalendarDate(
+                    selectedMilestone.targetDate,
+                    locale,
+                  ),
+                })}
+              </Badge>
+            </>
           ) : selectedChallenge ? (
-            <Badge variant="outline" className="gap-1">
-              <Clock className="size-3" />
-              {t("minutes", { minutes: selectedChallenge.durationMinutes })}
+            <>
+              <Badge variant="outline" className="gap-1 tabular-nums">
+                <Calendar className="size-3" />
+                {formatCalendarDate(selectedChallenge.date, locale)}
+              </Badge>
+              <Badge variant="outline" className="gap-1 tabular-nums">
+                <Clock className="size-3" />
+                {t("minutes", { minutes: selectedChallenge.durationMinutes })}
+              </Badge>
+              {selectedChallenge.isReferenceChallenge ? (
+                <Badge variant="secondary" className="gap-1">
+                  <Sparkles className="size-3" />
+                  {t("referenceChallengeFullBadge")}
+                </Badge>
+              ) : null}
+            </>
+          ) : null}
+          {isHighlighted ? (
+            <Badge
+              variant="secondary"
+              className="border-amber-500/40 bg-amber-500/15"
+            >
+              {t("coachPreviewNodeBadge")}
             </Badge>
           ) : null}
-          <Typography
-            as="h3"
-            variant="unstyled"
-            className="text-base font-semibold leading-snug break-words text-foreground"
-          >
-            {selectedMilestone?.title ?? selectedChallenge?.title}
-          </Typography>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => onClose()}
-          aria-label={t("closeDetails")}
-        >
-          <X />
-        </Button>
-      </div>
 
-      {selectedMilestone ? (
-        <div className="space-y-3 text-sm">
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Calendar className="size-3.5" />
-            <span>
-              {t("targetDate", {
-                date: formatCalendarDate(selectedMilestone.targetDate, locale),
-              })}
-            </span>
-          </div>
+        <Typography
+          as="h2"
+          variant="unstyled"
+          className="text-lg leading-snug font-semibold text-foreground break-words sm:text-xl"
+        >
+          {selectedMilestone?.title ?? selectedChallenge?.title}
+        </Typography>
+
+        {selectedChallenge && challengeMilestoneTitle ? (
           <Typography
             variant="unstyled"
             as="p"
-            className="text-sm leading-relaxed text-muted-foreground break-words"
+            className="text-xs text-muted-foreground break-words"
           >
-            {selectedMilestone.description}
+            {t("milestoneLabel", { title: challengeMilestoneTitle })}
           </Typography>
-          {uniqueTopics.length > 0 ? (
-            // shadcn-ignore: layout
-            <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
-              <Typography
-                variant="unstyled"
-                className="text-xs font-medium text-foreground"
-              >
-                {t("markMasteredHint")}
-              </Typography>
-              <div className="space-y-2">
-                {uniqueTopics.map((topic) => {
-                  const checked = masteredTopics.includes(topic);
-                  return onToggleMastery ? (
-                    <label
-                      key={topic}
-                      className="flex cursor-pointer items-start gap-2.5 text-sm leading-snug"
-                    >
-                      <Checkbox
-                        checked={checked}
-                        disabled={masteryPending}
-                        aria-label={`${topic} (${t("alreadyMastered")})`}
-                        onCheckedChange={(val) =>
-                          onToggleMastery(topic, Boolean(val))
-                        }
-                        className="mt-0.5"
-                      />
-                      <span className="break-words">
-                        {topic}
-                        {checked ? (
-                          <span className="ml-1.5 text-xs font-medium text-primary">
-                            · {t("alreadyMastered")}
-                          </span>
-                        ) : null}
-                      </span>
-                    </label>
-                  ) : (
-                    <div
-                      key={topic}
-                      className="flex items-center justify-between gap-2 text-sm"
-                    >
-                      <span className="break-words">{topic}</span>
-                      {checked ? (
-                        <Badge variant="secondary" className="text-[11px]">
-                          {t("alreadyMastered")}
-                        </Badge>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-        </div>
+        ) : null}
+
+        {selectedChallenge?.whyItMatters ? (
+          <Alert>
+            <Sparkles />
+            <AlertTitle className="text-xs font-semibold">
+              {t("whyItMattersLabel")}
+            </AlertTitle>
+            <AlertDescription className="text-sm text-foreground break-words">
+              {selectedChallenge.whyItMatters}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+      </div>
+
+      {selectedMilestone ? (
+        <RoadmapMilestoneDetails
+          milestone={selectedMilestone}
+          allMilestones={allMilestones}
+          milestoneChallenges={milestoneChallenges}
+          locale={locale}
+          masteredTopics={masteredTopics}
+          masteryPending={masteryPending}
+          onToggleMastery={onToggleMastery}
+          onSelectNode={onSelectNode}
+        />
       ) : null}
 
       {selectedChallenge ? (
-        <div className="space-y-3 text-sm">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1">
-              <Calendar className="size-3.5" />
-              {formatCalendarDate(selectedChallenge.date, locale)}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1">
-              <Clock className="size-3.5" />
-              {t("minutes", { minutes: selectedChallenge.durationMinutes })}
-            </span>
-          </div>
-          {challengeMilestoneTitle ? (
-            <div className="text-xs text-muted-foreground">
-              {t("milestoneLabel", { title: challengeMilestoneTitle })}
-            </div>
-          ) : null}
-          <div className="space-y-1">
-            <div className="text-xs font-medium text-muted-foreground">
-              {t("fieldInstructions")}
-            </div>
-            <Typography
-              variant="unstyled"
-              as="p"
-              className="leading-relaxed text-foreground break-words"
-            >
-              {selectedChallenge.instructions}
-            </Typography>
-          </div>
-          {/* shadcn-ignore: layout */}
-          <div className="space-y-1 rounded-lg border border-border bg-muted/30 p-3">
-            <div className="text-xs font-medium text-foreground">
-              {t("criterionLabel")}
-            </div>
-            <Typography
-              variant="unstyled"
-              as="p"
-              className="text-xs leading-relaxed text-muted-foreground break-words"
-            >
-              {selectedChallenge.completionCriterion}
-            </Typography>
-          </div>
-        </div>
+        <RoadmapChallengeStudyTabs
+          key={selectedChallenge.id}
+          challenge={selectedChallenge}
+        />
       ) : null}
     </div>
   );

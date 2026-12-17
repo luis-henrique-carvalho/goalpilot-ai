@@ -2,9 +2,11 @@ import {
   createLearningGoalInputSchema,
   getLocalIsoDate,
   isValidIsoCalendarDate,
+  normalizeDiagnosticBrief,
   updateLearningGoalInputSchema,
   type CreateLearningGoalInput,
   type DailyMinutesFields,
+  type DiagnosticBrief,
   type StudyScheduleDTO,
   type StudyScheduleInput,
   type UpdateLearningGoalInput,
@@ -95,6 +97,7 @@ export interface GoalDraftValues {
   baselineValue: string;
   firstChallenge: string;
   studySchedule: StudyScheduleInput;
+  diagnosticContext?: DiagnosticBrief | null;
 }
 
 export interface GoalFormErrors {
@@ -123,6 +126,7 @@ export function buildCreateGoalPayload(
   draft: GoalDraftValues,
 ): CreateLearningGoalInput {
   const hasBaseline = draft.baselineValue.trim().length > 0;
+  const diagnosticContext = normalizeDiagnosticBrief(draft.diagnosticContext);
   return {
     outcome: draft.outcome,
     targetDate: draft.targetDate,
@@ -133,6 +137,31 @@ export function buildCreateGoalPayload(
     baselineStatus: hasBaseline ? "recorded" : "pending",
     firstChallenge: draft.firstChallenge,
     studySchedule: draft.studySchedule,
+    ...(diagnosticContext ? { diagnosticContext } : {}),
+  };
+}
+
+/**
+ * Builds the `UpdateLearningGoalInput` payload, including `diagnosticContext` when populated or cleared from an existing brief.
+ */
+export function buildUpdateGoalPayload(params: {
+  goalId: string;
+  targetDate: string;
+  studySchedule: StudyScheduleInput;
+  diagnosticContext: DiagnosticBrief | null | undefined;
+  initialDiagnosticContext?: DiagnosticBrief | null;
+}): UpdateLearningGoalInput {
+  const initialBrief = normalizeDiagnosticBrief(
+    params.initialDiagnosticContext,
+  );
+  const nextBrief = normalizeDiagnosticBrief(params.diagnosticContext);
+  const shouldIncludeBrief = nextBrief !== null || initialBrief !== null;
+
+  return {
+    goalId: params.goalId,
+    targetDate: params.targetDate,
+    studySchedule: params.studySchedule,
+    ...(shouldIncludeBrief ? { diagnosticContext: nextBrief } : {}),
   };
 }
 

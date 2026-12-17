@@ -6,6 +6,8 @@ import { createEmailVerificationToken } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import {
   learningGoal,
+  learningRoadmapChallenge,
+  learningRoadmapMilestone,
   learningRoadmapProposal,
   studySchedule,
   subscription,
@@ -142,6 +144,42 @@ function roadmap(
   };
 }
 
+type E2eDb = ReturnType<typeof createE2eDb>["db"];
+type E2eTx = Parameters<Parameters<E2eDb["transaction"]>[0]>[0];
+
+async function seedProposalContent(
+  db: E2eDb | E2eTx,
+  proposalId: string,
+  data: ReturnType<typeof roadmap>,
+) {
+  await db.insert(learningRoadmapMilestone).values(
+    data.milestones.map((m, orderIndex) => ({
+      id: m.id,
+      proposalId,
+      orderIndex,
+      title: m.title,
+      description: m.description,
+      targetDate: m.targetDate,
+      topicsJson: JSON.stringify(m.topics),
+    })),
+  );
+  if (data.challenges.length > 0) {
+    await db.insert(learningRoadmapChallenge).values(
+      data.challenges.map((c, orderIndex) => ({
+        id: c.id,
+        proposalId,
+        milestoneId: c.milestoneId,
+        orderIndex,
+        title: c.title,
+        date: c.date,
+        durationMinutes: c.durationMinutes,
+        instructions: c.instructions,
+        completionCriterion: c.completionCriterion,
+      })),
+    );
+  }
+}
+
 async function seedJourney(userId: string, locale: Locale) {
   const ctx = createE2eDb();
   const goalId = randomUUID();
@@ -191,31 +229,27 @@ async function seedJourney(userId: string, locale: Locale) {
       },
     ]);
     const oldDate = new Date(Date.now() - 10_000);
+    const activeProposalId = randomUUID();
+    const otherActiveProposalId = randomUUID();
     await ctx.db.insert(learningRoadmapProposal).values([
       {
-        id: randomUUID(),
+        id: activeProposalId,
         userId,
         goalId,
         locale,
         weekStart: start,
         timezone: "UTC",
         status: "active",
-        contentJson: JSON.stringify(
-          roadmap("Original milestone", 5, today, deadline),
-        ),
         createdAt: oldDate,
       },
       {
-        id: randomUUID(),
+        id: otherActiveProposalId,
         userId,
         goalId: otherGoalId,
         locale,
         weekStart: start,
         timezone: "UTC",
         status: "active",
-        contentJson: JSON.stringify(
-          roadmap("Other goal milestone", 45, today, deadline),
-        ),
         createdAt: oldDate,
       },
       {
@@ -229,6 +263,16 @@ async function seedJourney(userId: string, locale: Locale) {
         createdAt: new Date(),
       },
     ]);
+    await seedProposalContent(
+      ctx.db,
+      activeProposalId,
+      roadmap("Original milestone", 5, today, deadline),
+    );
+    await seedProposalContent(
+      ctx.db,
+      otherActiveProposalId,
+      roadmap("Other goal milestone", 45, today, deadline),
+    );
     return { goalId, proposalId, today, deadline };
   } finally {
     await ctx.cleanup();
@@ -269,14 +313,26 @@ for (const locale of ["en", "pt-BR"] as const) {
       page.getByRole("button", { name: milestoneButton }),
     ).toBeVisible();
     await page.getByRole("button", { name: milestoneButton }).click();
-    const detailsDialog = page.getByRole("dialog", {
+    await expect(
+      page.getByRole("dialog", {
+        name: locale === "en" ? "Details" : "Detalhes",
+      }),
+    ).toHaveCount(0);
+    const studyView = page.getByRole("region", {
       name: locale === "en" ? "Details" : "Detalhes",
     });
-    await expect(detailsDialog).toBeVisible();
-    await detailsDialog
-      .getByRole("button", { name: locale === "en" ? "Close" : "Fechar" })
+    await expect(studyView).toBeVisible();
+    await expect(
+      studyView.getByRole("navigation", {
+        name: locale === "en" ? "Roadmap navigation" : "Navegação do roteiro",
+      }),
+    ).toBeVisible();
+    await studyView
+      .getByRole("button", {
+        name: locale === "en" ? "Back to Map" : "Voltar ao Mapa",
+      })
       .click();
-    await expect(detailsDialog).toHaveCount(0);
+    await expect(studyView).toHaveCount(0);
     await page.getByRole("button", { name: listLabel, exact: true }).click();
     await expect(page.getByText(labels.pending)).toBeVisible();
     await expect(
@@ -289,15 +345,17 @@ for (const locale of ["en", "pt-BR"] as const) {
     // The job and its AI provider are tested separately; complete the pending job at its persisted output boundary.
     const ctx = createE2eDb();
     try {
-      await ctx.db
-        .update(learningRoadmapProposal)
-        .set({
-          status: "completed",
-          contentJson: JSON.stringify(
-            roadmap("New milestone", 30, today, deadline),
-          ),
-        })
-        .where(eq(learningRoadmapProposal.id, proposalId));
+      await ctx.db.transaction(async (tx) => {
+        await tx
+          .update(learningRoadmapProposal)
+          .set({ status: "completed" })
+          .where(eq(learningRoadmapProposal.id, proposalId));
+        await seedProposalContent(
+          tx,
+          proposalId,
+          roadmap("New milestone", 30, today, deadline),
+        );
+      });
     } finally {
       await ctx.cleanup();
     }
@@ -363,7 +421,7 @@ for (const locale of ["en", "pt-BR"] as const) {
     await expect(
       page.getByText("Original milestone", { exact: true }),
     ).toHaveCount(0);
-    // Copy the active roadmap, edit a node in the mobile modal, and protect unsaved changes.
+    // Copy the active roadmap, edit a node in the inline Focused Study View on mobile, and protect unsaved changes.
     await page.setViewportSize({ width: 390, height: 844 });
     await page
       .getByRole("button", {
@@ -383,28 +441,68 @@ for (const locale of ["en", "pt-BR"] as const) {
       .getByRole("button", {
         name:
           locale === "en"
+            ? "View details: Practice New milestone"
+            : "Ver detalhes: Practice New milestone",
+      })
+      .click();
+    const challengeStudyView = page.getByRole("region", {
+      name: locale === "en" ? "Details" : "Detalhes",
+    });
+    await expect(challengeStudyView).toBeVisible();
+    await expect(
+      challengeStudyView.getByRole("tab", {
+        name: locale === "en" ? "1. Learn" : "1. Aprender",
+      }),
+    ).toBeVisible();
+    await challengeStudyView
+      .getByRole("tab", {
+        name: locale === "en" ? "2. Practice" : "2. Praticar",
+      })
+      .click();
+    await challengeStudyView
+      .getByRole("tab", {
+        name: locale === "en" ? "3. Verify" : "3. Verificar",
+      })
+      .click();
+    await challengeStudyView
+      .getByRole("button", {
+        name: locale === "en" ? "Back to List" : "Voltar à Lista",
+      })
+      .click();
+    await expect(challengeStudyView).toHaveCount(0);
+    await page
+      .getByRole("button", {
+        name:
+          locale === "en"
             ? "View details: New milestone"
             : "Ver detalhes: New milestone",
       })
       .click();
-    const mobileModal = page.getByRole("dialog", {
+    await expect(
+      page.getByRole("dialog", {
+        name: locale === "en" ? "Details" : "Detalhes",
+      }),
+    ).toHaveCount(0);
+    const mobileStudyView = page.getByRole("region", {
       name: locale === "en" ? "Details" : "Detalhes",
     });
-    await expect(mobileModal).toBeVisible();
-    await mobileModal
+    await expect(mobileStudyView).toBeVisible();
+    await mobileStudyView
       .getByRole("button", {
         name: locale === "en" ? "Edit milestone" : "Editar marco",
       })
       .click();
-    const titleField = mobileModal.getByLabel(
+    const titleField = mobileStudyView.getByLabel(
       locale === "en" ? "Title" : "Título",
       {
         exact: true,
       },
     );
     await titleField.fill("Edited milestone");
-    await mobileModal
-      .getByRole("button", { name: locale === "en" ? "Close" : "Fechar" })
+    await mobileStudyView
+      .getByRole("button", {
+        name: locale === "en" ? "Back to List" : "Voltar à Lista",
+      })
       .click();
     const unsavedDialog = page.getByRole("alertdialog");
     await expect(unsavedDialog).toBeVisible();
@@ -414,11 +512,13 @@ for (const locale of ["en", "pt-BR"] as const) {
       })
       .click();
     await expect(titleField).toHaveValue("Edited milestone");
-    await mobileModal
-      .getByRole("button", { name: locale === "en" ? "Close" : "Fechar" })
+    await mobileStudyView
+      .getByRole("button", {
+        name: locale === "en" ? "Back to List" : "Voltar à Lista",
+      })
       .click();
     await unsavedDialog.getByRole("button", { name: labels.save }).click();
-    await expect(mobileModal).toHaveCount(0);
+    await expect(mobileStudyView).toHaveCount(0);
     await page
       .getByRole("button", {
         name: locale === "en" ? "Map" : "Mapa",
@@ -472,3 +572,218 @@ for (const locale of ["en", "pt-BR"] as const) {
     );
   });
 }
+
+test("coach refinement on active roadmap auto-clones, previews, applies, and saves while preserving active roadmap", async ({
+  page,
+}) => {
+  const learner = await signUp(page, "en");
+  usersToCleanup.push(learner.id);
+
+  const ctx = createE2eDb();
+  const goalId = randomUUID();
+  const activeProposalId = randomUUID();
+  const today = datePlusDays(0);
+  const deadline = datePlusDays(60);
+  const start = weekStart(today);
+  const activeData = roadmap("Active milestone", 40, today, deadline);
+
+  try {
+    await ctx.db.insert(subscription).values({
+      id: randomUUID(),
+      userId: learner.id,
+      stripeCustomerId: `cus_${randomUUID()}`,
+      stripeSubscriptionId: `sub_${randomUUID()}`,
+      planKey: "pro",
+      status: "active",
+      currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000),
+    });
+    await ctx.db.insert(studySchedule).values({
+      id: randomUUID(),
+      userId: learner.id,
+      timezone: "UTC",
+      mondayMinutes: 60,
+      tuesdayMinutes: 60,
+      wednesdayMinutes: 60,
+      thursdayMinutes: 60,
+      fridayMinutes: 60,
+      saturdayMinutes: 60,
+      sundayMinutes: 60,
+    });
+    await ctx.db.insert(learningGoal).values({
+      id: goalId,
+      userId: learner.id,
+      outcome: "Photography portfolio",
+      targetDate: deadline,
+      successCriterion: "Ten portraits",
+      firstChallenge: "Take a portrait",
+    });
+    await ctx.db.insert(learningRoadmapProposal).values({
+      id: activeProposalId,
+      userId: learner.id,
+      goalId,
+      locale: "en",
+      weekStart: start,
+      timezone: "UTC",
+      status: "active",
+      createdAt: new Date(Date.now() - 10_000),
+    });
+    await seedProposalContent(ctx.db, activeProposalId, activeData);
+  } finally {
+    await ctx.cleanup();
+  }
+
+  const clonedProposalId = randomUUID();
+  const clonedMilestoneId = randomUUID();
+  const clonedChallengeId = randomUUID();
+
+  await page.route("**/api/goals/*/roadmap/coach", async (route) => {
+    const dbCtx = createE2eDb();
+    try {
+      await dbCtx.db.transaction(async (tx) => {
+        await tx.insert(learningRoadmapProposal).values({
+          id: clonedProposalId,
+          userId: learner.id,
+          goalId,
+          parentProposalId: activeProposalId,
+          locale: "en",
+          weekStart: start,
+          timezone: "UTC",
+          status: "completed",
+          createdAt: new Date(),
+        });
+        await seedProposalContent(tx, clonedProposalId, {
+          milestones: [
+            {
+              id: clonedMilestoneId,
+              title: activeData.milestones[0].title,
+              description: activeData.milestones[0].description,
+              targetDate: deadline,
+              topics: activeData.milestones[0].topics,
+            },
+          ],
+          challenges: [
+            {
+              id: clonedChallengeId,
+              milestoneId: clonedMilestoneId,
+              title: activeData.challenges[0].title,
+              date: today,
+              durationMinutes: 40,
+              instructions: activeData.challenges[0].instructions,
+              completionCriterion: activeData.challenges[0].completionCriterion,
+            },
+          ],
+        });
+      });
+    } finally {
+      await dbCtx.cleanup();
+    }
+
+    const clonedDraftDto = {
+      id: clonedProposalId,
+      goalId,
+      parentProposalId: activeProposalId,
+      status: "completed",
+      isActive: false,
+      weekStart: start,
+      timezone: "UTC",
+      milestones: [
+        {
+          id: clonedMilestoneId,
+          title: activeData.milestones[0].title,
+          description: activeData.milestones[0].description,
+          targetDate: deadline,
+          topics: activeData.milestones[0].topics,
+        },
+      ],
+      challenges: [
+        {
+          id: clonedChallengeId,
+          milestoneId: clonedMilestoneId,
+          title: activeData.challenges[0].title,
+          date: today,
+          durationMinutes: 40,
+          instructions: activeData.challenges[0].instructions,
+          completionCriterion: activeData.challenges[0].completionCriterion,
+        },
+      ],
+    };
+
+    const proposedContent = {
+      milestones: clonedDraftDto.milestones,
+      challenges: [
+        {
+          ...clonedDraftDto.challenges[0],
+          title: "Lighter natural light drill",
+          durationMinutes: 20,
+        },
+      ],
+    };
+
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true,
+        reply: "Shortened today's challenge to 20 minutes.",
+        changeSummary: "Updated today's challenge to 20 min.",
+        changedNodeIds: [clonedChallengeId],
+        proposedContent,
+        draftProposal: clonedDraftDto,
+      }),
+    });
+  });
+
+  await page.goto(`/en/goals/${goalId}/roadmap`);
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await expect(
+    page.getByText("Practice Active milestone", { exact: true }),
+  ).toBeVisible();
+
+  await page
+    .getByLabel("Adjust roadmap with Coach")
+    .fill("Make today's session 20 minutes");
+  await page.getByRole("button", { name: "Propose adjustment" }).click();
+
+  await expect(
+    page.getByRole("button", { name: "Proposal 1", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  const previewBanner = page.getByRole("region", {
+    name: "Preview of Coach’s suggested adjustment",
+  });
+  await expect(previewBanner).toBeVisible();
+  await expect(
+    previewBanner.getByText("Shortened today's challenge to 20 minutes."),
+  ).toBeVisible();
+
+  const highlightedNode = page.getByRole("button", {
+    name: "View details: Lighter natural light drill",
+  });
+  await expect(highlightedNode).toHaveAttribute("data-highlighted", "true");
+
+  await previewBanner.getByRole("button", { name: "Apply to draft" }).click();
+  await expect(previewBanner).toHaveCount(0);
+
+  const unsavedNotice = page.getByRole("status").filter({
+    hasText: "Coach changes applied to draft.",
+  });
+  await expect(unsavedNotice).toBeVisible();
+  await unsavedNotice.getByRole("button", { name: "Save changes" }).click();
+  await expect(unsavedNotice).toHaveCount(0);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Proposal 1", exact: true }).click();
+  await expect(
+    page.getByText("Lighter natural light drill", { exact: true }),
+  ).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "Active roadmap", exact: true })
+    .click();
+  await expect(
+    page.getByText("Practice Active milestone", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Lighter natural light drill", { exact: true }),
+  ).toHaveCount(0);
+});

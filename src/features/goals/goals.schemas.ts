@@ -23,11 +23,24 @@ export const LEARNING_ANALYTICS_EVENT_TYPES = [
   "ai_diagnostic_error",
   "ai_roadmap_generated",
   "ai_roadmap_error",
+  "ai_roadmap_coach_turn",
+  "ai_roadmap_coach_error",
 ] as const;
 export type LearningAnalyticsEventType =
   (typeof LEARNING_ANALYTICS_EVENT_TYPES)[number];
 
 export const DEFAULT_MINIMUM_RECOMMENDED_HOURS = 10;
+
+export const MAX_DIAGNOSTIC_BRIEF_ITEMS = 20;
+export const MAX_DIAGNOSTIC_BRIEF_ITEM_LENGTH = 200;
+export const MAX_DIAGNOSTIC_BRIEF_NOTES_LENGTH = 1000;
+
+export const DIAGNOSTIC_BRIEF_LIST_KEYS = [
+  "toolsOrStack",
+  "blockers",
+  "studyPreferences",
+  "constraints",
+] as const;
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export const MAX_DAILY_MINUTES = 720;
@@ -145,6 +158,131 @@ function normalizeOptionalText(
   return trimmed.length > 0 ? trimmed : null;
 }
 
+const diagnosticBriefItemSchema = z
+  .string()
+  .trim()
+  .min(1, "Diagnostic brief item cannot be empty")
+  .max(MAX_DIAGNOSTIC_BRIEF_ITEM_LENGTH);
+
+export const diagnosticBriefSchema = z.object({
+  toolsOrStack: z
+    .array(diagnosticBriefItemSchema)
+    .max(MAX_DIAGNOSTIC_BRIEF_ITEMS)
+    .default([]),
+  blockers: z
+    .array(diagnosticBriefItemSchema)
+    .max(MAX_DIAGNOSTIC_BRIEF_ITEMS)
+    .default([]),
+  studyPreferences: z
+    .array(diagnosticBriefItemSchema)
+    .max(MAX_DIAGNOSTIC_BRIEF_ITEMS)
+    .default([]),
+  constraints: z
+    .array(diagnosticBriefItemSchema)
+    .max(MAX_DIAGNOSTIC_BRIEF_ITEMS)
+    .default([]),
+  notes: z
+    .string()
+    .trim()
+    .max(MAX_DIAGNOSTIC_BRIEF_NOTES_LENGTH)
+    .nullable()
+    .default(null)
+    .transform((value) => normalizeOptionalText(value)),
+});
+
+export type DiagnosticBrief = z.output<typeof diagnosticBriefSchema>;
+export type DiagnosticBriefInput = z.input<typeof diagnosticBriefSchema>;
+
+export interface RawDiagnosticBriefLike {
+  toolsOrStack?: readonly string[] | null;
+  blockers?: readonly string[] | null;
+  studyPreferences?: readonly string[] | null;
+  constraints?: readonly string[] | null;
+  notes?: string | null;
+}
+
+function normalizeDiagnosticBriefList(
+  items: readonly string[] | null | undefined,
+): string[] {
+  if (!items) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const rawItem of items) {
+    const trimmed = rawItem.trim().slice(0, MAX_DIAGNOSTIC_BRIEF_ITEM_LENGTH);
+    if (trimmed.length > 0 && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      normalized.push(trimmed);
+      if (normalized.length >= MAX_DIAGNOSTIC_BRIEF_ITEMS) {
+        break;
+      }
+    }
+  }
+  return normalized;
+}
+
+/**
+ * Normalizes a partial or raw DiagnosticBrief by trimming/deduping list items,
+ * normalizing blank notes to `null`, and returning `null` when all fields are empty.
+ */
+export function normalizeDiagnosticBrief(
+  raw: RawDiagnosticBriefLike | null | undefined,
+): DiagnosticBrief | null {
+  if (!raw) {
+    return null;
+  }
+
+  const toolsOrStack = normalizeDiagnosticBriefList(raw.toolsOrStack);
+  const blockers = normalizeDiagnosticBriefList(raw.blockers);
+  const studyPreferences = normalizeDiagnosticBriefList(raw.studyPreferences);
+  const constraints = normalizeDiagnosticBriefList(raw.constraints);
+  const rawNotes = normalizeOptionalText(raw.notes);
+  const notes = rawNotes
+    ? rawNotes.slice(0, MAX_DIAGNOSTIC_BRIEF_NOTES_LENGTH)
+    : null;
+
+  if (
+    toolsOrStack.length === 0 &&
+    blockers.length === 0 &&
+    studyPreferences.length === 0 &&
+    constraints.length === 0 &&
+    notes === null
+  ) {
+    return null;
+  }
+
+  return {
+    toolsOrStack,
+    blockers,
+    studyPreferences,
+    constraints,
+    notes,
+  };
+}
+
+/**
+ * Safely parses and normalizes a serialized `diagnosticContextJson` column into
+ * a `DiagnosticBrief`, returning `null` for null, malformed, or empty payloads.
+ */
+export function parseDiagnosticContextJson(
+  raw: string | null | undefined,
+): DiagnosticBrief | null {
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsedJson: unknown = JSON.parse(raw);
+    const validated = diagnosticBriefSchema.safeParse(parsedJson);
+    if (!validated.success) {
+      return null;
+    }
+    return normalizeDiagnosticBrief(validated.data);
+  } catch {
+    return null;
+  }
+}
+
 const targetDateSchema = z
   .string()
   .trim()
@@ -210,6 +348,7 @@ export function createLearningGoalInputSchemaForToday(today?: string) {
         .min(1, "First challenge is required")
         .max(500),
       studySchedule: studyScheduleInputSchema,
+      diagnosticContext: diagnosticBriefSchema.optional().nullable(),
     })
     .superRefine((data, ctx) => {
       validateTargetDateInTimezone(
@@ -246,6 +385,7 @@ export function createLearningGoalInputSchemaForToday(today?: string) {
         baselineStatus,
         firstChallenge: data.firstChallenge,
         studySchedule: data.studySchedule,
+        diagnosticContext: normalizeDiagnosticBrief(data.diagnosticContext),
       };
     });
 }
@@ -266,6 +406,7 @@ export function updateLearningGoalInputSchemaForToday(today?: string) {
       goalId: z.string().trim().min(1, "Goal ID is required"),
       targetDate: targetDateSchema,
       studySchedule: studyScheduleInputSchema,
+      diagnosticContext: diagnosticBriefSchema.optional().nullable(),
     })
     .superRefine((data, ctx) => {
       validateTargetDateInTimezone(
@@ -274,6 +415,21 @@ export function updateLearningGoalInputSchemaForToday(today?: string) {
         ctx,
         today,
       );
+    })
+    .transform((data) => {
+      if (data.diagnosticContext === undefined) {
+        return {
+          goalId: data.goalId,
+          targetDate: data.targetDate,
+          studySchedule: data.studySchedule,
+        };
+      }
+      return {
+        goalId: data.goalId,
+        targetDate: data.targetDate,
+        studySchedule: data.studySchedule,
+        diagnosticContext: normalizeDiagnosticBrief(data.diagnosticContext),
+      };
     });
 }
 
@@ -322,6 +478,7 @@ export interface LearningGoalDTO {
   baselineValue: string | null;
   baselineStatus: BaselineStatus;
   firstChallenge: string;
+  diagnosticContext?: DiagnosticBrief | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -452,6 +609,7 @@ export const diagnosticDraftSchema = z.object({
     .nullable(),
   timezone: z.string().trim().max(100).optional().nullable(),
   studySchedule: diagnosticStudyScheduleUpdatesSchema.optional().nullable(),
+  diagnosticContext: diagnosticBriefSchema.optional().nullable(),
 });
 
 export type DiagnosticDraft = z.infer<typeof diagnosticDraftSchema>;
@@ -482,6 +640,7 @@ export const diagnosticCoachDraftUpdatesSchema = z.object({
   baselineStatus: z.enum(BASELINE_STATUSES).optional(),
   firstChallenge: z.string().optional(),
   studySchedule: diagnosticStudyScheduleUpdatesSchema.optional(),
+  diagnosticContext: diagnosticBriefSchema.optional().nullable(),
 });
 
 export type DiagnosticCoachDraftUpdates = z.infer<
@@ -548,6 +707,14 @@ const diagnosticRawStudyScheduleUpdatesSchema = z.object({
   timezone: z.string().nullable(),
 });
 
+const diagnosticRawDiagnosticContextSchema = z.object({
+  toolsOrStack: z.array(z.string()).nullable(),
+  blockers: z.array(z.string()).nullable(),
+  studyPreferences: z.array(z.string()).nullable(),
+  constraints: z.array(z.string()).nullable(),
+  notes: z.string().nullable(),
+});
+
 const diagnosticCoachRawDraftUpdatesSchema = z.object({
   outcome: z.string().nullable(),
   targetDate: z.string().nullable(),
@@ -558,6 +725,7 @@ const diagnosticCoachRawDraftUpdatesSchema = z.object({
   baselineStatus: z.enum(BASELINE_STATUSES).nullable(),
   firstChallenge: z.string().nullable(),
   studySchedule: diagnosticRawStudyScheduleUpdatesSchema.nullable(),
+  diagnosticContext: diagnosticRawDiagnosticContextSchema.nullable(),
 });
 
 /**
@@ -642,6 +810,13 @@ export function normalizeCoachModelOutput(
   );
   if (studySchedule) {
     draftUpdates.studySchedule = studySchedule;
+  }
+
+  const diagnosticContext = normalizeDiagnosticBrief(
+    raw.draftUpdates.diagnosticContext,
+  );
+  if (diagnosticContext) {
+    draftUpdates.diagnosticContext = diagnosticContext;
   }
 
   const feasibilityNote = normalizeOptionalText(raw.feasibilityNote);

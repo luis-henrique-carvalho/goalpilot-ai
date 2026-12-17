@@ -1,10 +1,13 @@
 import type { GoalDraftValues } from "@/features/goals/goal-date-utils";
 import {
   DAILY_MINUTE_KEYS,
+  DIAGNOSTIC_BRIEF_LIST_KEYS,
   MAX_DAILY_MINUTES,
   getLocalIsoDate,
   isValidIanaTimeZone,
   isValidIsoCalendarDate,
+  normalizeDiagnosticBrief,
+  type DiagnosticBrief,
   type DiagnosticCoachDraftUpdates,
   type DiagnosticDraft,
 } from "@/features/goals/goals.schemas";
@@ -30,6 +33,37 @@ function clampDailyMinutes(value: number): number {
     return 0;
   }
   return Math.min(MAX_DAILY_MINUTES, Math.max(0, Math.round(value)));
+}
+
+function mergeDiagnosticBrief(
+  current: DiagnosticBrief | null | undefined,
+  incoming: DiagnosticBrief | null | undefined,
+): DiagnosticBrief | null | undefined {
+  const normalizedIncoming = normalizeDiagnosticBrief(incoming);
+  if (!normalizedIncoming) {
+    return current;
+  }
+
+  const normalizedCurrent = normalizeDiagnosticBrief(current);
+  if (!normalizedCurrent) {
+    return normalizedIncoming;
+  }
+
+  const merged: DiagnosticBrief = {
+    toolsOrStack: normalizedCurrent.toolsOrStack,
+    blockers: normalizedCurrent.blockers,
+    studyPreferences: normalizedCurrent.studyPreferences,
+    constraints: normalizedCurrent.constraints,
+    notes: normalizedIncoming.notes ?? normalizedCurrent.notes,
+  };
+
+  for (const key of DIAGNOSTIC_BRIEF_LIST_KEYS) {
+    if (normalizedIncoming[key].length > 0) {
+      merged[key] = normalizedIncoming[key];
+    }
+  }
+
+  return merged;
 }
 
 /**
@@ -80,6 +114,14 @@ export function mergeCoachDraftUpdates(
     next.studySchedule = nextSchedule;
   }
 
+  const nextDiagnosticContext = mergeDiagnosticBrief(
+    current.diagnosticContext,
+    updates.diagnosticContext,
+  );
+  if (nextDiagnosticContext !== undefined) {
+    next.diagnosticContext = nextDiagnosticContext;
+  }
+
   return next;
 }
 
@@ -103,6 +145,7 @@ export function buildDiagnosticDraftPayload(
     sundayMinutes: clampDailyMinutes(draft.studySchedule.sundayMinutes),
     ...(resolvedTimezone ? { timezone: resolvedTimezone } : {}),
   };
+  const diagnosticContext = normalizeDiagnosticBrief(draft.diagnosticContext);
 
   return {
     outcome: pickNonEmptyTrimmed(draft.outcome),
@@ -116,6 +159,7 @@ export function buildDiagnosticDraftPayload(
     weeklyMinutes: Math.max(0, Math.round(weeklyMinutes)),
     timezone: resolvedTimezone,
     studySchedule,
+    ...(diagnosticContext ? { diagnosticContext } : {}),
   };
 }
 

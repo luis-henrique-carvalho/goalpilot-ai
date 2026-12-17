@@ -608,4 +608,74 @@ describe("goals.actions", () => {
       errorSpy.mockRestore();
     });
   });
+
+  describe("diagnosticContext forwarding", () => {
+    it("forwards normalized diagnosticContext in createLearningGoalAction and updateLearningGoalAction", async () => {
+      mockGetCurrentSession.mockResolvedValue({
+        user: { id: "usr_1", email: "ada@example.com", name: "Ada" },
+      });
+      mockHasActiveProSubscription.mockResolvedValue(true);
+
+      const brief = {
+        toolsOrStack: ["TypeScript", "Vitest"],
+        blockers: ["Mocking"],
+        studyPreferences: ["TDD"],
+        constraints: [],
+        notes: "Short sessions",
+      };
+      mockCreateLearningGoalForUser.mockResolvedValueOnce({
+        ...sampleGoal,
+        diagnosticContext: brief,
+      });
+
+      const createRes = await createLearningGoalAction({
+        ...validInput,
+        diagnosticContext: {
+          toolsOrStack: ["  TypeScript ", "Vitest", "TypeScript"],
+          blockers: ["Mocking"],
+          studyPreferences: ["TDD"],
+          constraints: [],
+          notes: "  Short sessions  ",
+        },
+      });
+      expect(createRes).toEqual({
+        ok: true,
+        goal: { ...sampleGoal, diagnosticContext: brief },
+      });
+      expect(mockCreateLearningGoalForUser).toHaveBeenCalledWith({
+        userId: "usr_1",
+        input: expect.objectContaining({
+          diagnosticContext: brief,
+        }),
+      });
+
+      mockUpdateLearningGoalForUser.mockResolvedValueOnce({
+        goal: { ...sampleGoal, diagnosticContext: brief },
+        studySchedule: sampleStudySchedule,
+      });
+
+      const updateRes = await updateLearningGoalAction({
+        ...validUpdateInput,
+        diagnosticContext: {
+          toolsOrStack: ["  TypeScript ", "Vitest"],
+          blockers: ["Mocking"],
+          studyPreferences: ["TDD"],
+          constraints: [],
+          notes: "  Short sessions  ",
+        },
+      });
+      expect(updateRes).toEqual({
+        ok: true,
+        goal: { ...sampleGoal, diagnosticContext: brief },
+        studySchedule: sampleStudySchedule,
+      });
+      expect(mockUpdateLearningGoalForUser).toHaveBeenCalledWith({
+        userId: "usr_1",
+        input: {
+          ...validUpdateInput,
+          diagnosticContext: brief,
+        },
+      });
+    });
+  });
 });

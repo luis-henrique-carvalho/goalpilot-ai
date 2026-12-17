@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `GLOSSARY.md` documenta os termos canônicos consolidados (`Milestone`, `Diagnostic Brief`, `Exit Proof`) e `docs/adr/0003-roadmap-pipeline-and-relational-schema.md` registra a evolução parcial do ADR 0002 (normalização relacional removendo `content_json` e pipeline com `step.ai.wrap` + `Output.object`).
-- [ ] Schema Drizzle define `learning_roadmap_milestone` e `learning_roadmap_challenge` com chaves estrangeiras em cascata, índices por proposta/ordem e colunas pedagógicas v2, além de `parent_proposal_id`, `pedagogical_summary` e `generation_metadata_json` em `learning_roadmap_proposal`, removendo `content_json`.
-- [ ] Migration SQL realiza backfill seguro de qualquer `content_json` existente para as novas tabelas antes de remover a coluna `content_json`.
-- [ ] Todos os fluxos existentes do **Learning Roadmap** (geração/salvamento de proposta, leitura da última versão e histórico, aprovação transacional com verificação de capacidade compartilhada no **Study Schedule**, cópia de roteiro vigente para rascunho preservando pré-requisitos e edição manual) leem e gravam exclusivamente nas tabelas normalizadas mantendo ordem explícita e locks `FOR UPDATE`.
-- [ ] Testes unitários, de integração em Postgres real e seeders de `e2e/roadmap.spec.ts` passam utilizando as novas tabelas normalizadas.
+- [x] `GLOSSARY.md` documenta os termos canônicos consolidados (`Milestone`, `Diagnostic Brief`, `Exit Proof`) e `docs/adr/0003-roadmap-pipeline-and-relational-schema.md` registra a evolução parcial do ADR 0002 (normalização relacional removendo `content_json` e pipeline com `step.ai.wrap` + `Output.object`).
+- [x] Schema Drizzle define `learning_roadmap_milestone` e `learning_roadmap_challenge` com chaves estrangeiras em cascata, índices por proposta/ordem e colunas pedagógicas v2, além de `parent_proposal_id`, `pedagogical_summary` e `generation_metadata_json` em `learning_roadmap_proposal`, removendo `content_json`.
+- [x] Migration SQL realiza backfill seguro de qualquer `content_json` existente para as novas tabelas antes de remover a coluna `content_json`.
+- [x] Todos os fluxos existentes do **Learning Roadmap** (geração/salvamento de proposta, leitura da última versão e histórico, aprovação transacional com verificação de capacidade compartilhada no **Study Schedule**, cópia de roteiro vigente para rascunho preservando pré-requisitos e edição manual) leem e gravam exclusivamente nas tabelas normalizadas mantendo ordem explícita e locks `FOR UPDATE`.
+- [x] Testes unitários, de integração em Postgres real e seeders de `e2e/roadmap.spec.ts` passam utilizando as novas tabelas normalizadas.

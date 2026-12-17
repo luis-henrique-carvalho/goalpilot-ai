@@ -717,6 +717,7 @@ describe("diagnostic-ai.server (postgres-test)", () => {
               baselineValue: null,
               baselineStatus: "pending",
               firstChallenge: "Write a strict Zod parser",
+              diagnosticContext: null,
               studySchedule: {
                 mondayMinutes: 44.6,
                 tuesdayMinutes: 900,
@@ -1015,5 +1016,108 @@ describe("diagnostic-ai.server (postgres-test)", () => {
       summaryLine!.replace("Current summary card state: ", ""),
     ) as Record<string, unknown>;
     expect(summaryJson.weeklyMinutes).toBe(180);
+  });
+
+  it("passes existing diagnosticContext in instructions, normalizes extracted diagnosticContext from raw output, and keeps telemetry free of diagnosticContext text", async () => {
+    const userId = await seedUser("DiagnosticBriefUser");
+    const infoSpy = vi.spyOn(logger, "info").mockImplementation(() => {});
+    let capturedInstructions = "";
+
+    mockGenerateText.mockImplementationOnce(
+      async (options: { instructions?: string }) => {
+        capturedInstructions = options.instructions ?? "";
+        return {
+          output: {
+            reply:
+              "Entendi! Vamos usar Python com pytest e focar em mocks em blocos curtos.",
+            feasibilityNote: null,
+            readyToConfirm: false,
+            draftUpdates: {
+              outcome: null,
+              targetDate: null,
+              currentLevel: null,
+              successCriterion: null,
+              targetValue: null,
+              baselineValue: null,
+              baselineStatus: null,
+              firstChallenge: null,
+              studySchedule: null,
+              diagnosticContext: {
+                toolsOrStack: ["  SECRET_TOOL_PYTHON  ", "pytest", "pytest"],
+                blockers: ["SECRET_BLOCKER_MOCKING"],
+                studyPreferences: ["SECRET_PREF_DRILLS"],
+                constraints: ["SECRET_CONSTRAINT_NO_LAPTOP"],
+                notes: "  SECRET_NOTES_MORNINGS  ",
+              },
+            },
+          },
+          usage: {
+            inputTokens: 180,
+            outputTokens: 70,
+            totalTokens: 250,
+          },
+        };
+      },
+    );
+
+    const existingBrief = {
+      toolsOrStack: ["SECRET_EXISTING_TOOL"],
+      blockers: [],
+      studyPreferences: [],
+      constraints: [],
+      notes: null,
+    };
+
+    const result = await runDiagnosticCoachTurn(
+      {
+        userId,
+        locale: "pt-BR",
+        messages: [
+          {
+            role: "user",
+            content:
+              "Uso Python com pytest, travo em mocks, prefiro drills curtos e não tenho laptop no fim de semana.",
+          },
+        ],
+        draft: {
+          outcome: "Dominar testes automatizados",
+          diagnosticContext: existingBrief,
+        },
+      },
+      {
+        db: ctx.db,
+        today: "2026-06-01",
+      },
+    );
+
+    expect(capturedInstructions).toContain("diagnosticContext");
+    expect(capturedInstructions).toContain("toolsOrStack");
+    expect(capturedInstructions).toContain("SECRET_EXISTING_TOOL");
+
+    expect(result.draftUpdates.diagnosticContext).toEqual({
+      toolsOrStack: ["SECRET_TOOL_PYTHON", "pytest"],
+      blockers: ["SECRET_BLOCKER_MOCKING"],
+      studyPreferences: ["SECRET_PREF_DRILLS"],
+      constraints: ["SECRET_CONSTRAINT_NO_LAPTOP"],
+      notes: "SECRET_NOTES_MORNINGS",
+    });
+
+    const events = await ctx.db
+      .select()
+      .from(learningAnalyticsEvent)
+      .where(eq(learningAnalyticsEvent.userId, userId));
+    expect(events).toHaveLength(1);
+    const rawMeta = events[0]?.metadataJson ?? "";
+    expect(rawMeta).not.toContain("SECRET_TOOL_PYTHON");
+    expect(rawMeta).not.toContain("SECRET_BLOCKER_MOCKING");
+    expect(rawMeta).not.toContain("SECRET_PREF_DRILLS");
+    expect(rawMeta).not.toContain("SECRET_CONSTRAINT_NO_LAPTOP");
+    expect(rawMeta).not.toContain("SECRET_NOTES_MORNINGS");
+    expect(rawMeta).not.toContain("SECRET_EXISTING_TOOL");
+
+    const loggedPayload = JSON.stringify(infoSpy.mock.calls[0]?.[0] ?? {});
+    expect(loggedPayload).not.toContain("SECRET_TOOL_PYTHON");
+    expect(loggedPayload).not.toContain("SECRET_BLOCKER_MOCKING");
+    expect(loggedPayload).not.toContain("SECRET_NOTES_MORNINGS");
   });
 });

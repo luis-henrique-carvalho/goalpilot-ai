@@ -12,6 +12,7 @@ import { createTestDb } from "@/test-utils/postgres-db";
 import { getRoadmapProposalsForUser } from "./roadmap-editing.server";
 import { copyActiveRoadmapForUser } from "./roadmap-copy.server";
 import { approveRoadmapForUser } from "./roadmap-approval.server";
+import { replaceProposalContent } from "./roadmap-persistence.server";
 
 const content = {
   milestones: [
@@ -21,6 +22,14 @@ const content = {
       description: "Present",
       targetDate: "2031-12-31",
       topics: ["Introductions"],
+    },
+    {
+      id: "m2",
+      title: "Q&A",
+      description: "Follow-up",
+      targetDate: "2031-12-31",
+      topics: ["Clarifications"],
+      prerequisiteMilestoneIds: ["m1"],
     },
   ],
   challenges: [
@@ -78,7 +87,6 @@ describe("copy active learning roadmap (postgres-test)", () => {
         locale: "pt-BR",
         weekStart,
         timezone: "America/Sao_Paulo",
-        contentJson: JSON.stringify(content),
       },
       {
         id: existingId,
@@ -88,9 +96,18 @@ describe("copy active learning roadmap (postgres-test)", () => {
         locale: "pt-BR",
         weekStart,
         timezone: "America/Sao_Paulo",
-        contentJson: JSON.stringify(content),
       },
     ]);
+    await replaceProposalContent(ctx.db, {
+      proposalId: activeId,
+      content,
+      regenerateIds: true,
+    });
+    await replaceProposalContent(ctx.db, {
+      proposalId: existingId,
+      content,
+      regenerateIds: true,
+    });
     return { userId, goalId, activeId, existingId, db: ctx.db };
   }
   it("copies current-week challenges and preserves the active roadmap and existing drafts", async () => {
@@ -101,23 +118,32 @@ describe("copy active learning roadmap (postgres-test)", () => {
     });
     expect(result.removedPastChallenges).toBe(false);
     const drafts = await getRoadmapProposalsForUser(owner);
-    expect(drafts).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: owner.existingId }),
+    const copied = drafts.find((item) => item.id === result.proposalId);
+    expect(drafts.some((item) => item.id === owner.existingId)).toBe(true);
+    expect(copied).toMatchObject({
+      id: result.proposalId,
+      parentProposalId: owner.activeId,
+      weekStart: "2030-01-07",
+      milestones: [
         expect.objectContaining({
-          id: result.proposalId,
-          weekStart: "2030-01-07",
-          milestones: content.milestones,
-          challenges: content.challenges,
+          title: "Speaking",
+          topics: ["Introductions"],
         }),
-      ]),
-    );
+        expect.objectContaining({ title: "Q&A", topics: ["Clarifications"] }),
+      ],
+      challenges: [
+        expect.objectContaining({ title: "Introduce", durationMinutes: 20 }),
+      ],
+    });
+    expect(copied?.milestones[1]?.prerequisiteMilestoneIds).toEqual([
+      copied?.milestones[0]?.id,
+    ]);
+    expect(copied?.challenges[0]?.milestoneId).toBe(copied?.milestones[0]?.id);
     const [active] = await ctx.db
       .select()
       .from(learningRoadmapProposal)
       .where(eq(learningRoadmapProposal.id, owner.activeId));
     expect(active.status).toBe("active");
-    expect(JSON.parse(active.contentJson!)).toEqual(content);
   });
   it("copies milestones without previous-week challenges, using the current schedule timezone", async () => {
     const owner = await seed();
@@ -131,8 +157,12 @@ describe("copy active learning roadmap (postgres-test)", () => {
       expect.arrayContaining([
         expect.objectContaining({
           id: result.proposalId,
+          parentProposalId: owner.activeId,
           weekStart: "2030-01-14",
-          milestones: content.milestones,
+          milestones: [
+            expect.objectContaining({ title: "Speaking" }),
+            expect.objectContaining({ title: "Q&A" }),
+          ],
           challenges: [],
         }),
       ]),
@@ -151,7 +181,12 @@ describe("copy active learning roadmap (postgres-test)", () => {
         expect.objectContaining({
           id: result.proposalId,
           weekStart: "2030-01-07",
-          challenges: content.challenges,
+          challenges: [
+            expect.objectContaining({
+              title: "Introduce",
+              durationMinutes: 20,
+            }),
+          ],
         }),
       ]),
     );
