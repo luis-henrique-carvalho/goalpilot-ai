@@ -21,10 +21,7 @@ export function RoadmapNodeDetails({
   selectedChallenge,
   challengeMilestoneTitle,
   locale,
-  masteredTopics,
   isHighlighted = false,
-  onToggleMastery,
-  masteryPending,
   onSelectNode,
 }: {
   selectedMilestone?: Milestone;
@@ -34,10 +31,7 @@ export function RoadmapNodeDetails({
   selectedChallenge?: Challenge;
   challengeMilestoneTitle?: string;
   locale: string;
-  masteredTopics: string[];
   isHighlighted?: boolean;
-  onToggleMastery?: (topic: string, mastered: boolean) => void;
-  masteryPending: boolean;
   onSelectNode?: (type: "milestone" | "challenge", id: string) => void;
 }) {
   const t = useTranslations("Goals.roadmap");
@@ -141,9 +135,6 @@ export function RoadmapNodeDetails({
           allMilestones={allMilestones}
           milestoneChallenges={milestoneChallenges}
           locale={locale}
-          masteredTopics={masteredTopics}
-          masteryPending={masteryPending}
-          onToggleMastery={onToggleMastery}
           onSelectNode={onSelectNode}
         />
       ) : null}

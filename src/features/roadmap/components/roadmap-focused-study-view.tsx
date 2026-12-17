@@ -4,60 +4,33 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import type {
-  RoadmapContent,
-  RoadmapProposalDTO,
-} from "@/features/roadmap/roadmap.schemas";
+import type { RoadmapContent } from "@/features/roadmap/roadmap.schemas";
 import { RoadmapDraftPanel, type NodeSelection } from "./roadmap-draft-panel";
 import { RoadmapStudyBreadcrumb } from "./roadmap-study-breadcrumb";
 import { RoadmapWeekSessionsRail } from "./roadmap-week-sessions-rail";
 
 export function RoadmapFocusedStudyView({
-  proposal,
   selection,
   content,
   view,
   locale,
-  masteredTopics,
   highlightedNodeIds = [],
-  onToggleMastery,
-  masteryPending,
   isPro,
   isViewingActive,
-  localToday,
-  editing,
-  setEditing,
   error,
-  onChange,
-  onSave,
-  onCancelEdit,
   onClose,
   onSelectNode,
-  onAdd,
-  onRemove,
 }: {
-  proposal: RoadmapProposalDTO;
   selection: NodeSelection;
   content: RoadmapContent;
   view: "map" | "list";
   locale: string;
-  masteredTopics: string[];
   highlightedNodeIds?: readonly string[];
-  onToggleMastery?: (topic: string, mastered: boolean) => void;
-  masteryPending: boolean;
   isPro: boolean;
   isViewingActive: boolean;
-  localToday: string | null;
-  editing: boolean;
-  setEditing: (value: boolean) => void;
   error: string | null;
-  onChange: (value: RoadmapContent) => void;
-  onSave: () => void;
-  onCancelEdit: () => void;
   onClose: () => void;
   onSelectNode: (type: "milestone" | "challenge", id: string) => void;
-  onAdd: (id: string) => void;
-  onRemove: (value: RoadmapContent) => void;
 }) {
   const t = useTranslations("Goals.roadmap");
   const sortedMilestones = [...content.milestones].sort((a, b) =>
@@ -138,27 +111,14 @@ export function RoadmapFocusedStudyView({
         <Card className="min-w-0">
           <CardContent>
             <RoadmapDraftPanel
-              proposal={proposal}
               selection={selection}
               locale={locale}
-              masteredTopics={masteredTopics}
               highlightedNodeIds={highlightedNodeIds}
-              onToggleMastery={onToggleMastery}
-              masteryPending={masteryPending}
               isPro={isPro}
               isViewingActive={isViewingActive}
-              localToday={localToday}
               content={content}
-              editing={editing}
-              setEditing={setEditing}
               error={error}
-              onChange={onChange}
-              onSave={onSave}
-              onCancelEdit={onCancelEdit}
-              onClose={onClose}
               onSelectNode={onSelectNode}
-              onAdd={onAdd}
-              onRemove={onRemove}
             />
           </CardContent>
         </Card>

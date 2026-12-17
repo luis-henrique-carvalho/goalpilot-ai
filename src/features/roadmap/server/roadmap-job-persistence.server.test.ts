@@ -15,7 +15,6 @@ vi.mock("@/features/billing/server/billing.server", async (importOriginal) => {
 import {
   learningAnalyticsEvent,
   learningGoal,
-  learningRoadmapMasteredTopic,
   learningRoadmapProposal,
   studySchedule,
   user,
@@ -88,12 +87,6 @@ describe("roadmap-job Postgres persistence (postgres-test)", () => {
         constraints: [],
         notes: null,
       }),
-    });
-    await ctx.db.insert(learningRoadmapMasteredTopic).values({
-      id: randomUUID(),
-      userId,
-      goalId,
-      topic: "Basic HTTP verbs",
     });
 
     const proposalId = await createRoadmapProposalForUser({

@@ -9,7 +9,6 @@ import {
   learningRoadmapProposal,
   studySchedule,
   type LearningGoal,
-  type LearningRoadmapProposal,
   type StudySchedule,
 } from "@/db/schema";
 import {
@@ -46,9 +45,7 @@ import type { AiProvider } from "@/lib/ai/ai.schemas";
 import { logger } from "@/lib/observability/logger.server";
 import { withSpan } from "@/lib/observability/tracer.server";
 import { getOtherGoalChallengesForUser } from "./roadmap-approval.server";
-import { copyActiveRoadmapForUser } from "./roadmap-copy.server";
-import { getMasteredTopicsForUser } from "./roadmap-editing.server";
-import { hydrateProposalDTO } from "./roadmap-persistence.server";
+import { hydrateProposalDTO, RoadmapError } from "./roadmap-persistence.server";
 import {
   isSafePublicHttpsUrl,
   normalizeStepMinutes,
@@ -166,129 +163,8 @@ function extractUrlsFromContent(content: RoadmapContent): string[] {
   return urls;
 }
 
-function buildActiveToDraftIdMap(
-  activeDto: RoadmapProposalDTO,
-  draftDto: RoadmapProposalDTO,
-  removedPastChallenges: boolean,
-): Map<string, string> {
-  const idMap = new Map<string, string>();
-  const milestoneCount = Math.min(
-    activeDto.milestones.length,
-    draftDto.milestones.length,
-  );
-  for (let i = 0; i < milestoneCount; i += 1) {
-    idMap.set(activeDto.milestones[i]!.id, draftDto.milestones[i]!.id);
-  }
-  if (!removedPastChallenges) {
-    const challengeCount = Math.min(
-      activeDto.challenges.length,
-      draftDto.challenges.length,
-    );
-    for (let i = 0; i < challengeCount; i += 1) {
-      idMap.set(activeDto.challenges[i]!.id, draftDto.challenges[i]!.id);
-    }
-  }
-  return idMap;
-}
-
-function remapContentIds(
-  content: RoadmapContent,
-  idMap: ReadonlyMap<string, string>,
-  dropChallenges: boolean,
-): RoadmapContent {
-  return {
-    ...(content.pedagogicalSummary !== undefined
-      ? { pedagogicalSummary: content.pedagogicalSummary }
-      : {}),
-    milestones: content.milestones.map((milestone) => ({
-      ...milestone,
-      id: idMap.get(milestone.id) ?? milestone.id,
-      ...(milestone.prerequisiteMilestoneIds
-        ? {
-            prerequisiteMilestoneIds: milestone.prerequisiteMilestoneIds.map(
-              (prereqId) => idMap.get(prereqId) ?? prereqId,
-            ),
-          }
-        : {}),
-    })),
-    challenges: dropChallenges
-      ? []
-      : content.challenges.map((challenge) => ({
-          ...challenge,
-          id: idMap.get(challenge.id) ?? challenge.id,
-          milestoneId:
-            idMap.get(challenge.milestoneId) ?? challenge.milestoneId,
-        })),
-  };
-}
-
-function remapScopeIds(
-  scope: RoadmapCoachScope,
-  idMap: ReadonlyMap<string, string>,
-): RoadmapCoachScope {
-  if (scope.kind === "week") return scope;
-  return {
-    ...scope,
-    id: idMap.get(scope.id) ?? scope.id,
-  };
-}
-
 function normalizeProposalLocale(locale: string): "en" | "pt-BR" {
   return locale === "pt-BR" ? "pt-BR" : "en";
-}
-
-async function autoCloneActiveProposal(params: {
-  database: Database;
-  userId: string;
-  goalId: string;
-  activeRow: LearningRoadmapProposal;
-  currentContent: RoadmapContent;
-  scope: RoadmapCoachScope;
-  now?: Date;
-}): Promise<ResolvedCoachTargetProposal> {
-  const activeDto = await hydrateProposalDTO(params.database, params.activeRow);
-  const { proposalId: clonedId, removedPastChallenges } =
-    await copyActiveRoadmapForUser({
-      userId: params.userId,
-      goalId: params.goalId,
-      now: params.now,
-      db: params.database,
-    });
-
-  const [clonedRow] = await params.database
-    .select()
-    .from(learningRoadmapProposal)
-    .where(
-      and(
-        eq(learningRoadmapProposal.id, clonedId),
-        eq(learningRoadmapProposal.userId, params.userId),
-      ),
-    )
-    .limit(1);
-
-  if (!clonedRow) {
-    throw new RoadmapCoachError("NOT_FOUND", "Cloned draft proposal not found");
-  }
-
-  const draftDto = await hydrateProposalDTO(params.database, clonedRow);
-  const idMap = buildActiveToDraftIdMap(
-    activeDto,
-    draftDto,
-    removedPastChallenges,
-  );
-  const baseContent = remapContentIds(
-    params.currentContent,
-    idMap,
-    removedPastChallenges,
-  );
-
-  return {
-    locale: normalizeProposalLocale(clonedRow.locale),
-    draftProposal: draftDto,
-    baseContent,
-    effectiveScope: remapScopeIds(params.scope, idMap),
-    persistedUrls: extractUrlsFromContent(draftDto),
-  };
 }
 
 async function resolveExplicitProposal(params: {
@@ -298,7 +174,6 @@ async function resolveExplicitProposal(params: {
   proposalId: string;
   currentContent: RoadmapContent;
   scope: RoadmapCoachScope;
-  now?: Date;
 }): Promise<ResolvedCoachTargetProposal> {
   const [row] = await params.database
     .select()
@@ -325,18 +200,10 @@ async function resolveExplicitProposal(params: {
       persistedUrls: extractUrlsFromContent(hydrated),
     };
   }
-  if (row.status === "active") {
-    return autoCloneActiveProposal({
-      database: params.database,
-      userId: params.userId,
-      goalId: params.goalId,
-      activeRow: row,
-      currentContent: params.currentContent,
-      scope: params.scope,
-      now: params.now,
-    });
-  }
-  throw new RoadmapCoachError("NOT_READY", "Proposal is not ready to edit");
+  throw new RoadmapError(
+    "NOT_READY",
+    "Only preview roadmaps can be adjusted by Coach",
+  );
 }
 
 async function resolveTargetProposal(params: {
@@ -346,7 +213,6 @@ async function resolveTargetProposal(params: {
   proposalId?: string;
   currentContent: RoadmapContent;
   scope: RoadmapCoachScope;
-  now?: Date;
 }): Promise<ResolvedCoachTargetProposal> {
   if (params.proposalId) {
     return resolveExplicitProposal({
@@ -369,11 +235,11 @@ async function resolveTargetProposal(params: {
       desc(learningRoadmapProposal.id),
     );
 
-  const existingDraft = rows.find((row) => row.status === "completed");
-  if (existingDraft) {
-    const hydrated = await hydrateProposalDTO(params.database, existingDraft);
+  const existingPreview = rows.find((row) => row.status === "completed");
+  if (existingPreview) {
+    const hydrated = await hydrateProposalDTO(params.database, existingPreview);
     return {
-      locale: normalizeProposalLocale(existingDraft.locale),
+      locale: normalizeProposalLocale(existingPreview.locale),
       draftProposal: null,
       baseContent: params.currentContent,
       effectiveScope: params.scope,
@@ -381,21 +247,11 @@ async function resolveTargetProposal(params: {
     };
   }
 
-  const activeRow = rows.find((row) => row.status === "active");
-  if (activeRow) {
-    return autoCloneActiveProposal({
-      database: params.database,
-      userId: params.userId,
-      goalId: params.goalId,
-      activeRow,
-      currentContent: params.currentContent,
-      scope: params.scope,
-      now: params.now,
-    });
-  }
-
-  if (rows.some((row) => row.status === "pending" || row.status === "failed")) {
-    throw new RoadmapCoachError("NOT_READY", "Roadmap is not ready to edit");
+  if (rows.length > 0) {
+    throw new RoadmapError(
+      "NOT_READY",
+      "Only preview roadmaps can be adjusted by Coach",
+    );
   }
 
   throw new RoadmapCoachError("NOT_FOUND", "Roadmap proposal not found");
@@ -428,7 +284,6 @@ interface CoachPlanningContext {
   goal: LearningGoal;
   schedule: StudySchedule;
   diagnosticContext: DiagnosticBrief | null;
-  masteredTopics: string[];
   netAvailability: { date: string; minutes: number }[];
   overbookedDates: Set<string>;
 }
@@ -462,19 +317,12 @@ async function loadCoachPlanningContext(params: {
     throw new RoadmapCoachError("NOT_FOUND", "Study schedule not found");
   }
 
-  const [masteredTopics, otherChallenges] = await Promise.all([
-    getMasteredTopicsForUser({
-      userId: params.userId,
-      goalId: params.goalId,
-      db: params.database,
-    }),
-    getOtherGoalChallengesForUser({
-      userId: params.userId,
-      goalId: params.goalId,
-      now: params.now,
-      db: params.database,
-    }),
-  ]);
+  const otherChallenges = await getOtherGoalChallengesForUser({
+    userId: params.userId,
+    goalId: params.goalId,
+    now: params.now,
+    db: params.database,
+  });
 
   const today = getLocalIsoDate(schedule.timezone, params.now);
   const overbookedDates = new Set<string>();
@@ -496,7 +344,6 @@ async function loadCoachPlanningContext(params: {
     goal,
     schedule,
     diagnosticContext: parseDiagnosticContextJson(goal.diagnosticContextJson),
-    masteredTopics,
     netAvailability,
     overbookedDates,
   };
@@ -506,7 +353,6 @@ function buildCoachSystemPrompt(params: {
   locale: "en" | "pt-BR";
   goal: LearningGoal;
   diagnosticContext: DiagnosticBrief | null;
-  masteredTopics: string[];
   netAvailability: { date: string; minutes: number }[];
   scope: RoadmapCoachScope;
   currentContent: RoadmapContent;
@@ -534,7 +380,6 @@ function buildCoachSystemPrompt(params: {
       firstChallenge: params.goal.firstChallenge,
       diagnosticContext: params.diagnosticContext,
     },
-    masteredTopics: params.masteredTopics,
     netWeekAvailability: params.netAvailability,
     scope: params.scope,
     allowedResourceUrls: params.allowedUrls,
@@ -542,7 +387,7 @@ function buildCoachSystemPrompt(params: {
   });
 
   return [
-    "You are the GoalPilot AI Learning Coach helping an independent learner refine their Learning Roadmap draft.",
+    "You are the GoalPilot AI Learning Coach helping an independent learner refine their Learning Roadmap preview.",
     languageDirective,
     scopeDirective,
     "Rules:",
@@ -550,8 +395,7 @@ function buildCoachSystemPrompt(params: {
     "2. Never exceed `netWeekAvailability` daily minutes (other active goals already subtract their minutes there), and keep all challenge dates inside `netWeekAvailability` and <= `goal.targetDate`.",
     "3. Whenever a challenge has `steps`, ensure `steps` is non-empty and the sum of `steps[].minutes` equals `durationMinutes`.",
     "4. Never invent external URLs. Only reuse URLs present in `allowedResourceUrls`; for any new study resource, set `url: null` and provide a helpful `searchQuery`.",
-    "5. Do not repeat topics listed in `masteredTopics` as introductory material.",
-    "6. Keep `reply` concise (1-3 sentences) and `changeSummary` short and concrete.",
+    "5. Keep `reply` concise (1-3 sentences) and `changeSummary` short and concrete.",
     `COACH_CONTEXT_JSON: ${contextPayload}`,
   ].join("\n");
 }
@@ -1085,7 +929,6 @@ async function invokeCoachModel(params: {
     locale: params.resolvedLocale,
     goal: params.planningContext.goal,
     diagnosticContext: params.planningContext.diagnosticContext,
-    masteredTopics: params.planningContext.masteredTopics,
     netAvailability: params.planningContext.netAvailability,
     scope: params.targetResolution.effectiveScope,
     currentContent: params.targetResolution.baseContent,
@@ -1133,7 +976,8 @@ async function recordCoachErrorTelemetry(params: {
       durationMs: Math.max(0, Date.now() - params.startedAt),
       scopeKind: params.scopeKind,
       errorCode:
-        params.error instanceof RoadmapCoachError
+        params.error instanceof RoadmapCoachError ||
+        params.error instanceof RoadmapError
           ? params.error.code
           : "AI_UNAVAILABLE",
       errorName:
@@ -1176,7 +1020,6 @@ async function runValidatedCoachTurn(params: {
     proposalId: params.request.proposalId,
     currentContent: params.request.currentContent,
     scope: params.request.scope,
-    now: params.now,
   });
 
   const resolvedLocale = params.request.locale ?? targetResolution.locale;
@@ -1268,10 +1111,10 @@ async function executeRoadmapCoachTurn(params: {
 }
 
 /**
- * Executes a synchronous Roadmap Coach turn: loads owner goal, Diagnostic Brief,
- * mastered topics, and net open week availability, auto-clones an active
- * roadmap into a draft proposal when needed, validates/normalizes the structured
- * patch, and emits free-text-free analytics telemetry.
+ * Executes a synchronous Roadmap Coach turn on a pre-confirmation Roadmap Preview:
+ * loads owner goal, Diagnostic Brief, and net open week availability, validates
+ * and normalizes the structured patch without auto-cloning active roadmaps, and
+ * emits free-text-free analytics telemetry.
  */
 export async function adjustRoadmapWithCoach(
   params: AdjustRoadmapWithCoachParams,

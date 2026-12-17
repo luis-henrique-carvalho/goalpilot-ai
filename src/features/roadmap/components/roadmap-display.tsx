@@ -58,9 +58,6 @@ export function RoadmapDisplay({
   goalTitle: string;
   goalTargetDate?: string;
   locale: string;
-  masteredTopics: string[];
-  onToggleMastery?: (topic: string, mastered: boolean) => void;
-  masteryPending: boolean;
   selectedNode?: MapNodeSelection | null;
   highlightedNodeIds?: readonly string[];
   onSelect: (type: "milestone" | "challenge", id: string) => void;

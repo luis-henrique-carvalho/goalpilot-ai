@@ -167,17 +167,19 @@ function validateApproval(
   for (const challenge of content.challenges) {
     if (
       !milestoneIds.has(challenge.milestoneId) ||
-      !capacity.has(challenge.date) ||
+      challenge.date < today ||
       challenge.date > goal.targetDate
     )
       throw new RoadmapError("INVALID_ROADMAP", "Invalid challenge");
-    const remaining = capacity.get(challenge.date)!;
-    if (challenge.durationMinutes > remaining)
-      throw new RoadmapError(
-        "CAPACITY_EXCEEDED",
-        "Insufficient daily availability",
-      );
-    capacity.set(challenge.date, remaining - challenge.durationMinutes);
+    const remaining = capacity.get(challenge.date);
+    if (remaining !== undefined) {
+      if (challenge.durationMinutes > remaining)
+        throw new RoadmapError(
+          "CAPACITY_EXCEEDED",
+          "Insufficient daily availability",
+        );
+      capacity.set(challenge.date, remaining - challenge.durationMinutes);
+    }
   }
 }
 
@@ -247,7 +249,12 @@ export async function approveRoadmapForUser(
       );
     await tx
       .update(learningRoadmapProposal)
-      .set({ status: "active" })
+      .set({
+        status: "active",
+        progressDayIndex: 0,
+        finalProofTaken: false,
+        finalProofScore: null,
+      })
       .where(
         and(
           eq(learningRoadmapProposal.id, params.proposalId),

@@ -40,18 +40,16 @@ function setViewportWidth(width: number) {
 
 const generate = vi.fn();
 const approve = vi.fn();
-const copy = vi.fn();
-const save = vi.fn();
-const mastery = vi.fn();
+const completeSession = vi.fn();
+const recordFinalProof = vi.fn();
 const refresh = vi.fn();
 const fetchMock = vi.fn();
 
 vi.mock("@/features/roadmap/server/roadmap.actions", () => ({
   generateRoadmapAction: (...args: unknown[]) => generate(...args),
   approveRoadmapAction: (...args: unknown[]) => approve(...args),
-  copyActiveRoadmapAction: (...args: unknown[]) => copy(...args),
-  saveRoadmapProposalAction: (...args: unknown[]) => save(...args),
-  setMasteredTopicAction: (...args: unknown[]) => mastery(...args),
+  completeSessionAction: (...args: unknown[]) => completeSession(...args),
+  recordFinalProofAction: (...args: unknown[]) => recordFinalProof(...args),
 }));
 
 vi.mock("@/i18n/navigation", () => ({
@@ -96,6 +94,9 @@ const activeRoadmap: RoadmapProposalDTO = {
   isActive: true,
   weekStart: "2026-12-07",
   timezone: "America/Sao_Paulo",
+  progressDayIndex: 0,
+  finalProofTaken: false,
+  finalProofScore: null,
   pedagogicalSummary: "Build transactional backend skills step by step.",
   milestones: [
     {
@@ -129,14 +130,16 @@ const activeRoadmap: RoadmapProposalDTO = {
   ],
 };
 
-const clonedDraft: RoadmapProposalDTO = {
+const previewProposal: RoadmapProposalDTO = {
   id: "draft-cloned-1",
   goalId: "goal-1",
-  parentProposalId: "active-1",
   status: "completed",
   isActive: false,
   weekStart: "2026-12-07",
   timezone: "America/Sao_Paulo",
+  progressDayIndex: 0,
+  finalProofTaken: false,
+  finalProofScore: null,
   pedagogicalSummary: "Build transactional backend skills step by step.",
   milestones: [
     {
@@ -182,9 +185,8 @@ function renderWorkspace(
         goalTitle="Master PostgreSQL"
         goalTargetDate="2027-06-01"
         locale={locale}
-        proposal={activeRoadmap}
-        proposals={[activeRoadmap]}
-        activeRoadmap={activeRoadmap}
+        proposal={previewProposal}
+        activeRoadmap={null}
         schedule={schedule}
         localToday="2026-12-07"
         isPro
@@ -203,13 +205,13 @@ describe("Roadmap Coach synchronous adjustments and preview", () => {
     vi.stubGlobal("fetch", fetchMock);
   });
 
-  it("auto-clones an active roadmap, highlights changed nodes in amber, supports Discard, and preserves the active roadmap", async () => {
+  it("hides Coach controls on an active roadmap, and on preview highlights changed nodes in amber and supports Discard", async () => {
     const proposedContent = {
-      ...clonedDraft,
+      ...previewProposal,
       challenges: [
-        clonedDraft.challenges[0],
+        previewProposal.challenges[0],
         {
-          ...clonedDraft.challenges[1],
+          ...previewProposal.challenges[1],
           title: "Thursday light lock check",
           durationMinutes: 20,
         },
@@ -224,14 +226,22 @@ describe("Roadmap Coach synchronous adjustments and preview", () => {
           changeSummary: "Reduced Thursday concurrency review from 45m to 20m.",
           changedNodeIds: ["c-draft-2"],
           proposedContent,
-          draftProposal: clonedDraft,
+          draftProposal: null,
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       ),
     );
 
-    renderWorkspace();
+    renderWorkspace({
+      proposal: previewProposal,
+      activeRoadmap,
+    });
 
+    // When viewing active roadmap, Coach bar is hidden (locked execution)
+    expect(screen.queryByLabelText("Adjust roadmap with Coach")).toBeNull();
+
+    // Switch to preview Proposal 1
+    fireEvent.click(screen.getByRole("button", { name: "Proposal 1" }));
     const coachInput = screen.getByLabelText("Adjust roadmap with Coach");
     fireEvent.change(coachInput, {
       target: { value: "Make Thursday lighter (20 min)" },
@@ -243,23 +253,15 @@ describe("Roadmap Coach synchronous adjustments and preview", () => {
     expect(url).toBe("/api/goals/goal-1/roadmap/coach");
     const body = JSON.parse(String(init?.body));
     expect(body).toMatchObject({
-      proposalId: "active-1",
+      proposalId: "draft-cloned-1",
       prompt: "Make Thursday lighter (20 min)",
       scope: { kind: "week" },
       history: [],
       locale: "en",
     });
 
-    // Transitions smoothly to cloned Proposal 1 while keeping Active roadmap untouched
-    const proposalBtn = await screen.findByRole("button", {
-      name: "Proposal 1",
-    });
-    expect(proposalBtn.getAttribute("aria-pressed")).toBe("true");
-    const activeBtn = screen.getByRole("button", { name: "Active roadmap" });
-    expect(activeBtn.getAttribute("aria-pressed")).toBe("false");
-
     // Preview banner and session Coach History card appear
-    const previewBanner = screen.getByRole("region", {
+    const previewBanner = await screen.findByRole("region", {
       name: "Preview of Coach’s suggested adjustment",
     });
     expect(
@@ -288,7 +290,7 @@ describe("Roadmap Coach synchronous adjustments and preview", () => {
     expect(highlightedChallenge.getAttribute("data-highlighted")).toBe("true");
     expect(highlightedChallenge.className).toContain("border-amber-500");
 
-    // Discard clears preview cleanly without saving and restores pre-preview draft title
+    // Discard clears preview cleanly and restores original title
     fireEvent.click(
       within(previewBanner).getByRole("button", { name: "Discard" }),
     );
@@ -297,15 +299,6 @@ describe("Roadmap Coach synchronous adjustments and preview", () => {
         name: "Preview of Coach’s suggested adjustment",
       }),
     ).toBeNull();
-    expect(save).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("button", {
-        name: "View details: Thursday concurrency review",
-      }),
-    ).toBeTruthy();
-
-    // Active roadmap still holds original untouched challenges
-    fireEvent.click(activeBtn);
     expect(
       screen.getByRole("button", {
         name: "View details: Thursday concurrency review",
@@ -313,18 +306,16 @@ describe("Roadmap Coach synchronous adjustments and preview", () => {
     ).toBeTruthy();
   });
 
-  it("applies preview to draft (hasUnsavedChanges), guards unsaved navigation, and persists on Save changes", async () => {
-    save.mockResolvedValue({ ok: true });
-    const draftOnly = clonedDraft;
+  it("applies Coach preview changes to the displayed preview in Focused Study View", async () => {
     const proposedContent = {
-      ...draftOnly,
+      ...previewProposal,
       challenges: [
         {
-          ...draftOnly.challenges[0],
+          ...previewProposal.challenges[0],
           title: "Focused SQL drill (25m)",
           durationMinutes: 25,
         },
-        draftOnly.challenges[1],
+        previewProposal.challenges[1],
       ],
     };
 
@@ -343,12 +334,10 @@ describe("Roadmap Coach synchronous adjustments and preview", () => {
     );
 
     renderWorkspace({
-      proposal: draftOnly,
-      proposals: [activeRoadmap, draftOnly],
+      proposal: previewProposal,
+      activeRoadmap: null,
     });
 
-    // Switch to draft Proposal 1 and open Focused Study View on c-draft-1
-    fireEvent.click(screen.getByRole("button", { name: "Proposal 1" }));
     fireEvent.click(
       screen.getByRole("button", {
         name: "View details: Monday heavy query drill",
@@ -375,62 +364,19 @@ describe("Roadmap Coach synchronous adjustments and preview", () => {
     expect(highlightedRailBtn).toBeTruthy();
     expect(highlightedRailBtn?.className).toContain("border-amber-500");
 
-    // Apply to draft -> marks unsaved changes WITHOUT saving to DB yet
+    // Apply updates the displayed preview cleanly
     fireEvent.click(screen.getByRole("button", { name: "Apply to draft" }));
-    expect(save).not.toHaveBeenCalled();
     expect(
-      screen.getByText(
-        "Coach changes applied to draft. Save changes or approve to keep them.",
-      ),
-    ).toBeTruthy();
-
-    // Clicking Approve before saving triggers UnsavedDialog guard
-    const sidebar = screen.getByRole("complementary", {
-      name: "This week’s load",
-    });
-    fireEvent.click(
-      within(sidebar).getByRole("button", { name: "Approve roadmap" }),
-    );
-    const unsavedDialog = await screen.findByRole("alertdialog");
-    fireEvent.click(
-      within(unsavedDialog).getByRole("button", { name: "Continue editing" }),
-    );
-
-    // Clicking Save changes in the unsaved draft bar persists proposedContent to DB
-    const unsavedStatus = screen.getByRole("status");
-    fireEvent.click(
-      within(unsavedStatus).getByRole("button", { name: "Save changes" }),
-    );
-
-    await waitFor(() =>
-      expect(save).toHaveBeenCalledWith({
-        goalId: "goal-1",
-        proposalId: "draft-cloned-1",
-        content: expect.objectContaining({
-          challenges: expect.arrayContaining([
-            expect.objectContaining({
-              id: "c-draft-1",
-              title: "Focused SQL drill (25m)",
-              durationMinutes: 25,
-            }),
-          ]),
-        }),
+      within(studyView).getByRole("heading", {
+        name: "Focused SQL drill (25m)",
       }),
-    );
-
-    await waitFor(() =>
-      expect(
-        screen.queryByText(
-          "Coach changes applied to draft. Save changes or approve to keep them.",
-        ),
-      ).toBeNull(),
-    );
+    ).toBeTruthy();
   });
 
   it("highlights changed milestones and challenges on the React Flow graph", () => {
     const { nodes } = buildRoadmapGraph({
-      milestones: clonedDraft.milestones,
-      challenges: clonedDraft.challenges,
+      milestones: previewProposal.milestones,
+      challenges: previewProposal.challenges,
       expanded: ["m-draft-1"],
       goalTitle: "Master PostgreSQL",
       goalTargetDate: "2027-06-01",
@@ -480,8 +426,7 @@ describe("Roadmap Coach synchronous adjustments and preview", () => {
       );
 
     renderWorkspace({
-      proposal: clonedDraft,
-      proposals: [clonedDraft],
+      proposal: previewProposal,
       activeRoadmap: null,
     });
 
@@ -515,7 +460,7 @@ describe("Roadmap Coach synchronous adjustments and preview", () => {
     ).toBeTruthy();
 
     const pendingGeneration: RoadmapProposalDTO = {
-      ...clonedDraft,
+      ...previewProposal,
       id: "gen-pending-1",
       status: "pending",
     };
@@ -528,7 +473,6 @@ describe("Roadmap Coach synchronous adjustments and preview", () => {
           goalTargetDate="2027-06-01"
           locale="en"
           proposal={pendingGeneration}
-          proposals={[activeRoadmap, pendingGeneration]}
           activeRoadmap={activeRoadmap}
           schedule={schedule}
           localToday="2026-12-07"
@@ -537,12 +481,7 @@ describe("Roadmap Coach synchronous adjustments and preview", () => {
       </NextIntlClientProvider>,
     );
 
-    const pendingInput = screen.getByLabelText("Adjust roadmap with Coach");
-    expect((pendingInput as HTMLInputElement).disabled).toBe(true);
-    expect(
-      screen.getByText(
-        "Wait for the current roadmap generation to finish before requesting Coach adjustments.",
-      ),
-    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Active roadmap" }));
+    expect(screen.queryByLabelText("Adjust roadmap with Coach")).toBeNull();
   });
 });

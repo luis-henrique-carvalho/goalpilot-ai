@@ -8,18 +8,12 @@ import { CompletedRoadmapMilestoneItem } from "./completed-roadmap-milestone-ite
 export function CompletedRoadmap({
   proposal,
   locale,
-  masteredTopics = [],
   highlightedNodeIds = [],
-  onToggleMastery,
-  masteryPending = false,
   onSelect,
 }: {
   proposal: RoadmapProposalDTO;
   locale: string;
-  masteredTopics?: string[];
   highlightedNodeIds?: readonly string[];
-  onToggleMastery?: (topic: string, mastered: boolean) => void;
-  masteryPending?: boolean;
   onSelect?: (type: "milestone" | "challenge", id: string) => void;
 }) {
   const sortedMilestones = [...proposal.milestones].sort((a, b) =>
@@ -66,10 +60,7 @@ export function CompletedRoadmap({
             (c) => c.milestoneId === milestone.id,
           )}
           locale={locale}
-          masteredTopics={masteredTopics}
           highlightedNodeIds={highlightedNodeIds}
-          onToggleMastery={onToggleMastery}
-          masteryPending={masteryPending}
           onSelect={onSelect}
         />
       ))}

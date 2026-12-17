@@ -18,18 +18,12 @@ export function RoadmapMilestoneDetails({
   allMilestones,
   milestoneChallenges,
   locale,
-  masteredTopics,
-  masteryPending,
-  onToggleMastery,
   onSelectNode,
 }: {
   milestone: Milestone;
   allMilestones: Milestone[];
   milestoneChallenges: Challenge[];
   locale: string;
-  masteredTopics: string[];
-  masteryPending: boolean;
-  onToggleMastery?: (topic: string, mastered: boolean) => void;
   onSelectNode?: (type: "milestone" | "challenge", id: string) => void;
 }) {
   const t = useTranslations("Goals.roadmap");
@@ -148,12 +142,7 @@ export function RoadmapMilestoneDetails({
         </div>
       ) : null}
 
-      <RoadmapMilestoneSubSkills
-        milestone={milestone}
-        masteredTopics={masteredTopics}
-        masteryPending={masteryPending}
-        onToggleMastery={onToggleMastery}
-      />
+      <RoadmapMilestoneSubSkills milestone={milestone} />
 
       <div className="space-y-2 border-t border-border pt-4">
         <Typography

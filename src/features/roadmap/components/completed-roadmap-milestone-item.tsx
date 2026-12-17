@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, Check, Pencil } from "lucide-react";
+import { Calendar, Eye } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   AccordionContent,
@@ -23,20 +23,14 @@ export function CompletedRoadmapMilestoneItem({
   index,
   challenges,
   locale,
-  masteredTopics,
   highlightedNodeIds = [],
-  onToggleMastery,
-  masteryPending,
   onSelect,
 }: {
   milestone: Milestone;
   index: number;
   challenges: Challenge[];
   locale: string;
-  masteredTopics: string[];
   highlightedNodeIds?: readonly string[];
-  onToggleMastery?: (topic: string, mastered: boolean) => void;
-  masteryPending: boolean;
   onSelect?: (type: "milestone" | "challenge", id: string) => void;
 }) {
   const t = useTranslations("Goals.roadmap");
@@ -104,62 +98,23 @@ export function CompletedRoadmapMilestoneItem({
               onClick={() => onSelect("milestone", milestone.id)}
               className="h-7 shrink-0 text-xs"
             >
-              <Pencil data-icon="inline-start" />
+              <Eye data-icon="inline-start" />
               {t("viewNode")}
             </Button>
           ) : null}
         </div>
 
         {milestone.topics.length > 0 ? (
-          <div className="space-y-1.5">
-            <Typography
-              variant="unstyled"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              {t("markMasteredHint")}
-            </Typography>
-            <div className="flex flex-wrap gap-1.5">
-              {[...new Set(milestone.topics)].map((topic) => {
-                const mastered = masteredTopics.includes(topic);
-                return onToggleMastery ? (
-                  <Button
-                    key={topic}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    role="checkbox"
-                    aria-checked={mastered}
-                    aria-label={`${topic} (${t("alreadyMastered")})`}
-                    disabled={masteryPending}
-                    onClick={() => onToggleMastery(topic, !mastered)}
-                    className={cn(
-                      "h-auto rounded-full px-2.5 py-1 text-xs font-normal whitespace-normal",
-                      mastered
-                        ? "border-primary bg-primary/10 font-medium text-primary hover:bg-primary/15 hover:text-primary"
-                        : "bg-muted/30 text-foreground hover:bg-muted",
-                    )}
-                  >
-                    {mastered ? <Check data-icon="inline-start" /> : null}
-                    <span>{topic}</span>
-                  </Button>
-                ) : (
-                  <Badge
-                    key={topic}
-                    variant={mastered ? "secondary" : "outline"}
-                    className="gap-1 rounded-full px-2.5 py-1 text-xs font-normal"
-                  >
-                    {mastered ? (
-                      <>
-                        <Check className="size-3" />
-                        {topic} · {t("alreadyMastered")}
-                      </>
-                    ) : (
-                      topic
-                    )}
-                  </Badge>
-                );
-              })}
-            </div>
+          <div className="flex flex-wrap gap-1.5">
+            {[...new Set(milestone.topics)].map((topic) => (
+              <Badge
+                key={topic}
+                variant="outline"
+                className="rounded-full px-2.5 py-1 text-xs font-normal"
+              >
+                {topic}
+              </Badge>
+            ))}
           </div>
         ) : null}
 

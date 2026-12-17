@@ -6,10 +6,6 @@ import {
   getOtherGoalChallengesForUser,
 } from "./roadmap-approval.server";
 import { getLatestRoadmapForUser } from "./roadmap.server";
-import {
-  getRoadmapProposalsForUser,
-  getMasteredTopicsForUser,
-} from "./roadmap-editing.server";
 
 export const getRoadmapProposalForGoal = cache(async (goalId: string) => {
   const session = await getCurrentSession();
@@ -27,16 +23,4 @@ export const getOtherGoalChallengesForGoal = cache(async (goalId: string) => {
   const session = await getCurrentSession();
   if (!session) return [];
   return getOtherGoalChallengesForUser({ userId: session.user.id, goalId });
-});
-
-export const getRoadmapProposalsForGoal = cache(async (goalId: string) => {
-  const session = await getCurrentSession();
-  if (!session) return [];
-  return getRoadmapProposalsForUser({ userId: session.user.id, goalId });
-});
-
-export const getMasteredTopicsForGoal = cache(async (goalId: string) => {
-  const session = await getCurrentSession();
-  if (!session) return [];
-  return getMasteredTopicsForUser({ userId: session.user.id, goalId });
 });

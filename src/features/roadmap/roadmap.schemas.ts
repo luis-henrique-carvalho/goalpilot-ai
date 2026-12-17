@@ -63,6 +63,17 @@ export const roadmapGenerationInputSchema = z.object({
   locale: z.enum(["pt-BR", "en"]),
 });
 
+export const completeSessionInputSchema = z.object({
+  goalId: z.string().trim().min(1).max(200),
+  challengeId: z.string().trim().uuid(),
+  note: z.string().trim().max(4000).optional(),
+});
+
+export const recordFinalProofInputSchema = z.object({
+  goalId: z.string().trim().min(1).max(200),
+  score: z.number().int().min(0).max(100),
+});
+
 export const roadmapContentSchema = z.object({
   pedagogicalSummary: longText.optional(),
   milestones: z
@@ -96,8 +107,16 @@ export const roadmapContentSchema = z.object({
         title: shortText,
         date: isoDate,
         durationMinutes: z.number().int().positive().max(720),
-        instructions: shortText,
-        completionCriterion: shortText,
+        instructions: z.string().trim().max(2000),
+        completionCriterion: z.string().trim().max(2000),
+        weekNumber: z.number().int().positive().max(260).optional(),
+        dayNumber: z.number().int().positive().max(2000).optional(),
+        scheduledDateLabel: z.string().trim().max(120).optional(),
+        modality: z.string().trim().min(1).max(100).optional(),
+        focusSummary: z.string().trim().max(2000).optional(),
+        jitGenerated: z.boolean().optional(),
+        completed: z.boolean().optional(),
+        completedNote: z.string().trim().max(4000).nullable().optional(),
         whyItMatters: longText.optional(),
         conceptBriefing: conceptBriefingSchema.optional(),
         commonPitfalls: z.array(commonPitfallSchema).max(15).optional(),
@@ -110,18 +129,20 @@ export const roadmapContentSchema = z.object({
         isReferenceChallenge: z.boolean().optional(),
       }),
     )
-    .max(30),
+    .max(500),
 });
 
 export type RoadmapContent = z.infer<typeof roadmapContentSchema>;
 export type RoadmapProposalDTO = RoadmapContent & {
   id: string;
   goalId: string;
-  parentProposalId?: string | null;
   status: "pending" | "completed" | "failed";
   isActive: boolean;
   weekStart: string;
   timezone: string;
+  progressDayIndex: number;
+  finalProofTaken: boolean;
+  finalProofScore: number | null;
 };
 
 type WeeklySchedule = {

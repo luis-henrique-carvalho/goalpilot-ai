@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Pencil, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import type {
@@ -30,11 +30,8 @@ export function RoadmapSidebar({
   isPro,
   isViewingActive,
   isSubmitting,
-  editing,
   showGenerateAnother,
-  onCopyActive,
   onApprove,
-  onEditProposal,
   onGenerateAnother,
 }: {
   budget: WeeklyBudgetSummary;
@@ -49,15 +46,11 @@ export function RoadmapSidebar({
   isPro: boolean;
   isViewingActive: boolean;
   isSubmitting: boolean;
-  editing: boolean;
   showGenerateAnother: boolean;
-  onCopyActive: () => void;
   onApprove: () => void;
-  onEditProposal: () => void;
   onGenerateAnother: () => void;
 }) {
   const t = useTranslations("Goals.roadmap");
-  const actionsDisabled = isSubmitting || editing;
 
   return (
     <aside
@@ -84,49 +77,25 @@ export function RoadmapSidebar({
 
       {isPro && displayedProposal ? (
         <div className="flex flex-col gap-2 border-t border-border bg-muted/20 p-3">
-          {isViewingActive ? (
+          {!isViewingActive ? (
             <Button
               type="button"
               size="sm"
               className="w-full"
-              disabled={actionsDisabled}
-              onClick={onCopyActive}
+              disabled={isSubmitting}
+              onClick={onApprove}
             >
-              <Copy data-icon="inline-start" />
-              {t("copyActive")}
+              <Sparkles data-icon="inline-start" />
+              {isSubmitting ? t("approving") : t("approve")}
             </Button>
-          ) : (
-            <>
-              <Button
-                type="button"
-                size="sm"
-                className="w-full"
-                disabled={actionsDisabled}
-                onClick={onApprove}
-              >
-                <Sparkles data-icon="inline-start" />
-                {isSubmitting ? t("approving") : t("approve")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="w-full"
-                disabled={actionsDisabled}
-                onClick={onEditProposal}
-              >
-                <Pencil data-icon="inline-start" />
-                {t("editProposal")}
-              </Button>
-            </>
-          )}
+          ) : null}
           {showGenerateAnother ? (
             <Button
               type="button"
               size="sm"
               variant="outline"
               className="w-full"
-              disabled={actionsDisabled}
+              disabled={isSubmitting}
               onClick={onGenerateAnother}
             >
               {t("generateAnother")}

@@ -1,6 +1,5 @@
 import { relations, sql } from "drizzle-orm";
 import {
-  type AnyPgColumn,
   boolean,
   index,
   integer,
@@ -174,16 +173,15 @@ export const learningRoadmapProposal = pgTable(
     goalId: text("goal_id")
       .notNull()
       .references(() => learningGoal.id, { onDelete: "cascade" }),
-    parentProposalId: text("parent_proposal_id").references(
-      (): AnyPgColumn => learningRoadmapProposal.id,
-      { onDelete: "set null" },
-    ),
     status: text("status").notNull().default("pending"),
     locale: text("locale").notNull(),
     weekStart: text("week_start").notNull(),
     timezone: text("timezone").notNull(),
     pedagogicalSummary: text("pedagogical_summary"),
     generationMetadataJson: text("generation_metadata_json"),
+    progressDayIndex: integer("progress_day_index").default(0).notNull(),
+    finalProofTaken: boolean("final_proof_taken").default(false).notNull(),
+    finalProofScore: integer("final_proof_score"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -192,7 +190,6 @@ export const learningRoadmapProposal = pgTable(
   },
   (table) => [
     index("learning_roadmap_proposal_goal_idx").on(table.goalId),
-    index("learning_roadmap_proposal_parent_idx").on(table.parentProposalId),
     uniqueIndex("learning_roadmap_proposal_active_goal_idx")
       .on(table.goalId)
       .where(sql`${table.status} = 'active'`),
@@ -248,11 +245,19 @@ export const learningRoadmapChallenge = pgTable(
       .notNull()
       .references(() => learningRoadmapMilestone.id, { onDelete: "cascade" }),
     orderIndex: integer("order_index").notNull(),
+    weekNumber: integer("week_number").default(1).notNull(),
+    dayNumber: integer("day_number").default(1).notNull(),
+    scheduledDateLabel: text("scheduled_date_label").default("").notNull(),
+    modality: text("modality").default("practice").notNull(),
+    focusSummary: text("focus_summary").default("").notNull(),
+    jitGenerated: boolean("jit_generated").default(true).notNull(),
+    completed: boolean("completed").default(false).notNull(),
+    completedNote: text("completed_note"),
     title: text("title").notNull(),
     date: text("date").notNull(),
     durationMinutes: integer("duration_minutes").notNull(),
-    instructions: text("instructions").notNull(),
-    completionCriterion: text("completion_criterion").notNull(),
+    instructions: text("instructions").default("").notNull(),
+    completionCriterion: text("completion_criterion").default("").notNull(),
     whyItMatters: text("why_it_matters"),
     conceptBriefingJson: text("concept_briefing_json"),
     commonPitfallsJson: text("common_pitfalls_json"),
@@ -281,27 +286,6 @@ export const learningRoadmapChallenge = pgTable(
     index("learning_roadmap_challenge_proposal_date_idx").on(
       table.proposalId,
       table.date,
-    ),
-  ],
-);
-
-export const learningRoadmapMasteredTopic = pgTable(
-  "learning_roadmap_mastered_topic",
-  {
-    id: text("id").primaryKey(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    goalId: text("goal_id")
-      .notNull()
-      .references(() => learningGoal.id, { onDelete: "cascade" }),
-    topic: text("topic").notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-  },
-  (table) => [
-    uniqueIndex("learning_roadmap_mastered_topic_goal_topic_idx").on(
-      table.goalId,
-      table.topic,
     ),
   ],
 );
@@ -350,7 +334,6 @@ export const learningGoalRelations = relations(
       references: [user.id],
     }),
     roadmapProposals: many(learningRoadmapProposal),
-    masteredTopics: many(learningRoadmapMasteredTopic),
     analyticsEvents: many(learningAnalyticsEvent),
   }),
 );
@@ -365,14 +348,6 @@ export const learningRoadmapProposalRelations = relations(
     goal: one(learningGoal, {
       fields: [learningRoadmapProposal.goalId],
       references: [learningGoal.id],
-    }),
-    parentProposal: one(learningRoadmapProposal, {
-      fields: [learningRoadmapProposal.parentProposalId],
-      references: [learningRoadmapProposal.id],
-      relationName: "proposalLineage",
-    }),
-    childProposals: many(learningRoadmapProposal, {
-      relationName: "proposalLineage",
     }),
     milestones: many(learningRoadmapMilestone),
     challenges: many(learningRoadmapChallenge),
@@ -400,20 +375,6 @@ export const learningRoadmapChallengeRelations = relations(
     milestone: one(learningRoadmapMilestone, {
       fields: [learningRoadmapChallenge.milestoneId],
       references: [learningRoadmapMilestone.id],
-    }),
-  }),
-);
-
-export const learningRoadmapMasteredTopicRelations = relations(
-  learningRoadmapMasteredTopic,
-  ({ one }) => ({
-    user: one(user, {
-      fields: [learningRoadmapMasteredTopic.userId],
-      references: [user.id],
-    }),
-    goal: one(learningGoal, {
-      fields: [learningRoadmapMasteredTopic.goalId],
-      references: [learningGoal.id],
     }),
   }),
 );
@@ -481,10 +442,6 @@ export type LearningRoadmapChallenge =
   typeof learningRoadmapChallenge.$inferSelect;
 export type NewLearningRoadmapChallenge =
   typeof learningRoadmapChallenge.$inferInsert;
-export type LearningRoadmapMasteredTopic =
-  typeof learningRoadmapMasteredTopic.$inferSelect;
-export type NewLearningRoadmapMasteredTopic =
-  typeof learningRoadmapMasteredTopic.$inferInsert;
 export type LearningAnalyticsEvent = typeof learningAnalyticsEvent.$inferSelect;
 export type NewLearningAnalyticsEvent =
   typeof learningAnalyticsEvent.$inferInsert;

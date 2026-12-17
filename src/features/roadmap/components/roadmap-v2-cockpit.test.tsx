@@ -1,10 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -43,16 +37,14 @@ function setViewportWidth(width: number) {
 
 const generate = vi.fn();
 const approve = vi.fn();
-const copy = vi.fn();
-const save = vi.fn();
-const mastery = vi.fn();
+const completeSession = vi.fn();
+const recordFinalProof = vi.fn();
 const refresh = vi.fn();
 vi.mock("@/features/roadmap/server/roadmap.actions", () => ({
   generateRoadmapAction: (...args: unknown[]) => generate(...args),
   approveRoadmapAction: (...args: unknown[]) => approve(...args),
-  copyActiveRoadmapAction: (...args: unknown[]) => copy(...args),
-  saveRoadmapProposalAction: (...args: unknown[]) => save(...args),
-  setMasteredTopicAction: (...args: unknown[]) => mastery(...args),
+  completeSessionAction: (...args: unknown[]) => completeSession(...args),
+  recordFinalProofAction: (...args: unknown[]) => recordFinalProof(...args),
 }));
 vi.mock("@/i18n/navigation", () => ({
   Link: ({
@@ -104,6 +96,9 @@ const v2Proposal: RoadmapProposalDTO = {
   isActive: false,
   weekStart: "2026-12-07",
   timezone: "America/Sao_Paulo",
+  progressDayIndex: 0,
+  finalProofTaken: false,
+  finalProofScore: null,
   pedagogicalSummary:
     "Sequence schema design before query optimization using short daily drills.",
   milestones: [
@@ -250,9 +245,8 @@ describe("Roadmap v2 Cockpit & Focused Study View", () => {
     localStorage.setItem("goalpilot.roadmap.view", "list");
     generate.mockReset();
     approve.mockReset();
-    copy.mockReset();
-    save.mockReset();
-    mastery.mockReset();
+    completeSession.mockReset();
+    recordFinalProof.mockReset();
     refresh.mockReset();
   });
 
@@ -430,9 +424,7 @@ describe("Roadmap v2 Cockpit & Focused Study View", () => {
     ).toBeTruthy();
   });
 
-  it("renders Milestone v2 depth with subSkills, mastery toggles, exit criteria, and preserves v2 fields on save", async () => {
-    save.mockResolvedValue({ ok: true });
-    mastery.mockResolvedValue({ ok: true });
+  it("renders Milestone v2 depth with subSkills and exit criteria", () => {
     renderWorkspace();
 
     fireEvent.click(
@@ -460,162 +452,6 @@ describe("Roadmap v2 Cockpit & Focused Study View", () => {
         "Running read-modify-write outside a transaction.",
       ),
     ).toBeTruthy();
-
-    fireEvent.click(
-      within(studyView).getByRole("checkbox", {
-        name: /Transaction locks.*Already mastered/,
-      }),
-    );
-    await waitFor(() =>
-      expect(mastery).toHaveBeenCalledWith({
-        goalId: "goal-1",
-        topic: "Transaction locks",
-        mastered: true,
-      }),
-    );
-
-    // Edit milestone title and confirm pedagogicalSummary & challenge v2 fields are preserved
-    fireEvent.click(
-      within(studyView).getByRole("button", { name: "Edit milestone" }),
-    );
-    fireEvent.change(screen.getByLabelText("Title"), {
-      target: { value: "Relational schema v2" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-
-    await waitFor(() =>
-      expect(save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          content: expect.objectContaining({
-            pedagogicalSummary: v2Proposal.pedagogicalSummary,
-            milestones: expect.arrayContaining([
-              expect.objectContaining({
-                id: "m1",
-                title: "Relational schema v2",
-                whyThisPhaseNow: "Foundations must come before query tuning.",
-                subSkills: v2Proposal.milestones[0].subSkills,
-              }),
-            ]),
-            challenges: expect.arrayContaining([
-              expect.objectContaining({
-                id: "c1",
-                conceptBriefing: v2Proposal.challenges[0].conceptBriefing,
-                selfCheckRubric: v2Proposal.challenges[0].selfCheckRubric,
-              }),
-            ]),
-          }),
-        }),
-      ),
-    );
-  });
-
-  it("allows adding a milestone from Cockpit and removing a milestone in draft mode with challenge reassignment", async () => {
-    save.mockResolvedValue({ ok: true });
-    renderWorkspace();
-
-    // 1. Add milestone via Cockpit dialog
-    fireEvent.click(screen.getByRole("button", { name: "Add milestone" }));
-    const dialog = await screen.findByRole("dialog", {
-      name: "Add milestone to roadmap",
-    });
-    fireEvent.change(within(dialog).getByLabelText("Title"), {
-      target: { value: "Production observability" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Description"), {
-      target: { value: "Add structured logs and metrics" },
-    });
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Add milestone" }),
-    );
-
-    await waitFor(() =>
-      expect(save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          content: expect.objectContaining({
-            pedagogicalSummary: v2Proposal.pedagogicalSummary,
-            milestones: expect.arrayContaining([
-              expect.objectContaining({
-                title: "Production observability",
-                description: "Add structured logs and metrics",
-              }),
-            ]),
-          }),
-        }),
-      ),
-    );
-
-    // 2. Remove milestone m1 in Focused Study View -> reassigns c1 and c2 to m2 and clears m2 prerequisite
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "View details: Relational schema & transactions",
-      }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
-    const confirmDialog = await screen.findByRole("alertdialog");
-    expect(within(confirmDialog).getByText(/2 linked challenges/)).toBeTruthy();
-    fireEvent.click(
-      within(confirmDialog).getByRole("button", { name: "Remove" }),
-    );
-
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
-    const removedPayload = save.mock.calls[1][0].content;
-    expect(removedPayload.milestones).toHaveLength(2);
-    expect(
-      removedPayload.milestones.map((m: { id: string }) => m.id),
-    ).not.toContain("m1");
-    expect(
-      removedPayload.milestones.find((m: { id: string }) => m.id === "m2")
-        ?.prerequisiteMilestoneIds,
-    ).toEqual([]);
-    expect(
-      removedPayload.challenges.every(
-        (c: { milestoneId: string }) => c.milestoneId === "m2",
-      ),
-    ).toBe(true);
-  });
-
-  it("supports adding and removing milestones inside the full RoadmapEditor while preserving v2 fields", async () => {
-    save.mockResolvedValue({ ok: true });
-    renderWorkspace();
-
-    const sidebar = screen.getByRole("complementary", {
-      name: "This week’s load",
-    });
-    fireEvent.click(
-      within(sidebar).getByRole("button", { name: "Edit proposal" }),
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Add milestone" }));
-    const titleInputs = screen.getAllByLabelText("Title");
-    const descriptionInputs = screen.getAllByLabelText("Description");
-    fireEvent.change(titleInputs[2], {
-      target: { value: "Added in editor" },
-    });
-    fireEvent.change(descriptionInputs[2], {
-      target: { value: "Created in full editor" },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Remove milestone 1" }));
-    const confirmDialog = await screen.findByRole("alertdialog");
-    fireEvent.click(
-      within(confirmDialog).getByRole("button", { name: "Remove" }),
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(save).toHaveBeenCalledOnce());
-    const saved = save.mock.calls[0][0].content;
-    expect(saved.pedagogicalSummary).toBe(v2Proposal.pedagogicalSummary);
-    expect(saved.milestones).toHaveLength(2);
-    expect(
-      saved.milestones.some(
-        (m: { title: string }) => m.title === "Added in editor",
-      ),
-    ).toBe(true);
-    expect(
-      saved.challenges.every(
-        (c: { milestoneId: string }) => c.milestoneId === "m2",
-      ),
-    ).toBe(true);
   });
 
   it("supports pt-BR Focused Study View tabs and breadcrumb labels", () => {

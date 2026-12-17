@@ -278,15 +278,75 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
     };
   }
 
-  it("auto-clones an active roadmap into a draft with parentProposalId, leaves active untouched, and returns preview with changedNodeIds", async () => {
+  it("rejects Coach adjustments on active roadmaps with NOT_READY without auto-cloning", async () => {
     const owner = await seedUserWithRoadmap({ proposalStatus: "active" });
-    const activeChallenge1 = owner.hydrated.challenges[0]!;
-    const activeChallenge2 = owner.hydrated.challenges[1]!;
+    const noopRunner: RoadmapCoachInferenceRunner = async () => {
+      throw new Error("Should not invoke AI for active roadmap");
+    };
+
+    await expect(
+      adjustRoadmapWithCoach(
+        {
+          userId: owner.userId,
+          goalId: owner.goalId,
+          proposalId: owner.proposalId,
+          prompt: "Make Monday's challenge 30 minutes instead of 60.",
+          scope: { kind: "challenge", id: owner.hydrated.challenges[0]!.id },
+          currentContent: owner.hydrated,
+          history: [],
+        },
+        {
+          db: ctx.db,
+          now: new Date("2030-01-07T10:00:00Z"),
+          runInference: noopRunner,
+        },
+      ),
+    ).rejects.toMatchObject({ code: "NOT_READY" });
+
+    await expect(
+      adjustRoadmapWithCoach(
+        {
+          userId: owner.userId,
+          goalId: owner.goalId,
+          prompt: "Make Monday's challenge 30 minutes instead of 60.",
+          scope: { kind: "week" },
+          currentContent: owner.hydrated,
+          history: [],
+        },
+        {
+          db: ctx.db,
+          now: new Date("2030-01-07T10:00:00Z"),
+          runInference: noopRunner,
+        },
+      ),
+    ).rejects.toMatchObject({ code: "NOT_READY" });
+
+    const proposals = await ctx.db
+      .select()
+      .from(learningRoadmapProposal)
+      .where(eq(learningRoadmapProposal.goalId, owner.goalId));
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0]?.status).toBe("active");
+
+    const events = await ctx.db
+      .select()
+      .from(learningAnalyticsEvent)
+      .where(eq(learningAnalyticsEvent.userId, owner.userId))
+      .orderBy(desc(learningAnalyticsEvent.createdAt));
+    expect(events[0]?.eventType).toBe("ai_roadmap_coach_error");
+    expect(JSON.parse(events[0]!.metadataJson!)).toMatchObject({
+      errorCode: "NOT_READY",
+    });
+  });
+
+  it("coaches a completed preview with challenge scope, normalizes steps, strips fabricated URLs, and records telemetry", async () => {
+    const owner = await seedUserWithRoadmap({ proposalStatus: "completed" });
+    const challenge1 = owner.hydrated.challenges[0]!;
+    const challenge2 = owner.hydrated.challenges[1]!;
 
     let capturedSystem = "";
     const fakeRunner: RoadmapCoachInferenceRunner = async (input) => {
       capturedSystem = input.system;
-      // The runner receives cloned IDs if cloned beforehand!
       const parsedContext = JSON.parse(
         input.system.split("COACH_CONTEXT_JSON:")[1]!.trim(),
       ) as {
@@ -322,7 +382,7 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
               },
               {
                 title: "Write exhaustive handler",
-                minutes: 50, // Deliberately wrong sum (10+50=60 != 30) to test deterministic normalization!
+                minutes: 50,
                 instructions: "Switch on status literal.",
                 starterPromptOrCode: null,
                 checkpoint: "Handles all cases",
@@ -371,7 +431,7 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
         goalId: owner.goalId,
         proposalId: owner.proposalId,
         prompt: "Make Monday's challenge 30 minutes instead of 60.",
-        scope: { kind: "challenge", id: activeChallenge1.id },
+        scope: { kind: "challenge", id: challenge1.id },
         currentContent: {
           pedagogicalSummary: owner.hydrated.pedagogicalSummary,
           milestones: owner.hydrated.milestones,
@@ -391,26 +451,10 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
       },
     );
 
-    expect(result.draftProposal).not.toBeNull();
-    expect(result.draftProposal?.parentProposalId).toBe(owner.proposalId);
-    expect(result.draftProposal?.status).toBe("completed");
-    expect(result.draftProposal?.isActive).toBe(false);
+    expect(result.draftProposal).toBeNull();
 
-    // Active proposal in DB remains untouched ("active" with original 60m duration)
-    const [activeRow] = await ctx.db
-      .select()
-      .from(learningRoadmapProposal)
-      .where(eq(learningRoadmapProposal.id, owner.proposalId));
-    expect(activeRow?.status).toBe("active");
-
-    const clonedChallenge1 = result.draftProposal!.challenges[0]!;
-    const clonedChallenge2 = result.draftProposal!.challenges[1]!;
-    expect(clonedChallenge1.id).not.toBe(activeChallenge1.id);
-    expect(clonedChallenge1.durationMinutes).toBe(60); // DB draft still holds cloned baseline until user saves!
-
-    // Proposed preview has normalized steps summing to 30, preserves rich v2 fields, strips fabricated URL, keeps allowed URL
     const proposedC1 = result.proposedContent.challenges[0]!;
-    expect(proposedC1.id).toBe(clonedChallenge1.id);
+    expect(proposedC1.id).toBe(challenge1.id);
     expect(proposedC1.durationMinutes).toBe(30);
     expect(proposedC1.steps?.reduce((sum, step) => sum + step.minutes, 0)).toBe(
       30,
@@ -424,17 +468,12 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
     expect(proposedC1.resources?.[1]?.url).toBeNull();
     expect(proposedC1.resources?.[1]?.verifiedByWebSearch).toBe(false);
 
-    // Unchanged challenge & milestones preserve their cloned IDs
-    expect(result.proposedContent.challenges[1]?.id).toBe(clonedChallenge2.id);
-    expect(result.proposedContent.challenges[1]?.title).toBe(
-      activeChallenge2.title,
-    );
-    expect(result.changedNodeIds).toEqual([clonedChallenge1.id]);
+    expect(result.proposedContent.challenges[1]?.id).toBe(challenge2.id);
+    expect(result.proposedContent.challenges[1]?.title).toBe(challenge2.title);
+    expect(result.changedNodeIds).toEqual([challenge1.id]);
 
-    // System context includes DiagnosticBrief
     expect(capturedSystem).toContain("TypeScript 5");
 
-    // Telemetry recorded without free text
     const events = await ctx.db
       .select()
       .from(learningAnalyticsEvent)
@@ -451,7 +490,7 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
       outputTokens: 120,
       totalTokens: 320,
       scopeKind: "challenge",
-      autoCloned: true,
+      autoCloned: false,
     });
   });
 
@@ -736,24 +775,13 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
     ).rejects.toMatchObject({ code: "INVALID_ROADMAP" });
   });
 
-  it("auto-clones active when proposalId is omitted, passes history and masteredTopics, supports milestone scope, and rejects prerequisite cycles", async () => {
-    const owner = await seedUserWithRoadmap({ proposalStatus: "active" });
-    const { setMasteredTopicForUser } =
-      await import("./roadmap-editing.server");
-    await setMasteredTopicForUser({
-      userId: owner.userId,
-      goalId: owner.goalId,
-      topic: "Type Basics",
-      mastered: true,
-      db: ctx.db,
-    });
+  it("resolves completed preview when proposalId is omitted, passes history, supports milestone scope, and rejects prerequisite cycles", async () => {
+    const owner = await seedUserWithRoadmap({ proposalStatus: "completed" });
 
     let capturedMessages: Array<{ role: string; content: string }> = [];
-    let capturedSystem = "";
 
     const milestoneRunner: RoadmapCoachInferenceRunner = async (input) => {
       capturedMessages = input.messages;
-      capturedSystem = input.system;
       const parsedContext = JSON.parse(
         input.system.split("COACH_CONTEXT_JSON:")[1]!.trim(),
       ) as {
@@ -789,13 +817,13 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
       };
     };
 
-    const m1Active = owner.hydrated.milestones[0]!;
+    const m1 = owner.hydrated.milestones[0]!;
     const result = await adjustRoadmapWithCoach(
       {
         userId: owner.userId,
         goalId: owner.goalId,
         prompt: "Clarify exit proof for milestone 1",
-        scope: { kind: "milestone", id: m1Active.id },
+        scope: { kind: "milestone", id: m1.id },
         currentContent: owner.hydrated,
         history: [
           { role: "user", text: "Can we make milestone 1 sharper?" },
@@ -814,22 +842,19 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
       },
     );
 
-    expect(result.draftProposal).not.toBeNull();
-    expect(result.draftProposal?.parentProposalId).toBe(owner.proposalId);
-    const clonedM1Id = result.draftProposal!.milestones[0]!.id;
-    expect(result.changedNodeIds).toEqual([clonedM1Id]);
+    expect(result.draftProposal).toBeNull();
+    expect(result.changedNodeIds).toEqual([m1.id]);
     expect(result.proposedContent.milestones[0]?.exitProof).toBe(
       "Ship typed parser with 100% test pass.",
     );
     expect(result.proposedContent.milestones[0]?.subSkills).toHaveLength(1);
-    expect(capturedSystem).toContain("Type Basics");
     expect(capturedMessages).toEqual([
       { role: "user", content: "Can we make milestone 1 sharper?" },
       { role: "assistant", content: "Sure, what would you like to focus on?" },
       { role: "user", content: "Clarify exit proof for milestone 1" },
     ]);
 
-    // Cycle detection on cloned draft
+    // Cycle detection on preview
     const cycleRunner: RoadmapCoachInferenceRunner = async () => ({
       output: {
         reply: "Linked prerequisites.",
@@ -837,19 +862,19 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
         pedagogicalSummary: null,
         milestones: [
           {
-            id: clonedM1Id,
-            title: result.draftProposal!.milestones[0]!.title,
-            description: result.draftProposal!.milestones[0]!.description,
+            id: m1.id,
+            title: owner.hydrated.milestones[0]!.title,
+            description: owner.hydrated.milestones[0]!.description,
             whyThisPhaseNow: null,
-            targetDate: result.draftProposal!.milestones[0]!.targetDate,
+            targetDate: owner.hydrated.milestones[0]!.targetDate,
             durationWeeks: null,
             estimatedHours: null,
             competencyGoal: null,
             exitProof: null,
             exitCriteria: null,
             subSkills: null,
-            topics: result.draftProposal!.milestones[0]!.topics,
-            prerequisiteMilestoneIds: [result.draftProposal!.milestones[1]!.id],
+            topics: owner.hydrated.milestones[0]!.topics,
+            prerequisiteMilestoneIds: [owner.hydrated.milestones[1]!.id],
           },
         ],
         challenges: [],
@@ -863,10 +888,10 @@ describe("adjustRoadmapWithCoach (postgres-test)", () => {
         {
           userId: owner.userId,
           goalId: owner.goalId,
-          proposalId: result.draftProposal!.id,
+          proposalId: owner.proposalId,
           prompt: "Create circular dependency",
           scope: { kind: "week" },
-          currentContent: result.draftProposal!,
+          currentContent: owner.hydrated,
           history: [],
         },
         {

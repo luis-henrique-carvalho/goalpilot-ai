@@ -644,7 +644,6 @@ test("coach refinement on active roadmap auto-clones, previews, applies, and sav
           id: clonedProposalId,
           userId: learner.id,
           goalId,
-          parentProposalId: activeProposalId,
           locale: "en",
           weekStart: start,
           timezone: "UTC",
@@ -681,11 +680,13 @@ test("coach refinement on active roadmap auto-clones, previews, applies, and sav
     const clonedDraftDto = {
       id: clonedProposalId,
       goalId,
-      parentProposalId: activeProposalId,
       status: "completed",
       isActive: false,
       weekStart: start,
       timezone: "UTC",
+      progressDayIndex: 0,
+      finalProofTaken: false,
+      finalProofScore: null,
       milestones: [
         {
           id: clonedMilestoneId,

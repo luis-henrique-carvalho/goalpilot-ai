@@ -12,12 +12,15 @@ import {
 import { createTestDb } from "@/test-utils/postgres-db";
 import {
   completeRoadmapProposal,
+  completeSessionForUser,
   createRoadmapProposalForUser,
   failRoadmapProposal,
   getLatestRoadmapForUser,
   getStalePendingRoadmaps,
   loadRoadmapGenerationContext,
+  recordFinalProofForUser,
 } from "./roadmap.server";
+import { approveRoadmapForUser } from "./roadmap-approval.server";
 
 describe("roadmap generation and retrieval (postgres-test)", () => {
   const ctx = createTestDb();
@@ -232,5 +235,188 @@ describe("roadmap generation and retrieval (postgres-test)", () => {
     expect(
       pending.some((item) => item.id === freshId || item.id === finishedId),
     ).toBe(false);
+  });
+
+  it("persists full skeleton with JIT flags, completes sessions advancing progressDayIndex, and gates final proof", async () => {
+    const owner = await seed();
+    const other = await seed();
+    const proposalId = await createRoadmapProposalForUser({
+      ...owner,
+      locale: "en",
+      db: ctx.db,
+    });
+
+    await completeRoadmapProposal({
+      userId: owner.userId,
+      proposalId,
+      weekStart: "2026-12-07",
+      timezone: "UTC",
+      db: ctx.db,
+      content: {
+        pedagogicalSummary: "Full journey from Week 1 to Week 2.",
+        milestones: [
+          {
+            id: "m1",
+            title: "Week 1 Foundations",
+            description: "Core speaking baseline",
+            targetDate: "2027-03-01",
+            topics: ["Baseline"],
+          },
+          {
+            id: "m2",
+            title: "Week 2 Fluency",
+            description: "Extended Q&A",
+            targetDate: "2027-06-01",
+            topics: ["Q&A"],
+            prerequisiteMilestoneIds: ["m1"],
+          },
+        ],
+        challenges: [
+          {
+            id: "c1",
+            milestoneId: "m1",
+            title: "Opening session",
+            date: "2026-12-13",
+            durationMinutes: 30,
+            instructions: "Speak for 2 minutes.",
+            completionCriterion: "2-minute audio",
+            weekNumber: 1,
+            dayNumber: 1,
+            scheduledDateLabel: "Sun · Dec 13",
+            modality: "speaking",
+            focusSummary: "Baseline intro",
+            jitGenerated: true,
+            isReferenceChallenge: true,
+          },
+          {
+            id: "c2",
+            milestoneId: "m2",
+            title: "Future Q&A drill",
+            date: "2026-12-20",
+            durationMinutes: 45,
+            instructions: "",
+            completionCriterion: "",
+            weekNumber: 2,
+            dayNumber: 2,
+            scheduledDateLabel: "Sun · Dec 20",
+            modality: "practice",
+            focusSummary: "Handle follow-ups cleanly",
+            jitGenerated: false,
+          },
+        ],
+      },
+    });
+
+    // Cannot complete session before approval (no active proposal)
+    const preview = await getLatestRoadmapForUser({ ...owner, db: ctx.db });
+    expect(preview?.progressDayIndex).toBe(0);
+    expect(preview?.finalProofTaken).toBe(false);
+    expect(preview?.finalProofScore).toBeNull();
+    expect(preview?.challenges[0]?.jitGenerated).toBe(true);
+    expect(preview?.challenges[1]).toMatchObject({
+      weekNumber: 2,
+      dayNumber: 2,
+      scheduledDateLabel: "Sun · Dec 20",
+      modality: "practice",
+      focusSummary: "Handle follow-ups cleanly",
+      jitGenerated: false,
+      completed: false,
+    });
+
+    const c1Id = preview!.challenges[0]!.id;
+    const c2Id = preview!.challenges[1]!.id;
+
+    await expect(
+      completeSessionForUser({
+        userId: owner.userId,
+        goalId: owner.goalId,
+        challengeId: c1Id,
+        db: ctx.db,
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    // Approve proposal -> locks as active with progressDayIndex = 0
+    await approveRoadmapForUser({
+      userId: owner.userId,
+      goalId: owner.goalId,
+      proposalId,
+      now: new Date("2026-12-13T12:00:00Z"),
+      db: ctx.db,
+    });
+
+    // Cross-user rejected
+    await expect(
+      completeSessionForUser({
+        userId: other.userId,
+        goalId: owner.goalId,
+        challengeId: c1Id,
+        db: ctx.db,
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    // Cannot record final proof while sessions remain incomplete
+    await expect(
+      recordFinalProofForUser({
+        userId: owner.userId,
+        goalId: owner.goalId,
+        score: 90,
+        db: ctx.db,
+      }),
+    ).rejects.toMatchObject({ code: "NOT_READY" });
+
+    // Complete session 2 first -> cursor advances to 2
+    const afterSecond = await completeSessionForUser({
+      userId: owner.userId,
+      goalId: owner.goalId,
+      challengeId: c2Id,
+      note: "  Handled edge questions well  ",
+      db: ctx.db,
+    });
+    expect(afterSecond.progressDayIndex).toBe(2);
+    expect(afterSecond.challenges[1]?.completed).toBe(true);
+    expect(afterSecond.challenges[1]?.completedNote).toBe(
+      "Handled edge questions well",
+    );
+
+    // Still gated because session 1 is incomplete
+    await expect(
+      recordFinalProofForUser({
+        userId: owner.userId,
+        goalId: owner.goalId,
+        score: 90,
+        db: ctx.db,
+      }),
+    ).rejects.toMatchObject({ code: "NOT_READY" });
+
+    // Complete session 1 -> cursor does NOT regress from 2 to 1!
+    const afterFirst = await completeSessionForUser({
+      userId: owner.userId,
+      goalId: owner.goalId,
+      challengeId: c1Id,
+      db: ctx.db,
+    });
+    expect(afterFirst.progressDayIndex).toBe(2);
+    expect(afterFirst.challenges[0]?.completed).toBe(true);
+    expect(afterFirst.challenges[0]?.completedNote).toBeUndefined();
+
+    // Invalid score rejected
+    await expect(
+      recordFinalProofForUser({
+        userId: owner.userId,
+        goalId: owner.goalId,
+        score: 105,
+        db: ctx.db,
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_ROADMAP" });
+
+    // Record final proof now that all sessions are completed
+    const afterProof = await recordFinalProofForUser({
+      userId: owner.userId,
+      goalId: owner.goalId,
+      score: 88,
+      db: ctx.db,
+    });
+    expect(afterProof.finalProofTaken).toBe(true);
+    expect(afterProof.finalProofScore).toBe(88);
   });
 });

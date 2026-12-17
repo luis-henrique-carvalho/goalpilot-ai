@@ -1,15 +1,7 @@
 "use client";
 
-import {
-  ChevronDown,
-  Clock,
-  Copy,
-  List,
-  Network,
-  Sparkles,
-} from "lucide-react";
+import { ChevronDown, Clock, List, Network, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 import type { WeeklyBudgetSummary } from "./roadmap-budget";
@@ -19,39 +11,31 @@ type View = "map" | "list";
 export function RoadmapControls({
   active,
   disabled,
-  editing,
   isPro,
   isSubmitting,
-  drafts,
   selected,
   showActive,
   view,
   budget,
   onView,
   onActive,
-  onDraft,
+  onPreview,
   onOpenMobileBudget,
-  onCopyActive,
   onApprove,
-  trailingSlot,
 }: {
   active: RoadmapProposalDTO | null;
   disabled: boolean;
-  editing: boolean;
   isPro: boolean;
   isSubmitting: boolean;
-  drafts: RoadmapProposalDTO[];
   selected: RoadmapProposalDTO | null;
   showActive: boolean;
   view: View;
   budget: WeeklyBudgetSummary;
   onView: (v: View) => void;
   onActive: () => void;
-  onDraft: (id: string) => void;
+  onPreview: () => void;
   onOpenMobileBudget: () => void;
-  onCopyActive: () => void;
   onApprove: () => void;
-  trailingSlot?: ReactNode;
 }) {
   const t = useTranslations("Goals.roadmap");
   const isViewingActive = Boolean(active && showActive);
@@ -76,27 +60,22 @@ export function RoadmapControls({
             {t("viewActive")}
           </Button>
         ) : null}
-        {drafts.map((draft, index) => {
-          const pressed = (!active || !showActive) && draft.id === selected?.id;
-          return (
-            <Button
-              key={draft.id}
-              type="button"
-              size="sm"
-              disabled={disabled}
-              variant={pressed ? "default" : "secondary"}
-              aria-pressed={pressed}
-              onClick={() => onDraft(draft.id)}
-              className="h-8 px-3 text-xs font-medium"
-            >
-              {t("proposalOption", { number: index + 1 })}
-            </Button>
-          );
-        })}
+        {selected ? (
+          <Button
+            type="button"
+            size="sm"
+            disabled={disabled}
+            variant={!active || !showActive ? "default" : "secondary"}
+            aria-pressed={!active || !showActive}
+            onClick={onPreview}
+            className="h-8 px-3 text-xs font-medium"
+          >
+            {t("proposalOption", { number: 1 })}
+          </Button>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {trailingSlot}
         <div
           className="inline-flex rounded-lg border border-border bg-card p-0.5"
           role="group"
@@ -145,31 +124,17 @@ export function RoadmapControls({
           <ChevronDown data-icon="inline-end" className="opacity-70" />
         </Button>
 
-        {isPro && !editing && Boolean(isViewingActive ? active : selected) ? (
-          isViewingActive ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={disabled}
-              onClick={onCopyActive}
-              className="h-8 gap-1.5 text-xs lg:hidden"
-            >
-              <Copy data-icon="inline-start" />
-              {t("copyActive")}
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              size="sm"
-              disabled={disabled}
-              onClick={onApprove}
-              className="h-8 gap-1.5 text-xs lg:hidden"
-            >
-              <Sparkles data-icon="inline-start" />
-              {isSubmitting ? t("approving") : t("approve")}
-            </Button>
-          )
+        {isPro && !isViewingActive && selected ? (
+          <Button
+            type="button"
+            size="sm"
+            disabled={disabled}
+            onClick={onApprove}
+            className="h-8 gap-1.5 text-xs lg:hidden"
+          >
+            <Sparkles data-icon="inline-start" />
+            {isSubmitting ? t("approving") : t("approve")}
+          </Button>
         ) : null}
       </div>
     </div>

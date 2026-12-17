@@ -289,11 +289,13 @@ describe("POST /api/goals/[goalId]/roadmap/coach", () => {
         draftProposal: {
           id: "draft-1",
           goalId: "goal-1",
-          parentProposalId: "active-1",
           status: "completed",
           isActive: false,
           weekStart: "2030-01-07",
           timezone: "UTC",
+          progressDayIndex: 0,
+          finalProofTaken: false,
+          finalProofScore: null,
           milestones: validBody.currentContent.milestones,
           challenges: validBody.currentContent.challenges,
         },
@@ -337,7 +339,6 @@ describe("POST /api/goals/[goalId]/roadmap/coach", () => {
       changedNodeIds: ["c1-cloned"],
       draftProposal: {
         id: "draft-1",
-        parentProposalId: "active-1",
         status: "completed",
         isActive: false,
       },

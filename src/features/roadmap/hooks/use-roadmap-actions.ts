@@ -1,23 +1,14 @@
 "use client";
 
-import {
-  useState,
-  useTransition,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "@/i18n/navigation";
 import type { AppLocale } from "@/i18n/routing";
-import type {
-  RoadmapContent,
-  RoadmapProposalDTO,
-} from "@/features/roadmap/roadmap.schemas";
+import type { RoadmapProposalDTO } from "@/features/roadmap/roadmap.schemas";
 import {
   approveRoadmapAction,
-  copyActiveRoadmapAction,
+  completeSessionAction,
   generateRoadmapAction,
-  saveRoadmapProposalAction,
-  setMasteredTopicAction,
+  recordFinalProofAction,
 } from "@/features/roadmap/server/roadmap.actions";
 
 type ErrorKey =
@@ -29,10 +20,7 @@ type ErrorKey =
   | "approvalNotReady"
   | "approvalNotFound"
   | "approvalUnauthorized"
-  | "approvalError"
-  | "saveError"
-  | "masteryError"
-  | "copyError";
+  | "approvalError";
 type Result = { ok: true } | { ok: false; errorCode: string };
 function approvalError(code: string): ErrorKey {
   switch (code) {
@@ -64,7 +52,6 @@ function useRoadmapMutation() {
     fallback: ErrorKey,
     onSuccess?: (result: T) => void,
     approval = false,
-    onError?: () => void,
   ) {
     setError(null);
     startTransition(async () => {
@@ -78,14 +65,12 @@ function useRoadmapMutation() {
                 ? "subscriptionError"
                 : fallback,
           );
-          onError?.();
           return;
         }
         if (result.ok) onSuccess?.(result);
         router.refresh();
       } catch {
         setError(fallback);
-        onError?.();
       }
     });
   }
@@ -96,32 +81,19 @@ type UseRoadmapActionsParams = {
   goalId: string;
   locale: AppLocale;
   selected: RoadmapProposalDTO | null;
-  setSelectedId: Dispatch<SetStateAction<string | null>>;
-  setEditing: Dispatch<SetStateAction<boolean>>;
   onApproved: () => void;
-  onCopied: (proposalId: string, removedPastChallenges: boolean) => void;
 };
 
 export function useRoadmapActions({
   goalId,
   locale,
   selected,
-  setSelectedId,
-  setEditing,
   onApproved,
-  onCopied,
 }: UseRoadmapActionsParams) {
   const { isSubmitting, error, setError, run } = useRoadmapMutation();
   const generate = () => {
-    if (selected) setSelectedId(selected.id);
     run(() => generateRoadmapAction({ goalId, locale }), "requestError");
   };
-  const copyActive = () =>
-    run(
-      () => copyActiveRoadmapAction({ goalId }),
-      "copyError",
-      (r) => r.ok && onCopied(r.proposalId, r.removedPastChallenges),
-    );
   const approve = () =>
     selected &&
     run(
@@ -130,37 +102,36 @@ export function useRoadmapActions({
       onApproved,
       true,
     );
-  const save = (
-    content: RoadmapContent,
-    afterSave?: () => void,
-    onError?: () => void,
-  ) => {
-    if (!selected) return onError?.();
+  const completeSession = (
+    challengeId: string,
+    note?: string,
+    onSuccess?: (proposal: RoadmapProposalDTO) => void,
+  ) =>
     run(
-      () =>
-        saveRoadmapProposalAction({ goalId, proposalId: selected.id, content }),
-      "saveError",
-      () => {
-        setEditing(false);
-        afterSave?.();
+      () => completeSessionAction({ goalId, challengeId, note }),
+      "requestError",
+      (res) => {
+        if (res.ok) onSuccess?.(res.proposal);
       },
-      false,
-      onError,
     );
-  };
-  const toggleMastery = (topic: string, mastered: boolean) =>
+  const recordFinalProof = (
+    score: number,
+    onSuccess?: (proposal: RoadmapProposalDTO) => void,
+  ) =>
     run(
-      () => setMasteredTopicAction({ goalId, topic, mastered }),
-      "masteryError",
+      () => recordFinalProofAction({ goalId, score }),
+      "requestError",
+      (res) => {
+        if (res.ok) onSuccess?.(res.proposal);
+      },
     );
   return {
     isSubmitting,
     error,
     setError,
     generate,
-    copyActive,
     approve,
-    save,
-    toggleMastery,
+    completeSession,
+    recordFinalProof,
   };
 }
